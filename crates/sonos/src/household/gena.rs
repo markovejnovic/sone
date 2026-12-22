@@ -125,17 +125,24 @@ fn listen(listener: &TcpListener, stop: &AtomicBool, msgs: &flume::Sender<Msg>) 
                 continue;
             }
         };
-        let Some(notification) = receive(stream) else {
+        let Some((mut stream, notification)) = receive(stream) else {
             continue;
         };
+        // Queued before it is answered: a player holding its 200 knows the actor has the event
+        // ahead of anything sent to the actor after.
         if msgs.send(Msg::Notify(notification)).is_err() {
             return;
         }
+        answer(
+            &mut stream,
+            b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
     }
 }
 
-/// Read one request, answer it, and return it if it was a NOTIFY.
-fn receive(mut stream: TcpStream) -> Option<Notification> {
+/// Read one request: a NOTIFY comes back with its connection, to be answered once forwarded;
+/// anything else is answered 405 here.
+fn receive(mut stream: TcpStream) -> Option<(TcpStream, Notification)> {
     if let Err(err) = stream
         .set_read_timeout(Some(READ_TIMEOUT))
         .and_then(|()| stream.set_write_timeout(Some(READ_TIMEOUT)))
@@ -150,26 +157,29 @@ fn receive(mut stream: TcpStream) -> Option<Notification> {
             return None;
         }
     };
-    let reply: &[u8] = if request.method == "NOTIFY" {
-        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-    } else {
-        b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-    };
-    if let Err(err) = stream.write_all(reply) {
-        debug!("could not answer a GENA request: {err}");
-    }
     if request.method != "NOTIFY" {
         warn!("ignoring a {} request on the GENA listener", request.method);
+        answer(
+            &mut stream,
+            b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
         return None;
     }
-    Some(Notification {
+    let notification = Notification {
         sid: request.header("SID").map(str::to_owned),
         seq: request
             .header("SEQ")
             .and_then(|seq| seq.trim().parse().ok()),
         path: request.path,
         body: request.body,
-    })
+    };
+    Some((stream, notification))
+}
+
+fn answer(stream: &mut TcpStream, reply: &[u8]) {
+    if let Err(err) = stream.write_all(reply) {
+        debug!("could not answer a GENA request: {err}");
+    }
 }
 
 #[cfg(test)]

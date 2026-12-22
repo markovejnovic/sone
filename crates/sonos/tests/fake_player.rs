@@ -6,9 +6,10 @@
 //! `192.0.2.N:1400` rewritten to the fake player's own port. Household B has
 //! one room, a stereo pair of One SL (S38), made from the Library's captures under new ids. Writes
 //! answer 200 (or an injected fault) and change nothing. SUBSCRIBE answers with a SID and then
-//! POSTs the captured initial NOTIFY to the callback; a SUBSCRIBE with the same callback replaces
-//! the earlier SID, as on a real player. Every request is recorded. A player can be powered off
-//! (its port then refuses connections) or hung (it takes requests and never answers).
+//! POSTs the captured initial NOTIFY to the callback, 10 ms later; a SUBSCRIBE with the same
+//! callback replaces the earlier SID, as on a real player. Every request is recorded. A player can
+//! be powered off (its port then refuses connections, and a NOTIFY still due is never sent) or
+//! hung (it takes requests and never answers).
 //!
 //! **Safety**: the rewritten bodies are checked to hold no LAN address, so a household started
 //! against these fakes can never learn, and so never write to, a real speaker.
@@ -20,7 +21,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -162,6 +163,10 @@ struct Shared {
     subscriptions: Mutex<BTreeMap<(u8, String), String>>,
     /// Players that record requests and never answer them.
     hung: Mutex<BTreeSet<u8>>,
+    /// Players powered off. A NOTIFY is sent under the read guard once its player is seen on, so
+    /// powering one off, which takes the write guard, waits for the NOTIFYs it is sending, and no
+    /// NOTIFY leaves it afterwards.
+    off: RwLock<BTreeSet<u8>>,
 }
 
 #[derive(Debug)]
@@ -264,19 +269,22 @@ impl FakeHousehold {
             .collect()
     }
 
-    /// Unplug one player: its port refuses connections from now on.
+    /// Unplug one player: its port refuses connections from now on, and it sends no NOTIFY.
     pub fn power_off(&mut self, octet: u8) {
         let Some(listening) = self.listening.remove(&octet) else {
             return;
         };
         stop(&listening, self.ports[&octet]);
+        self.shared.off.write().unwrap().insert(octet);
     }
 
     /// Unplug every player, freeing their ports for another household.
     pub fn power_off_all(&mut self) {
-        for (octet, listening) in std::mem::take(&mut self.listening) {
-            stop(&listening, self.ports[&octet]);
+        let listening = std::mem::take(&mut self.listening);
+        for (octet, listening) in &listening {
+            stop(listening, self.ports[octet]);
         }
+        self.shared.off.write().unwrap().extend(listening.keys());
     }
 
     /// Hang one player: it still takes connections and records requests, and answers none, like
@@ -655,7 +663,7 @@ fn handle(
     octet: u8,
     mut stream: TcpStream,
     fixtures: &Fixtures,
-    shared: &Shared,
+    shared: &Arc<Shared>,
     options: &Options,
 ) {
     let Some(request) = read_request(&mut stream) else {
@@ -799,7 +807,7 @@ fn subscribe(
     stream: &mut TcpStream,
     request: &Request,
     fixtures: &Fixtures,
-    shared: &Shared,
+    shared: &Arc<Shared>,
     options: &Options,
 ) {
     if let Some(sid) = request.header("SID") {
@@ -852,9 +860,14 @@ fn subscribe(
     let Some(body) = fixtures.notifies.get(&(octet, service.to_owned())).cloned() else {
         return;
     };
+    let shared = Arc::clone(shared);
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(10));
-        notify(&callback, &sid, &body);
+        let off = shared.off.read().unwrap();
+        if !off.contains(&octet) {
+            notify(&callback, &sid, &body);
+        }
+        drop(off);
     });
 }
 
@@ -885,6 +898,9 @@ pub fn notify(callback: &str, sid: &str, body: &str) {
         body.len()
     );
     let _ = stream.write_all(message.as_bytes());
+    // Powering the player off waits for this send; a listener left behind by a dropped household
+    // takes the connection and may never answer it.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
     let mut reply = Vec::new();
     let _ = stream.read_to_end(&mut reply);
 }

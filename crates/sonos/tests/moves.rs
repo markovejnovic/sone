@@ -96,8 +96,7 @@ fn moving_to_another_household_replaces_the_rooms(
     } else {
         Events::Polling
     };
-    // A deadline, not a wait: a busy CI runner takes several times as long as a laptop.
-    let state = run.wait_for_state(Duration::from_secs(30), "household B", |state| {
+    let state = run.wait_for_state(Duration::from_secs(10), "household B", |state| {
         state.events == events
             && state.rooms.iter().map(|room| &room.id).eq([&b_room])
             && state.rooms[0].rendering.is_some()
