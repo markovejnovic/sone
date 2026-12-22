@@ -126,7 +126,6 @@ pub fn open(
     };
     cx.open_window(window_options, move |window, cx| {
         mac::limit_window(window, MAX_SIZE);
-        mac::two_frame_buffers(window);
         if options.trace {
             match mac::report(window) {
                 Some(report) => log::info!("window: {report}"),

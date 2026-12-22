@@ -13,12 +13,7 @@ use std::{fmt, ptr::NonNull};
 
 use block2::RcBlock;
 use gpui::{Pixels, Size, Window, px, size};
-use objc2::{
-    Message as _, msg_send,
-    rc::Retained,
-    runtime::{AnyObject, ProtocolObject},
-    sel,
-};
+use objc2::{Message as _, rc::Retained, runtime::ProtocolObject};
 use objc2_app_kit::{
     NSView, NSWindow, NSWindowCollectionBehavior, NSWorkspace, NSWorkspaceDidWakeNotification,
 };
@@ -41,39 +36,6 @@ fn ns_view(window: &Window) -> Option<Retained<NSView>> {
 #[must_use]
 pub fn ns_window(window: &Window) -> Option<Retained<NSWindow>> {
     ns_view(window)?.window()
-}
-
-/// Holds the window's Metal layer to two frame buffers instead of GPUI's three.
-///
-/// dial draws a still screen most of the time, where a third buffer only costs memory: each is
-/// the window's size in device pixels, 2.4 MB at 320 x 470.
-pub fn two_frame_buffers(window: &Window) {
-    /// The fewest a `CAMetalLayer` takes.
-    const FRAME_BUFFERS: usize = 2;
-    let Some(view) = ns_view(window) else {
-        log::warn!("no NSView behind the window; it keeps three frame buffers");
-        return;
-    };
-    // SAFETY: `layer` is an NSView property, read on the main thread.
-    let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&*view, layer] };
-    let Some(layer) = layer else {
-        log::warn!("the window's view has no layer; it keeps three frame buffers");
-        return;
-    };
-    // GPUI's backing layer is a CAMetalLayer; check rather than assume, since only that class
-    // has the property.
-    // SAFETY: `respondsToSelector:` is NSObject's, safe on any object.
-    let metal: bool =
-        unsafe { msg_send![&*layer, respondsToSelector: sel!(setMaximumDrawableCount:)] };
-    if !metal {
-        log::warn!("the window's layer is not a CAMetalLayer; it keeps three frame buffers");
-        return;
-    }
-    // SAFETY: the layer is a CAMetalLayer, whose `maximumDrawableCount` takes 2 or 3; set on the
-    // main thread between frames.
-    unsafe {
-        let () = msg_send![&*layer, setMaximumDrawableCount: FRAME_BUFFERS];
-    }
 }
 
 /// Caps user resizing and zoom at `max` points of content, and turns the green button into a

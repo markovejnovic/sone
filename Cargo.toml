@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/*"]
+# Forks of upstream crates (vendor/README.md); built as dependencies, not linted or tested here.
+exclude = ["vendor"]
 resolver = "3"
 
 [workspace.package]
@@ -81,3 +83,8 @@ strip = true
 # tools/budgets.sh's frame rows: the release build with the `shot` feature, in target/release-shot
 # beside the plain target/release binary the other rows time, in the one target dir.
 inherits = "release"
+
+# GPUI forked for memory (vendor/README.md lists every change and its measured saving).
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }

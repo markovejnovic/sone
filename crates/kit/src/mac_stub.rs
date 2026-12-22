@@ -8,9 +8,6 @@ use gpui::{Pixels, Size, Window};
 /// Nothing to limit: an iOS window is the screen.
 pub const fn limit_window(_window: &Window, _max: Size<Pixels>) {}
 
-/// Leaves the frame buffers as GPUI sets them.
-pub const fn two_frame_buffers(_window: &Window) {}
-
 /// The window's limits, never available here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Report;

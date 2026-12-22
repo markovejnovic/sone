@@ -866,7 +866,7 @@ Numbers in brackets are what the research measured on this Mac (M4, macOS 27, 2x
 | Launch to live rooms | ≤ 1.0 s on this network [mDNS 97-302 ms + topology 28 ms + the Playbar's description 400-460 ms; 615 ms median] | `DIAL_TRACE=1 DIAL_READ_ONLY=1`, read `household ready after N ms` |
 | Idle CPU | ≤ 0.1 % averaged over 15 s, 10 s after launch [0.000 % occluded] | `tools/measure.py --idle` (`ps -o %cpu`, `top -l 16 -s 1 -stats pid,cpu,idlew`) with `DIAL_READ_ONLY=1`; repeat with the window visible when the screen is unlocked |
 | Idle wakeups | ≤ 1 per second [4 in 15 s] | same `top` sample (`idlew`) |
-| Memory, idle | phys_footprint ≤ 60 MB [35 MB, window visible, 1x display] | `tools/measure.py --idle` (`footprint -p <pid>`) |
+| Memory, idle | phys_footprint ≤ 60 MB [31.2 MB on the vendored GPUI, 36.4 MB on upstream; demo `main`, 2x display, vendor/README.md] | `tools/measure.py --idle` (`footprint -p <pid>`) |
 | Memory, peak | ≤ 40 MB above the Metal floor, window visible [87 MB peak over a 65 MB floor: 22 MB, 1x display] | the `footprint` peak minus `tools/measure.py --metal-floor` |
 | Threads | ≤ 16 | `ps -M -p <pid> \| tail -n +2 \| wc -l` |
 | Idle network | 0 requests in 60 s with events live (renewals only, every 25 min) | `RUST_LOG=dial_sonos=debug` logs each request; count them |
@@ -874,6 +874,10 @@ Numbers in brackets are what the research measured on this Mac (M4, macOS 27, 2x
 | Textures | ≤ 2.5 MB of rasters | `dial-ui` logs the cache's total bytes at debug |
 | Frame cost | full draw ≤ 2 ms in release [0.1-0.4 ms] | `DIAL_TRACE=1` logs the forced draw time in shot mode |
 | Cold frame | report only: what the first frame spends rasterising pictures [live: none, prepared while discovering; fixture shots: 16 ms] | `dial_ui=debug` logs each raster `in the frame` or `in the background` |
+
+GPUI is vendored for memory (`vendor/`, patched in by the root `Cargo.toml`): smaller atlas
+pages, a smaller first instance buffer, two drawables and a short-lived atlas for undrawn
+images. `vendor/README.md` lists each change and what it measured.
 
 The Metal floor is the driver's, not dial's: one empty Metal render pass in a 40-line Swift
 program (`tools/metal-floor.swift`) peaks at 64-65 MB on this Mac and falls to 11 MB two seconds
