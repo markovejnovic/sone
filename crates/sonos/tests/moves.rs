@@ -14,10 +14,10 @@ use dial_sonos::{
 use rstest::rstest;
 
 use crate::fake_player::{
-    B_STUDIO_LOFT_ID, GALLERY, GALLERY_PLAYERS, FakeHousehold, LIBRARY, STUDIO_LOFT, Options, Which,
+    B_STUDIO_LOFT_ID, FakeHousehold, GALLERY, GALLERY_PLAYERS, LIBRARY, Options, STUDIO_LOFT, Which,
 };
 use crate::{
-    GALLERY_ID, Capabilities, LIBRARY_ID, STUDIO_LOFT_ID, Run, capabilities, room, wait_until,
+    Capabilities, GALLERY_ID, LIBRARY_ID, Run, STUDIO_LOFT_ID, capabilities, room, wait_until,
 };
 
 const ZGT_EVENTS: &str = "/ZoneGroupTopology/Event";
@@ -42,8 +42,8 @@ fn volumes(state: &HouseholdState) -> Vec<(String, Option<u8>)> {
 enum Noticed {
     /// The app reports a wake or a network change.
     Resync,
-    /// The Mac slept: wall time jumps ahead of `Instant`. Any message makes the actor take a
-    /// turn; without one its 30 s route check would.
+    /// The Mac slept: wall time jumps ahead of `Instant`. Any message makes the actor look at the
+    /// clocks; without one its 30 s route check would.
     Slept,
     /// The user turns a knob in a room that is no longer there.
     Write,
@@ -144,6 +144,35 @@ fn waking_from_sleep_resubscribes_and_rereads() {
     wait_until(Duration::from_secs(2), "ten subscriptions", || {
         run.fake.active_subscriptions() == 10
     });
+}
+
+/// The Mac sleeps while the actor works through a burst of messages: the key after the wake is
+/// drained in a turn that began before the clocks jumped, and still starts the search rather
+/// than leaving it to the 30 s route check.
+#[test]
+fn a_wake_drained_mid_turn_looks_for_the_household() {
+    /// Enough commands to keep the actor in one turn while the clock jumps.
+    const BURST: usize = 50_000;
+    let clock = Arc::new(ClockShift::default());
+    let mut run = Run::start_with(
+        Writes::Live,
+        Options {
+            notify: true,
+            ..Options::default()
+        },
+        |config| Config {
+            wall_clock: WallClock::shifted(Arc::clone(&clock)),
+            ..config
+        },
+    );
+    run.ready();
+    run.live();
+    for _ in 0..BURST {
+        run.send(Command::Activity(Activity::Key));
+    }
+    clock.advance(Duration::from_hours(8));
+    run.send(Command::Activity(Activity::Key));
+    run.wait_for_state(Duration::from_secs(5), "a search", |state| state.searching);
 }
 
 /// Every player goes (the Mac on a network without speakers): once every room is unreachable

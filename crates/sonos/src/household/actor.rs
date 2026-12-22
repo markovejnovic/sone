@@ -22,7 +22,7 @@
 //! [`Command::Resync`]: crate::Command::Resync
 //! [`Command::Rediscover`]: crate::Command::Rediscover
 //!
-//! Each loop turn waits for the next message or deadline, compares the clocks, drains the channel,
+//! Each loop turn waits for the next message or deadline, drains the channel, compares the clocks,
 //! runs the timers, hands ready write slots to the pool, and publishes one state if anything
 //! changed. Deadlines must be consumed when they fire (rescheduled or cleared), or the loop would
 //! spin.
@@ -332,10 +332,6 @@ impl Actor {
                     Err(flume::RecvError::Disconnected) => break,
                 },
             };
-            let now = Instant::now();
-            if let Some(slept) = self.watch.slept(now, self.config.wall_clock.now()) {
-                self.recheck(Search::Slept(slept), now);
-            }
             let mut stop = false;
             for msg in first.into_iter().chain(inbox.try_iter()) {
                 if !self.handle(msg) {
@@ -347,6 +343,12 @@ impl Actor {
                 break;
             }
             let now = Instant::now();
+            // After the drain, so a look at the clocks follows every message: one drained in a
+            // turn that began before the Mac slept would otherwise wait for the next turn, up to
+            // the 30 s route check.
+            if let Some(slept) = self.watch.slept(now, self.config.wall_clock.now()) {
+                self.recheck(Search::Slept(slept), now);
+            }
             self.tick(now);
             self.pump(now);
         }
