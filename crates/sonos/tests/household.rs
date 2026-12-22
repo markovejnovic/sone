@@ -22,7 +22,7 @@ use dial_sonos::{
     MembershipChange, Model, Phase, PlayerId, Reach, RoomId, Source, Target, TransportState,
     TvInput, Update, Volume, Writes,
 };
-use fake_player::{FakeHousehold, STUDIO_LOFT, Options};
+use fake_player::{FakeHousehold, Options, STUDIO_LOFT};
 use rstest::rstest;
 
 const STUDIO_LOFT_ID: &str = "RINCON_02AABBCC311101400";
@@ -390,9 +390,6 @@ fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
         });
     }
     let span = started.elapsed();
-    run.wait_for_state(Duration::from_secs(2), "the drag to finish", |state| {
-        state.busy.is_empty()
-    });
     let sent = || -> Vec<String> {
         run.fake
             .soap("SetVolume")
@@ -401,8 +398,9 @@ fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
             .map(|request| request.arg("DesiredVolume").unwrap().to_owned())
             .collect()
     };
-    // The household can be idle between the last move and its write; a slow runner shows it.
-    wait_until(Duration::from_secs(5), "write of the final value", || {
+    // Asked of the fake rather than of `busy`: a state from before the drag can still be queued,
+    // and it shows nothing busy.
+    wait_until(Duration::from_secs(2), "write of the final value", || {
         sent().last().map(String::as_str) == Some("1")
     });
     let sent = sent();
