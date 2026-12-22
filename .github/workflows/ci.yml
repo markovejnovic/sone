@@ -1,0 +1,106 @@
+# Checks every push and pull request, builds Sone.app for macOS and the iPhone simulator, and
+# publishes both on a version tag (`v0.1.0`, matching Cargo.toml's version).
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Apple-silicon runners; Xcode 26 or later compiles the Icon Composer icon (assets/Sone.icon).
+  XCODE: /Applications/Xcode.app
+
+jobs:
+  check:
+    name: Lint and test
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy -p dial --features shot --all-targets -- -D warnings
+      - name: Clippy for the iPhone
+        run: cargo clippy -p dial --target aarch64-apple-ios-sim -- -D warnings
+        env:
+          DEVELOPER_DIR: ${{ env.XCODE }}/Contents/Developer
+          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+      - name: Docs
+        run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Shell scripts
+        run: brew install shellcheck && shellcheck tools/*.sh
+      - name: Test
+        run: cargo test --workspace --no-fail-fast
+
+  macos:
+    name: macOS app
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Bundle
+        run: tools/bundle.sh
+      - name: Zip
+        # ditto keeps the bundle's signature and extended attributes, which zip would drop.
+        run: ditto -c -k --keepParent target/Sone.app Sone-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sone-macos
+          path: Sone-macos.zip
+          if-no-files-found: error
+
+  ios:
+    name: iPhone simulator app
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Bundle
+        run: tools/bundle-ios.sh
+      - name: Zip
+        run: ditto -c -k --keepParent target/ios/Sone.app Sone-ios-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sone-ios-simulator
+          path: Sone-ios-simulator.zip
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, macos, ios]
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match Cargo.toml's version $version; tag v$version"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shasum -a 256 Sone-macos.zip Sone-ios-simulator.zip > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" Sone-macos.zip Sone-ios-simulator.zip SHA256SUMS \
+            --title "Sone $GITHUB_REF_NAME" --generate-notes \
+            --notes "Signed ad hoc: on first launch, right-click Sone.app and choose Open (or allow it in System Settings > Privacy & Security). Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip and drag Sone.app onto a booted simulator."
