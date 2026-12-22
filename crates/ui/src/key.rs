@@ -189,7 +189,7 @@ impl Key {
         self
     }
 
-    /// Flashes the icon amber twice from `since` (a failed write), if given.
+    /// Flashes the icon vermilion twice from `since` (a failed write), if given.
     #[must_use]
     pub const fn flash(mut self, since: Option<Instant>) -> Self {
         self.flash = since;
@@ -313,7 +313,7 @@ impl RenderOnce for Key {
         )
         .mix(&Face::pressed(self.kind, self.disabled, &theme), depth);
         let ink = self.kind.ink(self.disabled, self.primary, &theme);
-        // An engaged latch's icon is lit amber in place of an LED; a failed write blinks it.
+        // An engaged latch's icon is lit vermilion in place of an LED; a failed write blinks it.
         let flashing = self
             .flash
             .map(|since| flash_lit(since, &self.id, window, cx));
@@ -524,7 +524,7 @@ impl Face {
                     ring(0.5, theme.acc_edge),
                     inner(0., 1., 0., theme.acc_hi),
                     outer(0., 1., 1., theme.key_shadow_1),
-                    outer(0., 3., 8., theme.acc_shadow),
+                    outer(0., 2., 5., theme.key_shadow_2),
                 ],
             ),
             Kind::Raised | Kind::Latch { on: false } => raised(top, bot, edge),
@@ -672,7 +672,7 @@ mod tests {
         assert_eq!(kind.ink(disabled, primary, &Theme::dark()), expected);
     }
 
-    /// A disabled accent key loses its amber and looks raised.
+    /// A disabled accent key loses its vermilion and looks raised.
     #[test]
     fn disabled_accent_turns_raised() {
         let theme = Theme::dark();

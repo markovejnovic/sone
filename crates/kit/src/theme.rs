@@ -42,10 +42,9 @@ pub struct Theme {
     pub acc_bot: Hsla,
     pub acc_ink: Hsla,
     pub acc_edge: Hsla,
-    pub acc_shadow: Hsla,
     /// The accent key's top inner highlight (`#FFFFFF73`, design.md section 5.3).
     pub acc_hi: Hsla,
-    /// The pressed accent key's inner shadow (`#96550066`, design.md section 5.3).
+    /// The pressed accent key's inner shadow (`#7A200866`, design.md section 5.3).
     pub acc_down_shadow: Hsla,
     pub led_on: Hsla,
     pub led_ring: Hsla,
@@ -89,22 +88,21 @@ impl Theme {
             glyph_hover: alpha(0xFFFAF00F),
             glyph_down: alpha(0xFFFAF01C),
             plate: alpha(0xFFFAF006),
-            acc_top: solid(0xFFC247),
-            acc_bot: solid(0xF5A10F),
-            acc_ink: solid(0x2B1D03),
+            acc_top: solid(0xF25A26),
+            acc_bot: solid(0xE04414),
+            acc_ink: solid(0x1A0802),
             acc_edge: alpha(0x00000066),
-            acc_shadow: alpha(0xF0960A40),
             acc_hi: alpha(0xFFFFFF73),
-            acc_down_shadow: alpha(0x96550066),
-            led_on: solid(0xFFB224),
-            led_ring: solid(0xFFB224),
-            glow: alpha(0xFFAA287A),
+            acc_down_shadow: alpha(0x7A200866),
+            led_on: solid(0xFF5A28),
+            led_ring: solid(0xFF5A28),
+            glow: alpha(0xF24E1C66),
             glow_mute: alpha(0xA09C943D),
             track: alpha(0xFFFAF01A),
             fill: solid(0xF3F1EC),
             groove_1: alpha(0x000000B3),
             groove_2: alpha(0xFFFFFF0D),
-            focus: alpha(0xFFB22499),
+            focus: alpha(0xFF5A2899),
         }
     }
 }
@@ -146,11 +144,11 @@ mod tests {
     #[case::sel(Theme::dark().sel, 0xF3F1ECC7)]
     #[case::key_hi(Theme::dark().key_hi, 0xFFFAF017)]
     #[case::glyph_down(Theme::dark().glyph_down, 0xFFFAF01C)]
-    #[case::led_ring(Theme::dark().led_ring, 0xFFB224FF)]
-    #[case::glow(Theme::dark().glow, 0xFFAA287A)]
+    #[case::led_ring(Theme::dark().led_ring, 0xFF5A28FF)]
+    #[case::glow(Theme::dark().glow, 0xF24E1C66)]
     #[case::plate(Theme::dark().plate, 0xFFFAF006)]
     #[case::display_inset_1(Theme::dark().display_inset_1, 0x000000BF)]
-    #[case::focus(Theme::dark().focus, 0xFFB22499)]
+    #[case::focus(Theme::dark().focus, 0xFF5A2899)]
     fn token_matches_the_design_table(#[case] colour: Hsla, #[case] expected: u32) {
         assert_eq!(
             hex(colour),

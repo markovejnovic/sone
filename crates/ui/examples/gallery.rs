@@ -277,7 +277,7 @@ fn operating_rows(sheet: &mut Column) {
     sheet.y = y + KEY + G;
 }
 
-/// The `MUTE` latch: legend `ink` even when off, its icon lit amber while muted.
+/// The `MUTE` latch: legend `ink` even when off, its icon lit vermilion while muted.
 fn mute(id: &'static str, muted: bool, disabled: bool, x: f32, y: f32) -> Key {
     let (glyph, legend) = if muted {
         (Icon::SpeakerMute, "MUTED")

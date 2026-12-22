@@ -229,7 +229,7 @@ full draw measured 0.1-0.4 ms either way. Never track mixed-case text.
 ## 4. Colour
 
 dial is dark only, whatever the system's appearance; the mockups' light palette is not used.
-Hex is `RRGGBB` or `RRGGBBAA`. Warm greys. One accent, a signal amber, used only for the play
+Hex is `RRGGBB` or `RRGGBBAA`. Warm greys. One accent, the icon's vermilion, used only for the play
 key, the icons of engaged latch keys, the open equalizer's caps, the typing caret and the floor
 glow under a playing speaker. It is never
 text.
@@ -255,31 +255,31 @@ text.
 | `glyph-hover` | `#FFFAF00F` | equalizer button under the pointer |
 | `glyph-down` | `#FFFAF01C` | equalizer button held down, or open |
 | `plate` | `#FFFAF006` | inert label plate (TV) |
-| `acc-top` / `acc-bot` | `#FFC247` / `#F5A10F` | play key |
-| `acc-ink` | `#2B1D03` | glyph on the play key |
+| `acc-top` / `acc-bot` | `#F25A26` / `#E04414` | play key, around the icon's `#E94A17` |
+| `acc-ink` | `#1A0802` | glyph on the play key |
 | `acc-edge` | `#00000066` | play-key hairline |
-| `acc-shadow` | `#F0960A40` | play-key warm drop shadow |
-| `led-on` | `#FFB224` | an engaged latch key's icon, the fault flash, the typing caret |
-| `led-ring` | `#FFB224` | the open equalizer's caps |
-| `glow` | `#FFAA287A` | floor pool under a playing speaker |
+| `led-on` | `#FF5A28` | an engaged latch key's icon, the fault flash, the typing caret |
+| `led-ring` | `#FF5A28` | the open equalizer's caps |
+| `glow` | `#F24E1C66` | floor pool under a playing speaker |
 | `glow-mute` | `#A09C943D` | floor pool when muted |
 | `track` | `#FFFAF01A` | ruler and fader tracks |
 | `fill` | `#F3F1EC` | ruler fill |
 | `groove-1` / `groove-2` | `#000000B3` / `#FFFFFF0D` | fader groove inset / lip |
-| `focus` | `#FFB22499` | keyboard focus ring |
+| `focus` | `#FF5A2899` | keyboard focus ring |
 
 Contrast (WCAG; `python3 docs/design/final/src/contrast.py` checks every pair below and exits 1
 on a miss):
 
 - `ink-2` reaches 4.5:1 or better on every surface it sits on: display 8.3, shell-bot 7.4,
   raised key 4.9, latched key 6.7, the hovered equalizer 7.4.
-- `led-on` is 6.4:1 or better on every key fill. The open equalizer's caps are `led-ring`,
-  8.3 on `glyph-down`.
+- `led-on` is 5.0:1 on the latched key it lights and 6.3 on the display (the caret); 3.7 on a
+  raised key, which it never lights. The open equalizer's caps are `led-ring`,
+  4.8 on `glyph-down`.
 - `ink-3` is 3.2:1 on the display: enough for ticks (non-text), and used for nothing a person
   must read.
-- Play glyph on amber 7.3. `contrast.py` reads the mockup's CSS, which has both palettes and the
-  function key's tokens but not the equalizer's; the equalizer's figures above are computed by
-  hand.
+- Play glyph on vermilion 4.6 (`acc-bot`) to 5.8 (`acc-top`). `contrast.py` reads the mockup's
+  CSS, which has the amber accent and not the equalizer's tokens; the vermilion and equalizer
+  figures above are computed by hand.
 
 The shell sets the theme global once and puts the app in AppKit's dark appearance, so the
 traffic lights and tooltips match. The palette is complete; nothing is derived at runtime.
@@ -354,8 +354,8 @@ as they are. Gradients are `linear_gradient(180., top, bot)` with two stops.
 | Latch, off | 12 | as raised | as raised | `ink-2` |
 | Latch, on | 12 | as pressed | as pressed | legend `ink`, icon `led-on` |
 | Selected room | 12 | as raised | `inset (0,0) spread 1.5 sel`, `inset (0,1) key-hi`, `(0,1) blur 1 key-shadow-1`, `(0,2) blur 5 key-shadow-2` | name `ink` |
-| Accent (play/pause, SEARCH AGAIN) | 12 | `acc-top -> acc-bot` | `inset (0,0) spread .5 acc-edge`, `inset (0,1) #FFFFFF73`, `(0,1) blur 1 key-shadow-1`, `(0,3) blur 8 acc-shadow` | `acc-ink` |
-| Accent pressed | 12 | `acc-bot -> acc-bot` | `inset (0,1.5) blur 3 #96550066`, `(0,1) key-hi` | `acc-ink` |
+| Accent (play/pause, SEARCH AGAIN) | 12 | `acc-top -> acc-bot` | `inset (0,0) spread .5 acc-edge`, `inset (0,1) #FFFFFF73`, `(0,1) blur 1 key-shadow-1`, `(0,2) blur 5 key-shadow-2` (no glow) | `acc-ink` |
+| Accent pressed | 12 | `acc-bot -> acc-bot` | `inset (0,1.5) blur 3 #7A200866`, `(0,1) key-hi` | `acc-ink` |
 | Glyph (the equalizer, on the display) | 7 | none | none | `ink-2` |
 | Glyph, hover | 7 | `glyph-hover` | none | `ink-2` |
 | Glyph, pressed or page open | 7 | `glyph-down` | `inset (0,1) blur 2 display-inset-1` | `ink`; open: the caps in `led-ring` |
@@ -407,7 +407,7 @@ as they are. Gradients are `linear_gradient(180., top, bot)` with two stops.
 A glyph key at the right of the display's title row, 30 x 24, its 18 pt `equalizer` glyph's
 ink as far from the right edge as the traffic lights are from the left (section 2.4). Pressing
 it opens the Sound page in the display's body; pressing it again, or Esc, closes it. It stays where it is either way. While the page
-shows it is held down (`glyph-down`, recessed) and its caps turn `led-ring` amber on `ink`
+shows it is held down (`glyph-down`, recessed) and its caps turn `led-ring` vermilion on `ink`
 tracks: the slider caps of the page it opened. It has no other mark: night sound and speech
 already show as flags. Disabled while the room does not answer. It occludes the title strip's drag
 area, so a click on it never moves the window.
@@ -440,7 +440,7 @@ a 1 x 10 centre line in `ink-3`; its centre travels `width - 18`.
 One row that shows a satellite, its level and its switch: the picture box (44 x 40: two
 overlapped `play1` pictures 22 x 30 at (0, 6) and (18, 9), or one `sub` 36 x 32 at (2, 5)), a
 fader from x 48 to `Dw - 44 - 12`, and a **lamp key** 44 x 40 at the right edge (latch variant,
-18 pt icon centred and amber while on, no legend, tooltip names it). The lamp key is the on/off
+18 pt icon centred and vermilion while on, no legend, tooltip names it). The lamp key is the on/off
 switch; the fader is disabled while it is off.
 
 ### 5.8 Faceplate printing
@@ -530,7 +530,7 @@ least its first letter and `…`.
 | **Grouped** (in another app) | name `Living Room + Kitchen` (`+ 2` for three or more), leader and member pictures, numeral is the group volume, caption `GROUP VOLUME` | tray bracket; the ruler, mute, ↑ ↓, `m`, scroll and drags act on the group |
 | **Typing a volume** | digits replace the numeral with the caret, caption `⏎` (Return sets it), ruler fill hidden | unchanged |
 | **Feedback message** | the now-playing line shows the message in `ink` for 3 s, then fades back (200 ms) | unchanged |
-| **Write failed** (SOAP fault or time-out) | the value snaps back to the device's; message `Kitchen didn't respond` | the control's icon, or the fader cap, flashes amber twice. The display's numeral and ruler have neither, nor has the play key, so a failed volume or transport write only snaps back and says so |
+| **Write failed** (SOAP fault or time-out) | the value snaps back to the device's; message `Kitchen didn't respond` | the control's icon, or the fader cap, flashes vermilion twice. The display's numeral and ruler have neither, nor has the play key, so a failed volume or transport write only snaps back and says so |
 | **Room offline** (time-outs, or gone from the topology) | picture offline, numeral `––` in `ink-3`, caption `OFFLINE`, line `Not responding since 18:02, trying again` | its tray key greyed but selectable; transport, volume and the equalizer disabled while it is selected, and an open Sound page gives way to the keypad until it answers; other rooms keep working |
 | **Household lost** (every room unreachable: the Mac on another network or woken from sleep, the power out) | as **Discovering** while dial looks for the household again, then as **No speakers found** until a room answers; the household is looked for again at once, after 30 s, 2 min, then every 10 min, and on wake | as discovering and no speakers found; the rooms come back as they were when one answers, or another household's when the Mac moved |
 | **Polling** (no event arrived within 3 s of subscribing) | the title strip shows `POLLING` (9 pt Bold caps `ink-2`, no dot), tooltip: `Live updates are blocked, probably by the macOS firewall. dial checks every 2 s instead. Allow incoming connections for dial in System Settings › Network › Firewall.` | unchanged |

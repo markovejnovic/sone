@@ -537,7 +537,7 @@ impl Face {
 }
 
 /// A slider's cap, 18 x 22 and absolutely positioned: the fader's and the ruler's. It flashes
-/// amber after a failed write and shows the focus ring when asked.
+/// vermilion after a failed write and shows the focus ring when asked.
 pub(crate) fn knob(theme: &Theme, flashing: bool, ring: bool) -> Div {
     let (top, bot) = if flashing {
         (theme.led_on, theme.led_on)

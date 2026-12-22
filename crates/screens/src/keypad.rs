@@ -1,7 +1,7 @@
 //! The transport row, the keypad's last (design.md 6.1).
 //!
 //! The transport row's centre key follows the coordinator's transport actions as the view model
-//! reports them: an amber play, pause or stop, the inert TV plate, or a disabled play. With no
+//! reports them: a vermilion play, pause or stop, the inert TV plate, or a disabled play. With no
 //! speakers found the transport row becomes one `SEARCH AGAIN` key.
 
 use dial_kit::vm::{Center, Intent, Phase};

@@ -1,4 +1,4 @@
-//! The fault flash (design.md section 10): a control whose write failed blinks twice in amber,
+//! The fault flash (design.md section 10): a control whose write failed blinks twice in vermilion,
 //! 160 ms on and 160 ms off; each edge is one re-render. A key's icon and a fader's cap blink.
 
 use std::time::{Duration, Instant};
