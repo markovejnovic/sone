@@ -8,7 +8,8 @@
 //! the UI keeps over the published state.
 //!
 //! Everything runs on plain threads with blocking `std::net` I/O: one actor that owns the state
-//! and every timer, six I/O workers, one GENA listener, and the mDNS daemon while discovering.
+//! and every timer, six I/O workers and one GENA listener; discovery is a Bonjour browse whose
+//! replies run on a dispatch queue.
 //!
 //! Additions to the contract in `docs/architecture.md` section 4.1:
 //!

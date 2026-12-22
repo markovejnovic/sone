@@ -4,11 +4,11 @@
 //! deadline on one channel ([`Msg`]) that carries UI commands, I/O completions, NOTIFY bodies and
 //! discovered players; it drains the channel before acting, so a burst of events costs one
 //! [`Update::State`]. Six I/O workers each run one blocking request at a time, writes first. The
-//! GENA thread blocks in `accept()` and forwards NOTIFYs. The mDNS daemon runs from start (or a
-//! rediscovery) until a topology arrives.
+//! GENA thread blocks in `accept()` and forwards NOTIFYs. A Bonjour browse runs from start (or a
+//! rediscovery) until a topology arrives, its replies on a dispatch queue rather than a thread.
 //!
 //! Every thread is owned: [`Household`] joins the actor on drop, and the actor owns the pool, the
-//! listener and the discovery, each of which stops its threads on drop. Only the actor is joined
+//! listener and the discovery, each of which stops its work on drop. Only the actor is joined
 //! without a limit; a thread that does not stop within its bound is left behind, logged, holding
 //! nothing but channel ends (see [`join_within`]).
 

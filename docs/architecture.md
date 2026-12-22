@@ -53,7 +53,7 @@ dial/
 
 | Crate | Depends on | Owner (build unit) |
 |---|---|---|
-| `dial-sonos` | flume, mdns-sd, roxmltree, thiserror, log | U1 sonos |
+| `dial-sonos` | flume, dispatch2, roxmltree, thiserror, log | U1 sonos |
 | `dial-art` | nothing | U2 art |
 | `dial-kit` | gpui, gpui_platform, objc2*, block2, raw-window-handle, serde, serde_json, dirs, thiserror, log | U3 shell |
 | `dial-ui` | dial-kit, dial-art, gpui (gpui_platform for its example) | U4 controls |
@@ -67,8 +67,7 @@ dial/
 
 Every version is pinned once in `[workspace.dependencies]`; crates use `x.workspace = true`.
 `Cargo.lock` was seeded from the GPUI probe's lockfile, so cargo picks the versions already in
-the cache. Build online (plain `cargo`): this sandbox cannot write cargo's index cache, so
-`--offline` fails to resolve `mdns-sd`'s dependencies even though their sources are cached.
+the cache.
 
 **The skeleton already exists.** The root `Cargo.toml` (every dependency, lints, profiles),
 `rust-toolchain.toml`, `clippy.toml`, `.gitignore`, `Cargo.lock`, and one stub per crate (a
@@ -84,8 +83,8 @@ unit's work in progress cannot break yours.
 |---|---|---|---|
 | `gpui` | 0.3.0 | | the UI |
 | `gpui_platform` | 0.3.0 | `font-kit`, `runtime_shaders` | macOS backend. `font-kit`: no text without it. `runtime_shaders`: no Xcode Metal compiler on this Mac |
-| `flume` | 0.12.0 | `default-features = false` (sonos); `async` (dial) | channels between the household threads and the UI. Already in GPUI's tree with `async` (gpui_scheduler) and in mdns-sd's |
-| `mdns-sd` | 0.23.1 | `default-features = false` | `_sonos._tcp` browsing; SSDP gets no replies on this network. Adds mdns-sd, if-addrs, socket-pktinfo |
+| `flume` | 0.12.0 | `default-features = false` (sonos); `async` (dial) | channels between the household threads and the UI. Already in GPUI's tree with `async` (gpui_scheduler) |
+| `dispatch2` | 0.3.1 | `default-features = false`, `std` | the serial queue `_sonos._tcp` Bonjour replies run on (`dns_sd.h`; SSDP gets no replies on this network); already in GPUI's Apple tree |
 | `roxmltree` | 0.21.3 | | SOAP, NOTIFY, LastChange and DIDL parsing; already in GPUI's tree through usvg |
 | `thiserror` | 2.0.21 | | typed errors in `dial-sonos` and `dial-kit` (`persist`, `shot`); already in the tree |
 | `jiff` | 1.1.1 | `default-features = false`, `std`, `tz-system`, `tzdb-zoneinfo` | local wall-clock times in `dial` (`Stops at 23:40`, `since 18:02`); already in the tree through env_logger |
@@ -145,7 +144,7 @@ Lints (root, `[workspace.lints]`, every crate has `[lints] workspace = true`): `
  dial::Root ─── Command ──────────── flume ─────────▶ sonos-actor ◀── Msg ── sonos-io-0..5   blocking SOAP, SUBSCRIBE,
    │  ▲                                                 │    ▲                                 renew, UNSUBSCRIBE, GETs
    │  └─ foreground task: updates.recv_async() ◀─ Update┘    ├── Msg ── sonos-gena        TcpListener on :3400, NOTIFY
-   │                                                         └── Msg ── mdns-sd daemon    startup and rediscovery only
+   │                                                         └── Msg ── Bonjour queue     startup and rediscovery only
    ├─ present(&HouseholdState, &Overlay, &UiState, now) -> Vm
    └─ dial_screens::Screen { vm, on_intent } ── Intent ──▶ Root::dispatch -> Overlay + Command
 ```
@@ -159,8 +158,9 @@ Lints (root, `[workspace.lints]`, every crate has `[lints] workspace = true`): `
   Six in flight snapshot the household in about 250 ms.
 - **sonos-gena** blocks in `accept()`; reads headers to `\r\n\r\n` and `CONTENT-LENGTH` bytes,
   replies `200 OK`, forwards `(path, SID, SEQ, body)`. Idle cost: nothing.
-- **mdns-sd** runs its own daemon thread from discovery until the first topology arrives, then
-  `stop_browse` + `shutdown`.
+- **Bonjour** (`dns_sd.h`): the system's mDNSResponder browses and resolves `_sonos._tcp` from
+  discovery until the first topology arrives; its replies run on a private dispatch queue, not a
+  thread of ours, and dropping the `Discovery` closes the connection on that queue.
 - The UI never blocks: it only sends on an unbounded channel and awaits `recv_async`.
 
 Thread budget: GPUI's 5-6 plus actor, six I/O and GENA: 14, with no CPU use while idle.
@@ -913,8 +913,7 @@ a flat iOS bundle with the binary as `Sone`, an Info.plist naming GPUI's
 module is `mac_stub.rs` (no window limits, no wake observer), the screen lays itself out inside
 the safe area, and the title row's name starts at the edge's inset since there are no traffic
 lights. A device build needs a signing identity and a provisioning profile; speaker discovery
-on a device also needs Apple's Bonjour browser in place of `mdns-sd` (multicast is entitlement
-gated on iOS).
+on a device goes through `dns_sd.h`, which iOS allows with `NSBonjourServices` alone.
 
 `.github/workflows/ci.yml` (GitHub Actions, `macos-26` runners) checks, tests and builds both
 bundles on every push, and on a `vX.Y.Z` tag matching Cargo.toml publishes a release.

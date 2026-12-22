@@ -18,6 +18,8 @@ dial-kit = { path = "crates/kit" }
 dial-screens = { path = "crates/screens" }
 dial-sonos = { path = "crates/sonos" }
 dial-ui = { path = "crates/ui" }
+# The serial queue dial-sonos's Bonjour replies run on; already in gpui's Apple tree.
+dispatch2 = { version = "0.3.1", default-features = false, features = ["std"] }
 # ~/Library/Application Support for the remembered window size and room; already in gpui's tree.
 dirs = "6.0.0"
 env_logger = "0.11.13"
@@ -31,8 +33,6 @@ gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] 
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 # gpui logs through `log`; one facade for the whole process.
 log = "0.4.35"
-# _sonos._tcp discovery; SSDP gets no replies on this network.
-mdns-sd = { version = "0.23.1", default-features = false }
 # NSWindow calls gpui 0.3 lacks (max size, full screen) and the wake notification; all three
 # already in gpui's macOS tree.
 objc2 = "0.6.5"
@@ -48,7 +48,7 @@ serde_json = "1.0.157"
 thiserror = "2.0.21"
 
 [workspace.lints.rust]
-unsafe_code = "deny"  # allowed only in dial-kit's mac.rs, to reach the NSWindow
+unsafe_code = "deny"  # allowed per module where a system call needs it (mac.rs, memory.rs, discover.rs)
 missing_debug_implementations = "deny"
 unused_must_use = "deny"
 
