@@ -1,12 +1,11 @@
 //! AppKit access for what GPUI 0.3 does not expose: a maximum content size, turning full
-//! screen off, the number of frame buffers, and hearing that the Mac woke.
+//! screen off, and hearing that the Mac woke.
 //!
-//! `unsafe` here reaches the NSView behind a GPUI window and its layer (docs/architecture.md
+//! `unsafe` here reaches the NSView behind a GPUI window (docs/architecture.md
 //! section 7, docs/research/gpui.md section 2), and adds and removes the wake observer.
 #![allow(
     unsafe_code,
-    reason = "the pointer cast from GPUI's raw window handle to its NSView, messages to its \
-              layer, and the observer calls"
+    reason = "the pointer cast from GPUI's raw window handle to its NSView, and the observer calls"
 )]
 
 use std::{fmt, ptr::NonNull};
