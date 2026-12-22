@@ -190,6 +190,7 @@ pub struct FakeHousehold {
 
 impl FakeHousehold {
     pub fn start(options: Options) -> Self {
+        crate::capture_logs();
         let (specs, seed): (&[Spec], u8) = match options.household {
             Which::A => (&HOUSEHOLD_A, LIBRARY),
             Which::B => (&HOUSEHOLD_B, B_LEFT),
@@ -212,6 +213,7 @@ impl FakeHousehold {
             .iter()
             .map(|(spec, listener)| (spec.octet, listener.local_addr().unwrap().port()))
             .collect();
+        log::info!("fake household {:?} on ports {ports:?}", options.household);
         let fixtures = Arc::new(Fixtures::load(options.household, specs, &ports, &options));
         let shared = Arc::new(Shared::default());
         let options = Arc::new(options);
@@ -351,6 +353,7 @@ impl Drop for FakeHousehold {
 
 /// Stop one listener and wait until its port is closed.
 fn stop(listening: &Listening, port: u16) {
+    log::info!("powering off the fake on port {port}");
     listening.stop.store(true, Ordering::Release);
     let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, port));
     while !listening.thread.is_finished() {

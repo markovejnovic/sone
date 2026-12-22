@@ -35,6 +35,17 @@ fn callback_port() -> u16 {
     NEXT.fetch_add(10, Ordering::Relaxed)
 }
 
+/// Send the household's and the fakes' debug log to the test's captured output, which libtest
+/// prints only for a failing test.
+fn capture_logs() {
+    // The first test sets the logger for the process; the rest find it set.
+    let _set = env_logger::builder()
+        .is_test(true)
+        .format_timestamp_millis()
+        .parse_filters("dial_sonos=debug,household=debug")
+        .try_init();
+}
+
 fn room(id: &str) -> RoomId {
     RoomId::new(PlayerId::new(id).unwrap())
 }
