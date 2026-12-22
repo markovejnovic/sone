@@ -1,0 +1,1248 @@
+{
+ "Gallery(.15 Five L, coord)": {
+  "RenderingControl.GetVolume(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>24</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(LF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(RF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetMute(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetBass": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetBassResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentBass>0</CurrentBass></u:GetBassResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetTreble": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTrebleResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentTreble>0</CurrentTreble></u:GetTrebleResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetLoudness(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetLoudnessResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentLoudness>0</CurrentLoudness></u:GetLoudnessResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDB(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDBRange(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetSupportsOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetSupportsOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentSupportsFixed>0</CurrentSupportsFixed></u:GetSupportsOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentFixed>0</CurrentFixed></u:GetOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetHeadphoneConnected": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>401</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetRoomCalibrationStatus": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRoomCalibrationStatusResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><RoomCalibrationEnabled>1</RoomCalibrationEnabled><RoomCalibrationAvailable>1</RoomCalibrationAvailable></u:GetRoomCalibrationStatusResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(NightMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(DialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SpeechEnhanceEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubEnable)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubGain)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubCrossover)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubPolarity)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(MusicSurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(HeightChannelLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelay)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayLeftRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayRightRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SonarEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SupportsMaxDialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupVolume": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetGroupVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:GroupRenderingControl:1\"><CurrentVolume>24</CurrentVolume></u:GetGroupVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupMute": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetGroupMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:GroupRenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetGroupMuteResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed></u:GetTransportInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportSettings": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportSettingsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</RecQualityMode></u:GetTransportSettingsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCrossfadeMode": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCrossfadeModeResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CrossfadeMode>0</CrossfadeMode></u:GetCrossfadeModeResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetRemainingSleepTimerDuration": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRemainingSleepTimerDurationResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><RemainingSleepTimerDuration></RemainingSleepTimerDuration><CurrentSleepTimerGeneration>0</CurrentSleepTimerGeneration></u:GetRemainingSleepTimerDurationResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCurrentTransportActions": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCurrentTransportActionsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Actions>Set, Stop, Play</Actions></u:GetCurrentTransportActionsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetDeviceCapabilities": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetDeviceCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMedia>NONE, NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes></u:GetDeviceCapabilitiesResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetMediaInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMediaInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><NrTracks>1</NrTracks><MediaDuration>NOT_IMPLEMENTED</MediaDuration><CurrentURI>x-rincon-stream:RINCON_02AABBCC121601400:0</CurrentURI><CurrentURIMetaData>&lt;DIDL-Lite xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot; xmlns:r=&quot;urn:schemas-rinconnetworks-com:metadata-1-0/&quot; xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot;&gt;&lt;item id=&quot;lineinput&quot; parentID=&quot;0&quot; restricted=&quot;false&quot;&gt;&lt;dc:title&gt;Line-In&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.audioItem.linein&lt;/upnp:class&gt;&lt;res protocolInfo=&quot;http-get:*:audio/wav:*&quot;&gt;x-rincon-stream:RINCON_02AABBCC121601400:0&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</CurrentURIMetaData><NextURI></NextURI><NextURIMetaData></NextURIMetaData><PlayMedium>NETWORK</PlayMedium><RecordMedium>NOT_IMPLEMENTED</RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus></u:GetMediaInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetPositionInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetPositionInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Track>1</Track><TrackDuration>NOT_IMPLEMENTED</TrackDuration><TrackMetaData>NOT_IMPLEMENTED</TrackMetaData><TrackURI>x-rincon-stream:RINCON_02AABBCC121601400:0</TrackURI><RelTime>NOT_IMPLEMENTED</RelTime><AbsTime>NOT_IMPLEMENTED</AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</AbsCount></u:GetPositionInfoResponse></s:Body></s:Envelope>"
+  ],
+  "ZoneGroupTopology.GetZoneGroupAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneGroupAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:ZoneGroupTopology:1\"><CurrentZoneGroupName>Gallery</CurrentZoneGroupName><CurrentZoneGroupID>RINCON_02AABBCC111501400:100000002</CurrentZoneGroupID><CurrentZonePlayerUUIDsInGroup>RINCON_02AABBCC111501400</CurrentZonePlayerUUIDsInGroup><CurrentMuseHouseholdId>Sonos_00000000000000000000000001.00000000000000000001</CurrentMuseHouseholdId></u:GetZoneGroupAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentZoneName>Gallery</CurrentZoneName><CurrentIcon></CurrentIcon><CurrentConfiguration>1</CurrentConfiguration><CurrentTargetRoomName></CurrentTargetRoomName></u:GetZoneAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><SerialNumber>02-AA-BB-CC-11-15:0</SerialNumber><SoftwareVersion>98.1-00002</SoftwareVersion><DisplaySoftwareVersion>27.0</DisplaySoftwareVersion><HardwareVersion>1.2.0.0-1.0</HardwareVersion><IPAddress>192.0.2.15</IPAddress><MACAddress>02:AA:BB:CC:11:15</MACAddress><CopyrightInfo>\u00a9 2003-2026, Sonos, Inc. All rights reserved.</CopyrightInfo><ExtraInfo></ExtraInfo><HTAudioIn>0</HTAudioIn><Flags>0</Flags></u:GetZoneInfoResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetHouseholdID": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetHouseholdIDResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentHouseholdID>Sonos_00000000000000000000000001</CurrentHouseholdID></u:GetHouseholdIDResponse></s:Body></s:Envelope>"
+  ]
+ },
+ "Gallery(.16 Five R, hidden)": {
+  "RenderingControl.GetVolume(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>24</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(LF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(RF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetMute(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetBass": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetBassResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentBass>0</CurrentBass></u:GetBassResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetTreble": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTrebleResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentTreble>0</CurrentTreble></u:GetTrebleResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetLoudness(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetLoudnessResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentLoudness>0</CurrentLoudness></u:GetLoudnessResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDB(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDBRange(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetSupportsOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetSupportsOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentSupportsFixed>0</CurrentSupportsFixed></u:GetSupportsOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentFixed>0</CurrentFixed></u:GetOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetHeadphoneConnected": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>401</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetRoomCalibrationStatus": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRoomCalibrationStatusResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><RoomCalibrationEnabled>1</RoomCalibrationEnabled><RoomCalibrationAvailable>1</RoomCalibrationAvailable></u:GetRoomCalibrationStatusResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(NightMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(DialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SpeechEnhanceEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubEnable)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubGain)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubCrossover)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubPolarity)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(MusicSurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(HeightChannelLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelay)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayLeftRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayRightRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SonarEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SupportsMaxDialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupVolume": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>701</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupMute": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>701</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CurrentTransportState>STOPPED</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed></u:GetTransportInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportSettings": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportSettingsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</RecQualityMode></u:GetTransportSettingsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCrossfadeMode": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCrossfadeModeResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CrossfadeMode>0</CrossfadeMode></u:GetCrossfadeModeResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetRemainingSleepTimerDuration": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCurrentTransportActions": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCurrentTransportActionsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Actions></Actions></u:GetCurrentTransportActionsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetDeviceCapabilities": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetDeviceCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMedia>NONE, NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes></u:GetDeviceCapabilitiesResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetMediaInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMediaInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><NrTracks>1</NrTracks><MediaDuration>NOT_IMPLEMENTED</MediaDuration><CurrentURI>x-rincon:RINCON_02AABBCC111501400</CurrentURI><CurrentURIMetaData></CurrentURIMetaData><NextURI></NextURI><NextURIMetaData></NextURIMetaData><PlayMedium>NETWORK</PlayMedium><RecordMedium>NOT_IMPLEMENTED</RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus></u:GetMediaInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetPositionInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetPositionInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Track>1</Track><TrackDuration>NOT_IMPLEMENTED</TrackDuration><TrackMetaData>NOT_IMPLEMENTED</TrackMetaData><TrackURI>x-rincon:RINCON_02AABBCC111501400</TrackURI><RelTime>NOT_IMPLEMENTED</RelTime><AbsTime>NOT_IMPLEMENTED</AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</AbsCount></u:GetPositionInfoResponse></s:Body></s:Envelope>"
+  ],
+  "ZoneGroupTopology.GetZoneGroupAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneGroupAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:ZoneGroupTopology:1\"><CurrentZoneGroupName></CurrentZoneGroupName><CurrentZoneGroupID></CurrentZoneGroupID><CurrentZonePlayerUUIDsInGroup></CurrentZonePlayerUUIDsInGroup><CurrentMuseHouseholdId>Sonos_00000000000000000000000001.00000000000000000001</CurrentMuseHouseholdId></u:GetZoneGroupAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentZoneName>Gallery</CurrentZoneName><CurrentIcon></CurrentIcon><CurrentConfiguration>1</CurrentConfiguration><CurrentTargetRoomName></CurrentTargetRoomName></u:GetZoneAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><SerialNumber>02-AA-BB-CC-12-16:0</SerialNumber><SoftwareVersion>98.1-00002</SoftwareVersion><DisplaySoftwareVersion>27.0</DisplaySoftwareVersion><HardwareVersion>1.2.0.0-1.0</HardwareVersion><IPAddress>192.0.2.16</IPAddress><MACAddress>02:AA:BB:CC:12:16</MACAddress><CopyrightInfo>\u00a9 2003-2026, Sonos, Inc. All rights reserved.</CopyrightInfo><ExtraInfo></ExtraInfo><HTAudioIn>0</HTAudioIn><Flags>0</Flags></u:GetZoneInfoResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetHouseholdID": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetHouseholdIDResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentHouseholdID>Sonos_00000000000000000000000001</CurrentHouseholdID></u:GetHouseholdIDResponse></s:Body></s:Envelope>"
+  ]
+ },
+ "Library(.13 One SL)": {
+  "RenderingControl.GetVolume(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>18</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(LF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(RF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetMute(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetBass": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetBassResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentBass>0</CurrentBass></u:GetBassResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetTreble": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTrebleResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentTreble>0</CurrentTreble></u:GetTrebleResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetLoudness(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetLoudnessResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentLoudness>1</CurrentLoudness></u:GetLoudnessResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDB(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDBRange(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetSupportsOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetSupportsOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentSupportsFixed>0</CurrentSupportsFixed></u:GetSupportsOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentFixed>0</CurrentFixed></u:GetOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetHeadphoneConnected": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>401</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetRoomCalibrationStatus": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRoomCalibrationStatusResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><RoomCalibrationEnabled>0</RoomCalibrationEnabled><RoomCalibrationAvailable>0</RoomCalibrationAvailable></u:GetRoomCalibrationStatusResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(NightMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(DialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SpeechEnhanceEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubEnable)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubGain)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubCrossover)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubPolarity)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(MusicSurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(HeightChannelLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelay)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayLeftRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayRightRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SonarEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SupportsMaxDialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupVolume": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetGroupVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:GroupRenderingControl:1\"><CurrentVolume>18</CurrentVolume></u:GetGroupVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupMute": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetGroupMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:GroupRenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetGroupMuteResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed></u:GetTransportInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportSettings": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportSettingsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</RecQualityMode></u:GetTransportSettingsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCrossfadeMode": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCrossfadeModeResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CrossfadeMode>0</CrossfadeMode></u:GetCrossfadeModeResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetRemainingSleepTimerDuration": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRemainingSleepTimerDurationResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><RemainingSleepTimerDuration></RemainingSleepTimerDuration><CurrentSleepTimerGeneration>0</CurrentSleepTimerGeneration></u:GetRemainingSleepTimerDurationResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCurrentTransportActions": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCurrentTransportActionsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Actions>Set, Stop, Play</Actions></u:GetCurrentTransportActionsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetDeviceCapabilities": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetDeviceCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMedia>NONE, NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes></u:GetDeviceCapabilitiesResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetMediaInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMediaInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><NrTracks>1</NrTracks><MediaDuration>NOT_IMPLEMENTED</MediaDuration><CurrentURI>x-sonos-vli:RINCON_02AABBCC211301400:2,spotify:00000000000000000000000000000001</CurrentURI><CurrentURIMetaData>&lt;DIDL-Lite xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot; xmlns:r=&quot;urn:schemas-rinconnetworks-com:metadata-1-0/&quot; xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot;&gt;&lt;item id=&quot;spotify&quot; parentID=&quot;0&quot; restricted=&quot;false&quot;&gt;&lt;dc:title&gt;Spotify&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.audioItem.linein&lt;/upnp:class&gt;&lt;res protocolInfo=&quot;x-sonos-vli:*:audio:*&quot;&gt;x-sonos-vli:RINCON_02AABBCC211301400:2,spotify:00000000000000000000000000000001&lt;/res&gt;&lt;vli cookie=&quot;6&quot; group=&quot;&quot;&gt;&lt;/vli&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</CurrentURIMetaData><NextURI></NextURI><NextURIMetaData></NextURIMetaData><PlayMedium>NETWORK</PlayMedium><RecordMedium>NOT_IMPLEMENTED</RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus></u:GetMediaInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetPositionInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetPositionInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Track>1</Track><TrackDuration>NOT_IMPLEMENTED</TrackDuration><TrackMetaData>NOT_IMPLEMENTED</TrackMetaData><TrackURI>x-sonos-vli:RINCON_02AABBCC211301400:2,spotify:00000000000000000000000000000001</TrackURI><RelTime>NOT_IMPLEMENTED</RelTime><AbsTime>NOT_IMPLEMENTED</AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</AbsCount></u:GetPositionInfoResponse></s:Body></s:Envelope>"
+  ],
+  "ZoneGroupTopology.GetZoneGroupAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneGroupAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:ZoneGroupTopology:1\"><CurrentZoneGroupName>Library</CurrentZoneGroupName><CurrentZoneGroupID>RINCON_02AABBCC211301400:100000003</CurrentZoneGroupID><CurrentZonePlayerUUIDsInGroup>RINCON_02AABBCC211301400</CurrentZonePlayerUUIDsInGroup><CurrentMuseHouseholdId>Sonos_00000000000000000000000001.00000000000000000001</CurrentMuseHouseholdId></u:GetZoneGroupAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentZoneName>Library</CurrentZoneName><CurrentIcon></CurrentIcon><CurrentConfiguration>1</CurrentConfiguration><CurrentTargetRoomName>Library</CurrentTargetRoomName></u:GetZoneAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><SerialNumber>02-AA-BB-CC-21-13:0</SerialNumber><SoftwareVersion>98.1-00002</SoftwareVersion><DisplaySoftwareVersion>27.0</DisplaySoftwareVersion><HardwareVersion>1.1.0.0-1.0</HardwareVersion><IPAddress>192.0.2.13</IPAddress><MACAddress>02:AA:BB:CC:21:13</MACAddress><CopyrightInfo>\u00a9 2003-2026, Sonos, Inc. All rights reserved.</CopyrightInfo><ExtraInfo></ExtraInfo><HTAudioIn>0</HTAudioIn><Flags>0</Flags></u:GetZoneInfoResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetHouseholdID": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetHouseholdIDResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentHouseholdID>Sonos_00000000000000000000000001</CurrentHouseholdID></u:GetHouseholdIDResponse></s:Body></s:Envelope>"
+  ]
+ },
+ "StudioLoft(.11 Playbar)": {
+  "RenderingControl.GetVolume(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(LF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(RF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetMute(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetBass": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetBassResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentBass>0</CurrentBass></u:GetBassResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetTreble": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTrebleResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentTreble>0</CurrentTreble></u:GetTrebleResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetLoudness(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetLoudnessResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentLoudness>1</CurrentLoudness></u:GetLoudnessResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDB(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDBRange(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetSupportsOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetSupportsOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentSupportsFixed>0</CurrentSupportsFixed></u:GetSupportsOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentFixed>0</CurrentFixed></u:GetOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetHeadphoneConnected": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>401</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetRoomCalibrationStatus": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRoomCalibrationStatusResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><RoomCalibrationEnabled>0</RoomCalibrationEnabled><RoomCalibrationAvailable>0</RoomCalibrationAvailable></u:GetRoomCalibrationStatusResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(NightMode)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(DialogLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SpeechEnhanceEnabled)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubEnable)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubGain)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubCrossover)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubPolarity)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundEnable)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(MusicSurroundLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundMode)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(HeightChannelLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelay)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayLeftRear)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayRightRear)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SonarEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SupportsMaxDialogLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupVolume": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetGroupVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:GroupRenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetGroupVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupMute": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetGroupMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:GroupRenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetGroupMuteResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CurrentTransportState>PLAYING</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed></u:GetTransportInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportSettings": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportSettingsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</RecQualityMode></u:GetTransportSettingsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCrossfadeMode": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCrossfadeModeResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CrossfadeMode>0</CrossfadeMode></u:GetCrossfadeModeResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetRemainingSleepTimerDuration": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRemainingSleepTimerDurationResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><RemainingSleepTimerDuration></RemainingSleepTimerDuration><CurrentSleepTimerGeneration>0</CurrentSleepTimerGeneration></u:GetRemainingSleepTimerDurationResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCurrentTransportActions": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCurrentTransportActionsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Actions>Set, Play</Actions></u:GetCurrentTransportActionsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetDeviceCapabilities": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetDeviceCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMedia>NONE, NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes></u:GetDeviceCapabilitiesResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetMediaInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMediaInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><NrTracks>1</NrTracks><MediaDuration>NOT_IMPLEMENTED</MediaDuration><CurrentURI>x-sonos-htastream:RINCON_02AABBCC311101400:spdif</CurrentURI><CurrentURIMetaData>&lt;DIDL-Lite xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot; xmlns:r=&quot;urn:schemas-rinconnetworks-com:metadata-1-0/&quot; xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot;&gt;&lt;item id=&quot;spdif-input&quot; parentID=&quot;0&quot; restricted=&quot;false&quot;&gt;&lt;dc:title&gt;RINCON_02AABBCC311101400&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.audioItem.linein.homeTheater&lt;/upnp:class&gt;&lt;res protocolInfo=&quot;spdif&quot;&gt;x-sonos-htastream:RINCON_02AABBCC311101400:spdif&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</CurrentURIMetaData><NextURI></NextURI><NextURIMetaData></NextURIMetaData><PlayMedium>NETWORK</PlayMedium><RecordMedium>NOT_IMPLEMENTED</RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus></u:GetMediaInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetPositionInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetPositionInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Track>1</Track><TrackDuration>NOT_IMPLEMENTED</TrackDuration><TrackMetaData>NOT_IMPLEMENTED</TrackMetaData><TrackURI>x-sonos-htastream:RINCON_02AABBCC311101400:spdif</TrackURI><RelTime>NOT_IMPLEMENTED</RelTime><AbsTime>NOT_IMPLEMENTED</AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</AbsCount></u:GetPositionInfoResponse></s:Body></s:Envelope>"
+  ],
+  "ZoneGroupTopology.GetZoneGroupAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneGroupAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:ZoneGroupTopology:1\"><CurrentZoneGroupName>Studio Loft</CurrentZoneGroupName><CurrentZoneGroupID>RINCON_02AABBCC311101400:100000001</CurrentZoneGroupID><CurrentZonePlayerUUIDsInGroup>RINCON_02AABBCC311101400</CurrentZonePlayerUUIDsInGroup><CurrentMuseHouseholdId>Sonos_00000000000000000000000001.00000000000000000001</CurrentMuseHouseholdId></u:GetZoneGroupAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentZoneName>Studio Loft</CurrentZoneName><CurrentIcon></CurrentIcon><CurrentConfiguration>1</CurrentConfiguration><CurrentTargetRoomName></CurrentTargetRoomName></u:GetZoneAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><SerialNumber>02-AA-BB-CC-31-11:0</SerialNumber><SoftwareVersion>86.12-00001</SoftwareVersion><DisplaySoftwareVersion>27.0</DisplaySoftwareVersion><HardwareVersion>1.5.0.0-1.0</HardwareVersion><IPAddress>192.0.2.11</IPAddress><MACAddress>02:AA:BB:CC:31:11</MACAddress><CopyrightInfo>\u00a9 2003-2026, Sonos, Inc. All rights reserved.</CopyrightInfo><ExtraInfo>OTP: </ExtraInfo><HTAudioIn>84934713</HTAudioIn><Flags>0</Flags></u:GetZoneInfoResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetHouseholdID": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetHouseholdIDResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentHouseholdID>Sonos_00000000000000000000000001</CurrentHouseholdID></u:GetHouseholdIDResponse></s:Body></s:Envelope>"
+  ]
+ },
+ "Loft sat(.17 Play:1 LR)": {
+  "RenderingControl.GetVolume(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(LF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(RF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetMute(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetBass": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetTreble": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetLoudness(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDB(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDBRange(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetSupportsOutputFixed": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetOutputFixed": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetHeadphoneConnected": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>401</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetRoomCalibrationStatus": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRoomCalibrationStatusResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><RoomCalibrationEnabled>0</RoomCalibrationEnabled><RoomCalibrationAvailable>0</RoomCalibrationAvailable></u:GetRoomCalibrationStatusResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(NightMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(DialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SpeechEnhanceEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubGain)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubCrossover)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubPolarity)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(MusicSurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(HeightChannelLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelay)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayLeftRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayRightRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SonarEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SupportsMaxDialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupVolume": [
+   500,
+   ""
+  ],
+  "GroupRenderingControl.GetGroupMute": [
+   500,
+   ""
+  ],
+  "AVTransport.GetTransportInfo": [
+   500,
+   ""
+  ],
+  "AVTransport.GetTransportSettings": [
+   500,
+   ""
+  ],
+  "AVTransport.GetCrossfadeMode": [
+   500,
+   ""
+  ],
+  "AVTransport.GetRemainingSleepTimerDuration": [
+   500,
+   ""
+  ],
+  "AVTransport.GetCurrentTransportActions": [
+   500,
+   ""
+  ],
+  "AVTransport.GetDeviceCapabilities": [
+   500,
+   ""
+  ],
+  "AVTransport.GetMediaInfo": [
+   500,
+   ""
+  ],
+  "AVTransport.GetPositionInfo": [
+   500,
+   ""
+  ],
+  "ZoneGroupTopology.GetZoneGroupAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneGroupAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:ZoneGroupTopology:1\"><CurrentZoneGroupName></CurrentZoneGroupName><CurrentZoneGroupID></CurrentZoneGroupID><CurrentZonePlayerUUIDsInGroup></CurrentZonePlayerUUIDsInGroup><CurrentMuseHouseholdId>Sonos_00000000000000000000000001.00000000000000000001</CurrentMuseHouseholdId></u:GetZoneGroupAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentZoneName>Studio Loft</CurrentZoneName><CurrentIcon></CurrentIcon><CurrentConfiguration>1</CurrentConfiguration><CurrentTargetRoomName></CurrentTargetRoomName></u:GetZoneAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><SerialNumber>02-AA-BB-CC-33-17:0</SerialNumber><SoftwareVersion>86.12-00001</SoftwareVersion><DisplaySoftwareVersion>27.0</DisplaySoftwareVersion><HardwareVersion>1.4.0.0-1.0</HardwareVersion><IPAddress>192.0.2.17</IPAddress><MACAddress>02:AA:BB:CC:33:17</MACAddress><CopyrightInfo>\u00a9 2003-2026, Sonos, Inc. All rights reserved.</CopyrightInfo><ExtraInfo>OTP: </ExtraInfo><HTAudioIn>0</HTAudioIn><Flags>0</Flags></u:GetZoneInfoResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetHouseholdID": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetHouseholdIDResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentHouseholdID>Sonos_00000000000000000000000001</CurrentHouseholdID></u:GetHouseholdIDResponse></s:Body></s:Envelope>"
+  ]
+ },
+ "Loft sat(.12 Play:1 RR)": {
+  "RenderingControl.GetVolume(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(LF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(RF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>32</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetMute(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetBass": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetTreble": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetLoudness(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDB(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDBRange(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetSupportsOutputFixed": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetOutputFixed": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetHeadphoneConnected": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>401</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetRoomCalibrationStatus": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRoomCalibrationStatusResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><RoomCalibrationEnabled>0</RoomCalibrationEnabled><RoomCalibrationAvailable>0</RoomCalibrationAvailable></u:GetRoomCalibrationStatusResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(NightMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(DialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SpeechEnhanceEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubGain)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubCrossover)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubPolarity)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(MusicSurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(HeightChannelLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelay)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayLeftRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayRightRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SonarEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SupportsMaxDialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>803</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupVolume": [
+   500,
+   ""
+  ],
+  "GroupRenderingControl.GetGroupMute": [
+   500,
+   ""
+  ],
+  "AVTransport.GetTransportInfo": [
+   500,
+   ""
+  ],
+  "AVTransport.GetTransportSettings": [
+   500,
+   ""
+  ],
+  "AVTransport.GetCrossfadeMode": [
+   500,
+   ""
+  ],
+  "AVTransport.GetRemainingSleepTimerDuration": [
+   500,
+   ""
+  ],
+  "AVTransport.GetCurrentTransportActions": [
+   500,
+   ""
+  ],
+  "AVTransport.GetDeviceCapabilities": [
+   500,
+   ""
+  ],
+  "AVTransport.GetMediaInfo": [
+   500,
+   ""
+  ],
+  "AVTransport.GetPositionInfo": [
+   500,
+   ""
+  ],
+  "ZoneGroupTopology.GetZoneGroupAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneGroupAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:ZoneGroupTopology:1\"><CurrentZoneGroupName></CurrentZoneGroupName><CurrentZoneGroupID></CurrentZoneGroupID><CurrentZonePlayerUUIDsInGroup></CurrentZonePlayerUUIDsInGroup><CurrentMuseHouseholdId>Sonos_00000000000000000000000001.00000000000000000001</CurrentMuseHouseholdId></u:GetZoneGroupAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentZoneName>Studio Loft</CurrentZoneName><CurrentIcon></CurrentIcon><CurrentConfiguration>1</CurrentConfiguration><CurrentTargetRoomName></CurrentTargetRoomName></u:GetZoneAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><SerialNumber>02-AA-BB-CC-32-12:0</SerialNumber><SoftwareVersion>86.12-00001</SoftwareVersion><DisplaySoftwareVersion>27.0</DisplaySoftwareVersion><HardwareVersion>1.4.0.0-1.0</HardwareVersion><IPAddress>192.0.2.12</IPAddress><MACAddress>02:AA:BB:CC:32:12</MACAddress><CopyrightInfo>\u00a9 2003-2026, Sonos, Inc. All rights reserved.</CopyrightInfo><ExtraInfo>OTP: </ExtraInfo><HTAudioIn>0</HTAudioIn><Flags>0</Flags></u:GetZoneInfoResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetHouseholdID": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetHouseholdIDResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentHouseholdID>Sonos_00000000000000000000000001</CurrentHouseholdID></u:GetHouseholdIDResponse></s:Body></s:Envelope>"
+  ]
+ },
+ "Sub(.14)": {
+  "RenderingControl.GetVolume(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>24</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(LF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolume(RF)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetVolumeResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentVolume>100</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetMute(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMuteResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetBass": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetBassResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentBass>0</CurrentBass></u:GetBassResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetTreble": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTrebleResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentTreble>0</CurrentTreble></u:GetTrebleResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetLoudness(Master)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetLoudnessResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentLoudness>0</CurrentLoudness></u:GetLoudnessResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDB(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetVolumeDBRange(Master)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetSupportsOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetSupportsOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentSupportsFixed>0</CurrentSupportsFixed></u:GetSupportsOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetOutputFixed": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetOutputFixedResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentFixed>0</CurrentFixed></u:GetOutputFixedResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetHeadphoneConnected": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>401</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetRoomCalibrationStatus": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetRoomCalibrationStatusResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><RoomCalibrationEnabled>1</RoomCalibrationEnabled><RoomCalibrationAvailable>1</RoomCalibrationAvailable></u:GetRoomCalibrationStatusResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(NightMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(DialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SpeechEnhanceEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubEnable)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>1</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubGain)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubCrossover)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SubPolarity)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundEnable)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(MusicSurroundLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SurroundMode)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(HeightChannelLevel)": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetEQResponse xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><CurrentValue>0</CurrentValue></u:GetEQResponse></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelay)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayLeftRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(AudioDelayRightRear)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SonarEnabled)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "RenderingControl.GetEQ(SupportsMaxDialogLevel)": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>402</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupVolume": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>701</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "GroupRenderingControl.GetGroupMute": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>701</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CurrentTransportState>STOPPED</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed></u:GetTransportInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetTransportSettings": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetTransportSettingsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</RecQualityMode></u:GetTransportSettingsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCrossfadeMode": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCrossfadeModeResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><CrossfadeMode>0</CrossfadeMode></u:GetCrossfadeModeResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetRemainingSleepTimerDuration": [
+   500,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>800</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetCurrentTransportActions": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetCurrentTransportActionsResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Actions></Actions></u:GetCurrentTransportActionsResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetDeviceCapabilities": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetDeviceCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><PlayMedia>NONE, NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes></u:GetDeviceCapabilitiesResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetMediaInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetMediaInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><NrTracks>1</NrTracks><MediaDuration>NOT_IMPLEMENTED</MediaDuration><CurrentURI>x-rincon:RINCON_02AABBCC111501400</CurrentURI><CurrentURIMetaData></CurrentURIMetaData><NextURI></NextURI><NextURIMetaData></NextURIMetaData><PlayMedium>NETWORK</PlayMedium><RecordMedium>NOT_IMPLEMENTED</RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus></u:GetMediaInfoResponse></s:Body></s:Envelope>"
+  ],
+  "AVTransport.GetPositionInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetPositionInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><Track>1</Track><TrackDuration>NOT_IMPLEMENTED</TrackDuration><TrackMetaData>NOT_IMPLEMENTED</TrackMetaData><TrackURI>x-rincon:RINCON_02AABBCC111501400</TrackURI><RelTime>NOT_IMPLEMENTED</RelTime><AbsTime>NOT_IMPLEMENTED</AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</AbsCount></u:GetPositionInfoResponse></s:Body></s:Envelope>"
+  ],
+  "ZoneGroupTopology.GetZoneGroupAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneGroupAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:ZoneGroupTopology:1\"><CurrentZoneGroupName></CurrentZoneGroupName><CurrentZoneGroupID></CurrentZoneGroupID><CurrentZonePlayerUUIDsInGroup></CurrentZonePlayerUUIDsInGroup><CurrentMuseHouseholdId>Sonos_00000000000000000000000001.00000000000000000001</CurrentMuseHouseholdId></u:GetZoneGroupAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneAttributes": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneAttributesResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentZoneName>Sub</CurrentZoneName><CurrentIcon></CurrentIcon><CurrentConfiguration>1</CurrentConfiguration><CurrentTargetRoomName></CurrentTargetRoomName></u:GetZoneAttributesResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetZoneInfo": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetZoneInfoResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><SerialNumber>02-AA-BB-CC-13-14:0</SerialNumber><SoftwareVersion>86.12-00001</SoftwareVersion><DisplaySoftwareVersion>27.0</DisplaySoftwareVersion><HardwareVersion>1.3.0.0-1.0</HardwareVersion><IPAddress>192.0.2.14</IPAddress><MACAddress>02:AA:BB:CC:13:14</MACAddress><CopyrightInfo>\u00a9 2003-2026, Sonos, Inc. All rights reserved.</CopyrightInfo><ExtraInfo>OTP: </ExtraInfo><HTAudioIn>0</HTAudioIn><Flags>0</Flags></u:GetZoneInfoResponse></s:Body></s:Envelope>"
+  ],
+  "DeviceProperties.GetHouseholdID": [
+   200,
+   "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:GetHouseholdIDResponse xmlns:u=\"urn:schemas-upnp-org:service:DeviceProperties:1\"><CurrentHouseholdID>Sonos_00000000000000000000000001</CurrentHouseholdID></u:GetHouseholdIDResponse></s:Body></s:Envelope>"
+  ]
+ }
+}

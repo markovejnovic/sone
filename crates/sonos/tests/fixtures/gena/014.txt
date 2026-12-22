@@ -1,0 +1,13 @@
+# from 192.0.2.13 at 1609459213.000
+NOTIFY /13/MediaRenderer/GroupRenderingControl/Event HTTP/1.1
+HOST: 192.0.2.20:3400
+CONNECTION: close
+CONTENT-TYPE: text/xml
+CONTENT-LENGTH: 248
+NT: upnp:event
+NTS: upnp:propchange
+SID: uuid:RINCON_02AABBCC211301400_sub1000000003
+SEQ: 1
+X-SONOS-SERVICETYPE: GroupRenderingControl
+
+<e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0"><e:property><GroupVolume>18</GroupVolume></e:property><e:property><GroupMute>0</GroupMute></e:property><e:property><GroupVolumeChangeable>1</GroupVolumeChangeable></e:property></e:propertyset>

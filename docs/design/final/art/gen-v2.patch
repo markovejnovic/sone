@@ -1,0 +1,75 @@
+--- docs/research/art/tools/gen.py	2026-12-20 16:58:26
++++ gen.py	2026-12-20 18:16:06
+@@ -361,22 +361,20 @@
+     hole = (W / 2 - sw / 2, H / 2 - sh / 2, W / 2 + sw / 2, H / 2 + sh / 2, 30)
+     pl = Plane((x, 0, z), (1, 0, 0), (0, 1, 0))
+     body = Prism(pl, (0, 0, W, H, R), (0, 0, D),
+-                 [Region(-180, 180, 0, 1, "gloss")],
+-                 caps={0: "gloss"}, hole=hole, sheen=True)
++                 [Region(-180, 180, 0, 1, "gloss_dark")],
++                 caps={0: "gloss_dark"}, hole=hole, sheen=True)
+     return [body], (x + 14, z + 10, W - 28, D - 20)
+ 
+ 
+ def generic(x=0.0, z=0.0):
+-    W, H, D, R = 150.0, 230.0, 150.0, 20.0
+-    pl = Plane((x, 0, z), (1, 0, 0), (0, 1, 0))
+-    body = Prism(pl, (0, 0, W, H, R), (0, 0, D),
+-                 [Region(-180, 180, 0, 1, "shell")],
+-                 caps={0: "shell"},
+-                 decals=[Decal(("circle", (W / 2, 82, 50)), "cone", 0),
+-                         Decal(("circle", (W / 2, 82, 16)), "dustcap", 0),
+-                         Decal(("circle", (W / 2, 176, 19)), "cone", 0),
+-                         Decal(("circle", (W / 2, 176, 6.5)), "dustcap", 0)])
+-    return [body], (x + 10, z + 10, W - 20, D - 20)
++    # A neutral, unbranded smart speaker: a soft capsule with a full grille wrap and a light cap.
++    W, H, D, R = 124.0, 176.0, 124.0, 54.0
++    body = yprism(x, z, W, D, R, 0, H,
++                  [Region(-180, 180, 0.0, 0.90, "grille"),
++                   Region(-180, 180, 0.90, 1, "shell")],
++                  caps={1: "shell"},
++                  decals=[Decal(("circle", (W / 2, D / 2, 2.4)), "led", 1)])
++    return [body], (x + 8, z + 8, W - 16, D - 16)
+ 
+ 
+ COMPOSITES = {
+@@ -647,9 +645,10 @@
+ 
+ MATS_A = {
+     "shell": dict(alb="#F2F0EB", amb=0.50, key=0.46, fill=0.16, sky=0.04, ks=0.10, sh=12),
+-    "grille": dict(alb="#3A3C42", amb=0.55, key=0.40, fill=0.15, sky=0.04, ks=0.07, sh=8),
++    "grille": dict(alb="#4A4C52", amb=0.55, key=0.40, fill=0.15, sky=0.04, ks=0.07, sh=8),
+     "alu": dict(alb="#C4C6CA", amb=0.48, key=0.42, fill=0.18, sky=0.04, ks=0.40, sh=26),
+     "gloss": dict(alb="#F1F0EC", amb=0.50, key=0.44, fill=0.16, sky=0.04, ks=0.55, sh=60),
++    "gloss_dark": dict(alb="#2C2D31", amb=0.62, key=0.42, fill=0.16, sky=0.05, ks=0.65, sh=40),
+     "dark": dict(alb="#232427", amb=0.60, key=0.30, fill=0.10, sky=0.0, ks=0.05, sh=8),
+     "interior": dict(alb="#2A2B2F", amb=0.38, key=0.22, fill=0.10, sky=0.0, ks=0.10, sh=10),
+ }
+@@ -770,7 +769,7 @@
+         rim = outline_d(ctx, pr, pr.rr, tv, a + 1, b - 1, close=False)
+         g.append(f'<path d="{rim}" fill="none" stroke="url(#{gid})" stroke-width="0.85" stroke-linecap="round"/>')
+     svg.add("<g>" + "".join(g) + "</g>")
+-    svg.add(rim_light(svg, sil, 0.13))
++    svg.add(rim_light(svg, sil, 0.34))
+     # faint outline: defines light shells against a light window, vanishes on dark
+     svg.add(f'<path d="{sil}" fill="none" stroke="#000" stroke-opacity="0.08" stroke-width="0.5"/>')
+ 
+@@ -782,7 +781,7 @@
+     gid = svg.uid("g")
+     svg.defs.append(f'<linearGradient id="{gid}" x1="0" y1="0" x2="0.25" y2="1">'
+                     f'<stop offset="0" stop-color="#FFFFFF" stop-opacity="{fnum(op)}"/>'
+-                    f'<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>')
++                    f'<stop offset="1" stop-color="#FFFFFF" stop-opacity="{fnum(op * 0.4)}"/></linearGradient>')
+     return (f'<g clip-path="url(#{cid})"><path d="{sil}" fill="none" stroke="url(#{gid})" '
+             f'stroke-width="1.3" stroke-linejoin="round"/></g>')
+ 
+@@ -1064,8 +1063,7 @@
+ def main():
+     import json
+     out = sys.argv[1]
+-    styles = {"render": render_a, "flat": lambda n: render_flat(n, "flat"),
+-              "line": lambda n: render_flat(n, "line")}
++    styles = {"render": render_a}
+     for st, fn in styles.items():
+         os.makedirs(os.path.join(out, st), exist_ok=True)
+         meta = {}

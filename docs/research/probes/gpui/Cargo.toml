@@ -1,0 +1,53 @@
+[package]
+name = "calcprobe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = "0.3.0"
+# font-kit: macOS renders no text without it.
+# runtime_shaders: compile Metal shaders at launch, so building needs no Xcode Metal toolchain.
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
+objc2 = "0.6.5"
+raw-window-handle = "0.6.2"
+anyhow = "1"
+log = "0.4"
+env_logger = "0.11"
+async-channel = "2.5.0"
+# Typed AppKit, already in the tree through gpui_platform_macos with these features.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSButton", "NSControl", "NSView", "NSGraphics", "NSAppearance", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry", "NSString", "objc2-core-foundation", "std"] }
+
+[features]
+# Permission-free screenshots through gpui's offscreen Metal render (Window::render_to_image).
+shot = ["gpui_platform/test-support", "gpui/test-support"]
+
+[profile.dev]
+package."*".opt-level = 2
+
+[profile.release]
+# default release
+
+[profile.small]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.fast]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.thin]
+inherits = "release"
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+strip = true

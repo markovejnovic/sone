@@ -1,0 +1,83 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1.0.105"
+# The block NSNotificationCenter calls on wake; already in gpui's macOS tree.
+block2 = "0.6.2"
+dial-art = { path = "crates/art" }
+dial-kit = { path = "crates/kit" }
+dial-screens = { path = "crates/screens" }
+dial-sonos = { path = "crates/sonos" }
+dial-ui = { path = "crates/ui" }
+# ~/Library/Application Support for the remembered window size and room; already in gpui's tree.
+dirs = "6.0.0"
+env_logger = "0.11.13"
+# Sync channels in dial-sonos; the binary adds `async` for recv_async (gpui_scheduler enables it anyway).
+flume = { version = "0.12.0", default-features = false }
+gpui = "0.3.0"
+# font-kit: macOS renders no text without it.
+# runtime_shaders: compile Metal shaders at launch, so building needs no Xcode Metal toolchain.
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
+# Local wall-clock times (`Stops at 23:40`, `since 18:02`); already in the tree through env_logger.
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# gpui logs through `log`; one facade for the whole process.
+log = "0.4.35"
+# _sonos._tcp discovery; SSDP gets no replies on this network.
+mdns-sd = { version = "0.23.1", default-features = false }
+# NSWindow calls gpui 0.3 lacks (max size, full screen) and the wake notification; all three
+# already in gpui's macOS tree.
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSButton", "NSControl", "NSView", "NSGraphics", "NSAppearance", "NSWorkspace", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry", "NSNotification", "NSOperation", "NSString", "block2", "objc2-core-foundation", "std"] }
+proptest = "1.12.0"
+raw-window-handle = "0.6.2"
+# SOAP, NOTIFY and DIDL parsing; already in gpui's tree through usvg.
+roxmltree = "0.21.3"
+rstest = "0.28.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+
+[workspace.lints.rust]
+unsafe_code = "deny"  # allowed only in dial-kit's mac.rs, to reach the NSWindow
+missing_debug_implementations = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+unreadable_literal = "allow"  # hex colours read as #rrggbb; 0x1c_1b19 does not
+derive_partial_eq_without_eq = "allow"  # fires inside gpui's actions! macro, out of our reach
+
+[profile.dev]
+# Keeps a debug window responsive; only our crates stay at opt-level 0.
+package."*".opt-level = 2
+
+[profile.release]
+# The build people run: about 6.4 MB for a realistic screen (docs/research/gpui.md section 7).
+# Fat LTO makes every rebuild take about 40 s, so develop in dev.
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.release-shot]
+# tools/budgets.sh's frame rows: the release build with the `shot` feature, in target/release-shot
+# beside the plain target/release binary the other rows time, in the one target dir.
+inherits = "release"

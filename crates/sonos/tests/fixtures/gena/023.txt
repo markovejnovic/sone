@@ -1,0 +1,13 @@
+# from 192.0.2.15 at 1609459222.000
+NOTIFY /a HTTP/1.1
+HOST: 192.0.2.20:3400
+CONNECTION: close
+CONTENT-TYPE: text/xml
+CONTENT-LENGTH: 248
+NT: upnp:event
+NTS: upnp:propchange
+SID: uuid:RINCON_02AABBCC111501400_sub1000000022
+SEQ: 0
+X-SONOS-SERVICETYPE: GroupRenderingControl
+
+<e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0"><e:property><GroupVolume>24</GroupVolume></e:property><e:property><GroupMute>0</GroupMute></e:property><e:property><GroupVolumeChangeable>1</GroupVolumeChangeable></e:property></e:propertyset>
