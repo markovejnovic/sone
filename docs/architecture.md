@@ -898,25 +898,37 @@ and idle-CPU budgets are measured with events live, which needs that Allow, or w
 `Contents/MacOS/Sone`, the icon `assets/Sone.icon` (an Icon Composer document) compiled by
 Xcode's `actool` into `Contents/Resources/Assets.car` and `Sone.icns` (`XCODE` names the Xcode,
 default `/Applications/Xcode.app`; the Command Line Tools have no `actool`),
-`Contents/Info.plist` (`CFBundleName Sone`, `CFBundleIdentifier local.sone`,
+`Contents/Info.plist` (`CFBundleName Sone`, `CFBundleIdentifier dev.harmont.sone`,
 `CFBundleIconName`/`CFBundleIconFile Sone`, `LSMinimumSystemVersion 14.0`,
 `NSHighResolutionCapable`, `NSLocalNetworkUsageDescription "Sone finds and controls the Sonos
-speakers on this network."`, `NSBonjourServices [_sonos._tcp]`), then
-`codesign --force --sign "${DIAL_SIGN_IDENTITY:--}"`. A bundle launched from Finder gets its
-own Local Network prompt; `cargo run` from a terminal inherits the terminal's permission
-(unverified for the bundle; the probes all ran from a terminal).
+speakers on this network."`, `NSBonjourServices [_sonos._tcp]`), then `codesign` with the
+hardened runtime: ad hoc by default, or `DIAL_SIGN_IDENTITY` with a secure timestamp. The
+hardened runtime needs no entitlements: GPUI's runtime shaders compile in Metal's compiler
+service, not in the process. `tools/notarize.sh` sends a Developer ID build to Apple's notary
+with an App Store Connect API key, staples the ticket and writes `target/Sone-macos.zip`. A
+bundle launched from Finder gets its own Local Network prompt; `cargo run` from a terminal
+inherits the terminal's permission.
 
-`tools/bundle-ios.sh` builds release for `aarch64-apple-ios-sim` and writes `target/ios/Sone.app`:
-a flat iOS bundle with the binary as `Sone`, an Info.plist naming GPUI's
-`GPUIIosSceneDelegate` as the scene delegate (`gpui_platform_ios`), the icon compiled for
-`iphonesimulator`, and an ad hoc signature the simulator accepts. On iOS dial-kit's `mac`
-module is `mac_stub.rs` (no window limits, no wake observer), the screen lays itself out inside
-the safe area, and the title row's name starts at the edge's inset since there are no traffic
-lights. A device build needs a signing identity and a provisioning profile; speaker discovery
-on a device goes through `dns_sd.h`, which iOS allows with `NSBonjourServices` alone.
+`tools/bundle-ios.sh [simulator|device|appstore]` builds release for `aarch64-apple-ios-sim` or
+`aarch64-apple-ios` and writes a flat iOS bundle: the binary as `Sone`, an Info.plist naming
+GPUI's `GPUIIosSceneDelegate` as the scene delegate (`gpui_platform_ios`) with the `DT*` keys App
+Store Connect wants (the SDK and Xcode that built it), `assets/PrivacyInfo.xcprivacy` (the
+binary calls `stat`, Apple's file timestamp category), and the icon compiled for the platform.
+The simulator build is signed ad hoc. `device` and `appstore` take `DIAL_PROFILE`, a
+provisioning profile: it is embedded, its `Entitlements` are what the bundle is signed with,
+and the identity is the first of its certificates with a private key in a keychain here.
+`appstore` also zips `Payload/Sone.app` into `Sone.ipa`, which `tools/testflight.sh` validates
+and uploads with `xcrun altool`. On iOS dial-kit's `mac` module is `mac_stub.rs` (no window
+limits, no wake observer), the screen lays itself out inside the safe area, and the title row's
+name starts at the edge's inset since there are no traffic lights. Discovery goes through
+`dns_sd.h`, which iOS allows with `NSBonjourServices` alone; an mDNS socket of the app's own
+would need Apple's multicast entitlement.
 
 `.github/workflows/ci.yml` (GitHub Actions, `macos-26` runners) checks, tests and builds both
-bundles on every push, and on a `vX.Y.Z` tag matching Cargo.toml publishes a release.
+bundles on every push. A `vX.Y.Z` tag matching Cargo.toml signs the Mac app with Developer ID
+and notarizes it, uploads the iPhone app to TestFlight (build number: the run number) and
+publishes a release. `tools/ci-keychain.sh` puts each job's signing identity, a base64 `.p12`
+from a repository secret, in a throwaway keychain; the workflow's header lists the secrets.
 
 ## 12. Conventions
 

@@ -1,5 +1,11 @@
-# Checks every push and pull request, builds Sone.app for macOS and the iPhone simulator, and
-# publishes both on a version tag (`v0.1.0`, matching Cargo.toml's version).
+# Checks every push and pull request and builds Sone.app for macOS and the iPhone simulator. A
+# version tag (`v0.1.0`, matching Cargo.toml's version) signs the Mac app with Developer ID,
+# notarizes it, uploads the iPhone app to TestFlight and publishes a release. Tags read these
+# repository secrets (docs/architecture.md section 11):
+#   DEVELOPER_ID_P12, DISTRIBUTION_P12   base64 .p12 exports of the two signing identities
+#   P12_PASSWORD                         the password both were exported with
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   an App Store Connect API key and its .p8's text
+#   APPSTORE_PROFILE                     base64 of the App Store provisioning profile
 name: CI
 
 on:
@@ -47,18 +53,44 @@ jobs:
   macos:
     name: macOS app
     runs-on: macos-26
+    env:
+      RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+      - name: Signing keychain
+        if: env.RELEASE == 'true'
+        run: tools/ci-keychain.sh
+        env:
+          P12_BASE64: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+      - name: API key
+        if: env.RELEASE == 'true'
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" >~/.appstoreconnect/private_keys/AuthKey_"$ASC_KEY_ID".p8
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       - name: Bundle
         run: tools/bundle.sh
+        env:
+          DIAL_SIGN_IDENTITY: ${{ env.RELEASE == 'true' && 'Developer ID Application' || '-' }}
+          DIAL_BUILD: ${{ github.run_number }}
+      - name: Notarize
+        if: env.RELEASE == 'true'
+        run: tools/notarize.sh
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       - name: Zip
+        if: env.RELEASE != 'true'
         # ditto keeps the bundle's signature and extended attributes, which zip would drop.
-        run: ditto -c -k --keepParent target/Sone.app Sone-macos.zip
+        run: ditto -c -k --keepParent target/Sone.app target/Sone-macos.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Sone-macos
-          path: Sone-macos.zip
+          path: target/Sone-macos.zip
           if-no-files-found: error
 
   ios:
@@ -76,6 +108,40 @@ jobs:
           name: Sone-ios-simulator
           path: Sone-ios-simulator.zip
           if-no-files-found: error
+
+  testflight:
+    name: TestFlight
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check]
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Signing keychain
+        run: tools/ci-keychain.sh
+        env:
+          P12_BASE64: ${{ secrets.DISTRIBUTION_P12 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+      - name: API key and profile
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" >~/.appstoreconnect/private_keys/AuthKey_"$ASC_KEY_ID".p8
+          printf '%s' "$PROFILE" | base64 --decode >"$RUNNER_TEMP/Sone.mobileprovision"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          PROFILE: ${{ secrets.APPSTORE_PROFILE }}
+      - name: Bundle
+        run: tools/bundle-ios.sh appstore
+        env:
+          DIAL_PROFILE: ${{ runner.temp }}/Sone.mobileprovision
+          # Each upload needs a higher build number than the last.
+          DIAL_BUILD: ${{ github.run_number }}
+      - name: Upload
+        run: tools/testflight.sh
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
   release:
     name: Release
@@ -103,4 +169,4 @@ jobs:
           shasum -a 256 Sone-macos.zip Sone-ios-simulator.zip > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" Sone-macos.zip Sone-ios-simulator.zip SHA256SUMS \
             --title "Sone $GITHUB_REF_NAME" --generate-notes \
-            --notes "Signed ad hoc: on first launch, right-click Sone.app and choose Open (or allow it in System Settings > Privacy & Security). Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip and drag Sone.app onto a booted simulator."
+            --notes "Sone-macos.zip is signed with Developer ID and notarized: unzip it and open Sone.app. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."

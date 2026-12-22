@@ -111,22 +111,28 @@ Mac is otherwise quiet.
 ## App bundle
 
 ```sh
-tools/bundle.sh                                   # target/Sone.app, signed ad hoc
-DIAL_SIGN_IDENTITY="Developer ID Application: ..." tools/bundle.sh
-tools/bundle-ios.sh                               # target/ios/Sone.app for the iPhone simulator
+tools/bundle.sh                                     # target/Sone.app, signed ad hoc
+DIAL_SIGN_IDENTITY="Developer ID Application" tools/bundle.sh && tools/notarize.sh
+tools/bundle-ios.sh                                 # target/ios/Sone.app, the iPhone simulator
+DIAL_PROFILE=dev.mobileprovision tools/bundle-ios.sh device    # an iPhone in the profile
+DIAL_PROFILE=store.mobileprovision DIAL_BUILD=7 tools/bundle-ios.sh appstore && tools/testflight.sh
 ```
 
-Both need Xcode (`XCODE=`, default `/Applications/Xcode.app`) for the icon; the iPhone build
-also links against its iOS SDK. To try the iPhone app, boot a simulator and drag
-`target/ios/Sone.app` onto it, or `xcrun simctl install booted target/ios/Sone.app`.
+All need Xcode (`XCODE=`, default `/Applications/Xcode.app`) for the icon; the iPhone builds
+also link against its iOS SDK. To try the iPhone app, boot a simulator and drag
+`target/ios/Sone.app` onto it, or `xcrun simctl install booted target/ios/Sone.app`; on a
+phone, `xcrun devicectl device install app --device <id> target/ios-device/Sone.app`.
+`tools/notarize.sh` and `tools/testflight.sh` take an App Store Connect API key (`ASC_KEY_ID`,
+`ASC_ISSUER_ID`, its `.p8` in `~/.appstoreconnect/private_keys/`).
 
 ## CI and releases
 
 `.github/workflows/ci.yml` runs on every push and pull request: formatting, clippy (with and
 without `shot`), docs, shellcheck and the tests, then builds both apps and attaches
 `Sone-macos.zip` and `Sone-ios-simulator.zip` to the run. Pushing a tag `vX.Y.Z` that matches
-Cargo.toml's version also publishes a GitHub Release with both zips and their checksums. The
-macOS app is signed ad hoc, so macOS asks once before opening it.
+Cargo.toml's version signs the Mac app with Developer ID and notarizes it, uploads the iPhone app
+to TestFlight, and publishes a GitHub Release with both zips and their checksums. The secrets a
+tag needs are listed at the top of the workflow.
 
 ## The firewall
 

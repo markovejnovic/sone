@@ -2,9 +2,10 @@
 # Builds release and wraps it in target/Sone.app with its icon (docs/architecture.md section 11).
 #
 # usage: tools/bundle.sh
-#   DIAL_SIGN_IDENTITY="Developer ID Application: ..."   sign with a stable identity, so the
-#                                                        firewall's one "Allow" sticks; default
-#                                                        is ad hoc (-)
+#   DIAL_SIGN_IDENTITY="Developer ID Application"   sign with that identity, a secure timestamp
+#                                                   and the hardened runtime, which
+#                                                   tools/notarize.sh needs; default is ad hoc (-)
+#   DIAL_BUILD=42                                   CFBundleVersion; default the Cargo.toml version
 #   XCODE=/Applications/Xcode.app                        the Xcode whose actool compiles
 #                                                        assets/Sone.icon (Icon Composer); the
 #                                                        Command Line Tools have none
@@ -16,6 +17,8 @@ CARGO=${CARGO:-$(command -v cargo || echo "$HOME/.cargo/bin/cargo")}
 APP=target/Sone.app
 XCODE=${XCODE:-/Applications/Xcode.app}
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+BUILD=${DIAL_BUILD:-$VERSION}
+IDENTITY=${DIAL_SIGN_IDENTITY:--}
 
 "$CARGO" build --release -p dial >&2
 
@@ -35,12 +38,12 @@ cat >"$APP/Contents/Info.plist" <<EOF
 <dict>
   <key>CFBundleName</key><string>Sone</string>
   <key>CFBundleDisplayName</key><string>Sone</string>
-  <key>CFBundleIdentifier</key><string>local.sone</string>
+  <key>CFBundleIdentifier</key><string>dev.harmont.sone</string>
   <key>CFBundleExecutable</key><string>Sone</string>
   <key>CFBundleIconFile</key><string>Sone</string>
   <key>CFBundleIconName</key><string>Sone</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -50,6 +53,10 @@ cat >"$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 plutil -lint "$APP/Contents/Info.plist" >&2
-codesign --force --sign "${DIAL_SIGN_IDENTITY:--}" "$APP" >&2
+if [ "$IDENTITY" = - ]; then
+  codesign --force --options runtime --sign - "$APP" >&2
+else
+  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP" >&2
+fi
 codesign --verify --verbose=1 "$APP" >&2
 echo "$ROOT/$APP"
