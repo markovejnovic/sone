@@ -260,8 +260,8 @@ text.
 | `acc-edge` | `#00000066` | play-key hairline |
 | `led-on` | `#FF5A28` | an engaged latch key's icon, the fault flash, the typing caret |
 | `led-ring` | `#FF5A28` | the open equalizer's caps |
-| `glow` | `#F24E1C66` | floor pool under a playing speaker |
-| `glow-mute` | `#A09C943D` | floor pool when muted |
+| `glow` | `#F24E1C66` | halo behind a playing speaker |
+| `glow-mute` | `#A09C943D` | halo when muted |
 | `track` | `#FFFAF01A` | ruler and fader tracks |
 | `fill` | `#F3F1EC` | ruler fill |
 | `groove-1` / `groove-2` | `#000000B3` / `#FFFFFF0D` | fader groove inset / lip |
@@ -331,12 +331,13 @@ as they are. Gradients are `linear_gradient(180., top, bot)` with two stops.
 - **Placement** comes from the art's layout record: `bounds [x0, y0, x1, y1]` and
   `floor [cx, cy, rx, ry]` in viewBox units (0-160). Scale by `k = S / 160`. "Fitted in a box"
   means the largest `S` whose visible bounds fit, centred on them.
-- **Playing**: a floor pool. A pill `2 x 0.78 x floor.rx x k` wide and 8 high, centred on
-  `floor.(cx, cy) x k` (2k lower for the Playbar), drawn **behind** the image. It has **no fill**;
-  its only paint is `BoxShadow (0,0) blur 0.15 S spread 0.06 S glow`. Element opacity
-  `0.35 + 0.65 x volume / 100`, so it doubles as a quiet level meter. The HTML mock emulates
-  this with a blurred filled pill; with the blur halved (section 5) the GPUI pool matches it.
-- **Muted**: the same pool in `glow-mute`.
+- **Playing**: a halo behind the image that follows the speaker's shape: the drawing's
+  silhouette (the small variant's alpha) blurred by 12 viewBox units, its alpha doubled so it
+  reaches past the edge, filled with `glow` and dropped 6 units toward the floor. It is drawn
+  **behind** the image, so only its rim shows. Opacity `0.35 + 0.65 x volume / 100`, so it
+  doubles as a quiet level meter. Each drawing's halo is rasterised once per colour at 128 px
+  and scaled; it is all blur, so the scaling does not show.
+- **Muted**: the same halo in `glow-mute`.
 - **Paused or stopped**: no pool; image opacity 0.70.
 - **Offline**: `img().grayscale(true)`, opacity 0.36.
 - **Grouped**: the leader room's picture, plus the first other member's picture at `0.52 S`

@@ -25,8 +25,8 @@
 //! where each new one was made and how long it took: `in the frame` is time the frame spent.
 //!
 //! A [`Picture`] is placed by its visible bounds (`dial_kit::layout::Placement`) and draws
-//! the room's state around the art, never in it: the floor pool under a playing speaker (a
-//! shadow-only pill whose strength follows the volume), the muted pool, the paused step back,
+//! the room's state around the art, never in it: the halo behind a playing speaker (its own
+//! silhouette blurred and tinted, its strength following the volume), the muted halo, the paused step back,
 //! the offline grey, and a grouped member's picture behind the leader.
 
 use std::{
@@ -42,15 +42,12 @@ use dial_kit::{
     vm::{Art, PictureState},
 };
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, DevicePixels, Div, ElementId, EntityId, Global, Img,
-    IntoElement, ParentElement as _, Pixels, Point, RenderImage, RenderOnce, Size, Styled as _,
-    StyledImage as _, SvgRenderer, SvgSize, Task, Window, div, img, point, px, size,
+    AnyElement, App, AppContext as _, Bounds, DevicePixels, ElementId, EntityId, Global, Hsla, Img,
+    IntoElement, ParentElement as _, Pixels, Point, RenderImage, RenderOnce, Rgba, Size,
+    Styled as _, StyledImage as _, SvgRenderer, SvgSize, Task, Window, div, img, point, px, size,
 };
 
-use crate::{
-    motion::{self, child_id},
-    shadow,
-};
+use crate::motion::{self, child_id};
 
 /// Squares are rasterised at the next multiple of this many points.
 pub const QUANTUM_PT: f32 = 8.;
@@ -468,13 +465,16 @@ pub fn drawing(art: Art) -> Drawing {
     }
 }
 
-/// How the floor pool shines (design.md 5.2): `blur 0.15 S spread 0.06 S`; against the
-/// mockups its warmth agrees within a few levels across the whole glow.
-const POOL_BLUR: f32 = 0.15;
-const POOL_SPREAD: f32 = 0.06;
-/// The pool's width as a share of the floor ellipse's, and its height.
-const POOL_WIDTH: f32 = 0.78;
-const POOL_HEIGHT: f32 = 8.;
+/// The halo behind a playing or muted speaker (design.md 5.2), in viewBox units: the drawing's
+/// silhouette blurred by `HALO_BLUR`, its alpha lifted `HALO_GAIN` times so it reaches past the
+/// edge, and dropped `HALO_DROP` toward the floor. `HALO_MARGIN` holds the blur's tail.
+const HALO_BLUR: f32 = 12.;
+const HALO_GAIN: f32 = 2.;
+const HALO_DROP: f32 = 6.;
+const HALO_MARGIN: f32 = 48.;
+/// The halo raster's side in device pixels, whatever the picture's size: it is all blur, so it
+/// scales up without showing its pixels.
+const HALO_PX: u32 = 128;
 /// The muted pool's strength; it has no volume to follow.
 const MUTED_POOL: f32 = 0.7;
 const POOL_FADE: Duration = Duration::from_millis(200);
@@ -611,14 +611,20 @@ impl RenderOnce for Picture {
             layers.extend(member.map(|i| i.opacity(opacity).grayscale(grey).into_any_element()));
         }
         if let Some(file) = art_file(self.art) {
-            let pools = [(pool_watch.from, 1. - pool_t), (pool_watch.to, pool_t)];
-            layers.extend(pools.into_iter().filter_map(|(pool, share)| {
-                let glow = floor_pool(self.art, file, &self.placement, pool, &theme)?;
-                (share > 0.).then(|| {
-                    glow.opacity(glow_strength(pool, volume) * share)
-                        .into_any_element()
-                })
-            }));
+            for (pool, share) in [(pool_watch.from, 1. - pool_t), (pool_watch.to, pool_t)] {
+                let Some(colour) = pool_colour(pool, &theme).filter(|_| share > 0.) else {
+                    continue;
+                };
+                let Some(halo) = Halos::halo(file, colour, cx) else {
+                    continue;
+                };
+                let strength = glow_strength(pool, volume) * share;
+                layers.push(
+                    halo_image(halo, &self.placement)
+                        .opacity(strength)
+                        .into_any_element(),
+                );
+            }
         }
         let own = image(
             self.art,
@@ -652,40 +658,98 @@ fn glow_strength(pool: Pool, volume: u8) -> f32 {
     }
 }
 
-/// The shadow-only pill under the speaker's floor ellipse, at full strength.
-fn floor_pool(
-    art: Art,
-    file: &ArtFile,
-    placement: &Placement,
-    pool: Pool,
-    theme: &Theme,
-) -> Option<Div> {
-    let colour = match pool {
-        Pool::None => return None,
-        Pool::Glow => theme.glow,
-        Pool::Muted => theme.glow_mute,
-    };
-    let square = f32::from(placement.square);
-    let k = square / VIEWBOX;
-    let [centre_x, centre_y, radius_x, _] = file.floor;
-    let low = if art == Art::Playbar { 2. * k } else { 0. };
-    let width = 2. * POOL_WIDTH * radius_x * k;
-    let left = centre_x.mul_add(k, f32::from(placement.origin.x)) - width / 2.;
-    let top = centre_y.mul_add(k, f32::from(placement.origin.y)) + low - POOL_HEIGHT / 2.;
-    Some(
-        div()
-            .absolute()
-            .left(px(left))
-            .top(px(top))
-            .w(px(width))
-            .h(px(POOL_HEIGHT))
-            .rounded_full()
-            .shadow(vec![shadow::glow(
-                POOL_BLUR * square,
-                POOL_SPREAD * square,
-                colour,
-            )]),
-    )
+/// The colour `pool` shines in, if any.
+const fn pool_colour(pool: Pool, theme: &Theme) -> Option<Hsla> {
+    match pool {
+        Pool::None => None,
+        Pool::Glow => Some(theme.glow),
+        Pool::Muted => Some(theme.glow_mute),
+    }
+}
+
+/// The halos, one per drawing and colour, each [`HALO_PX`] square (64 KB); a handful at most.
+#[derive(Default)]
+struct Halos(Vec<(HaloKey, Arc<RenderImage>)>);
+
+impl Global for Halos {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HaloKey {
+    stem: &'static str,
+    /// The colour as `0xRRGGBBAA`.
+    colour: u32,
+}
+
+impl Halos {
+    /// `file`'s halo in `colour`: cached, else rasterised now, which takes about a millisecond.
+    fn halo(file: &'static ArtFile, colour: Hsla, cx: &mut App) -> Option<Arc<RenderImage>> {
+        let key = HaloKey {
+            stem: file.stem,
+            colour: rgba_hex(colour),
+        };
+        let halos = cx.default_global::<Self>();
+        if let Some((_, image)) = halos.0.iter().find(|(held, _)| *held == key) {
+            return Some(image.clone());
+        }
+        let svg = halo_svg(file.small_svg, colour)?;
+        let image = rasterise(&cx.svg_renderer(), svg.as_bytes(), HALO_PX)
+            .inspect_err(|err| log::warn!("pictures: cannot draw {}'s halo: {err}", file.stem))
+            .ok()?;
+        cx.default_global::<Self>().0.push((key, image.clone()));
+        Some(image)
+    }
+}
+
+/// `svg` wrapped in a filter that keeps only its silhouette, blurred and filled with `colour`,
+/// on a canvas [`HALO_MARGIN`] wider on every side.
+fn halo_svg(svg: &[u8], colour: Hsla) -> Option<String> {
+    let svg = std::str::from_utf8(svg).ok()?;
+    let drawing = &svg[svg.find("<svg")?..];
+    let side = 2f32.mul_add(HALO_MARGIN, VIEWBOX);
+    let rgba = Rgba::from(colour);
+    let [r, g, b] = [rgba.r, rgba.g, rgba.b].map(|c| (c * 255.).round().clamp(0., 255.));
+    let opacity = rgba.a;
+    let canvas = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" viewBox="-{HALO_MARGIN} -{HALO_MARGIN} {side} {side}">"#
+    );
+    let filter = [
+        r#"<filter id="sone-halo" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">"#.to_owned(),
+        format!(r#"<feGaussianBlur in="SourceAlpha" stdDeviation="{HALO_BLUR}" result="soft"/>"#),
+        format!(r#"<feComponentTransfer in="soft" result="lifted"><feFuncA type="linear" slope="{HALO_GAIN}"/></feComponentTransfer>"#),
+        format!(r#"<feFlood flood-color="rgb({r},{g},{b})" flood-opacity="{opacity}"/>"#),
+        r#"<feComposite in2="lifted" operator="in"/></filter>"#.to_owned(),
+    ]
+    .concat();
+    let body = format!(
+        r#"<g filter="url(#sone-halo)" transform="translate(0 {HALO_DROP})">{drawing}</g></svg>"#
+    );
+    Some(format!("{canvas}<defs>{filter}</defs>{body}"))
+}
+
+/// `colour` as `0xRRGGBBAA`.
+fn rgba_hex(colour: Hsla) -> u32 {
+    let rgba = Rgba::from(colour);
+    [rgba.r, rgba.g, rgba.b, rgba.a]
+        .into_iter()
+        .fold(0, |acc, channel| {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "rounded and clamped to 0..=255 first"
+            )]
+            let byte = (channel * 255.).round().clamp(0., 255.) as u32;
+            (acc << 8) | byte
+        })
+}
+
+/// The halo image laid behind the picture at `placement`, reaching [`HALO_MARGIN`] past it.
+fn halo_image(halo: Arc<RenderImage>, placement: &Placement) -> Img {
+    let margin = px(HALO_MARGIN * f32::from(placement.square) / VIEWBOX);
+    img(halo)
+        .absolute()
+        .left(placement.origin.x - margin)
+        .top(placement.origin.y - margin)
+        .size(placement.square + margin * 2.)
 }
 
 /// `at` on the device pixel grid, so a raster drawn at its own size stays sharp.
