@@ -11,7 +11,7 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-CARGO=${CARGO:-$HOME/.cargo/bin/cargo}
+CARGO=${CARGO:-$(command -v cargo || echo "$HOME/.cargo/bin/cargo")}
 XCODE=${XCODE:-/Applications/Xcode.app}
 TARGET=aarch64-apple-ios-sim
 APP=target/ios/Sone.app
