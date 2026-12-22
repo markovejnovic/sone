@@ -382,13 +382,19 @@ fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
     run.wait_for_state(Duration::from_secs(2), "the drag to finish", |state| {
         state.busy.is_empty()
     });
-    let sent: Vec<String> = run
-        .fake
-        .soap("SetVolume")
-        .iter()
-        .filter(|request| request.player == STUDIO_LOFT)
-        .map(|request| request.arg("DesiredVolume").unwrap().to_owned())
-        .collect();
+    let sent = || -> Vec<String> {
+        run.fake
+            .soap("SetVolume")
+            .iter()
+            .filter(|request| request.player == STUDIO_LOFT)
+            .map(|request| request.arg("DesiredVolume").unwrap().to_owned())
+            .collect()
+    };
+    // The household can be idle between the last move and its write; a slow runner shows it.
+    wait_until(Duration::from_secs(5), "write of the final value", || {
+        sent().last().map(String::as_str) == Some("1")
+    });
+    let sent = sent();
     let bound = 1 + span.as_millis().div_ceil(FLOOR_MS);
     assert!(
         sent.len() as u128 <= bound,

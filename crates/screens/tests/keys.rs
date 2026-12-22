@@ -203,9 +203,9 @@ fn keys_work_after_s_closes_the_page_a_focused_fader_was_on(cx: &mut TestAppCont
 /// The keys keep working once the key that had Tab focus turns disabled under it.
 #[gpui::test]
 fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
-    /// Tab order from the root reaches the next-track key at its seventh stop: the equalizer,
-    /// three room keys, previous, play and next.
-    const TO_NEXT: usize = 7;
+    /// Tab order from the root reaches the next-track key at its eighth stop: the mute button
+    /// in the display's body, the equalizer, three room keys, previous, play and next.
+    const TO_NEXT: usize = 8;
     let (log, view, cx) = open_vm(cx, fixture("main"));
     for _ in 0..TO_NEXT {
         cx.simulate_keystrokes("tab");

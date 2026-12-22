@@ -18,7 +18,7 @@ use dial_kit::{
         display_layout, metrics, page_layout, title_row,
     },
     theme::Theme,
-    vm::{Channel, Current, Line, SourceTag, Vm},
+    vm::{Caption, Channel, Current, Line, SourceTag, Vm},
 };
 use dial_screens::{Screen, bind_keys};
 use dial_ui::picture::drawing;
@@ -185,13 +185,15 @@ fn luma([r, g, b]: [f32; 3]) -> f32 {
     0.0722f32.mul_add(b, 0.2126f32.mul_add(r, 0.7152 * g))
 }
 
-/// Grey ink darker than halfway from `paper` to `ink`: the body of text set in `ink`.
+/// Grey past halfway from `paper` to `ink`: the body of text set in `ink`, dark on light or light
+/// on dark.
 fn inked(paper: Hsla, ink: Hsla) -> impl Fn([f32; 3]) -> bool {
-    let mid = f32::midpoint(luma(rgb(paper)), luma(rgb(ink)));
+    let (paper, ink) = (luma(rgb(paper)), luma(rgb(ink)));
+    let mid = f32::midpoint(paper, ink);
     move |px| {
         let spread = px.iter().copied().fold(f32::MIN, f32::max)
             - px.iter().copied().fold(f32::MAX, f32::min);
-        spread < 40. && luma(px) < mid
+        spread < 40. && (luma(px) < mid) == (ink < paper)
     }
 }
 
@@ -338,15 +340,16 @@ fn caret_stands_on_the_digits_baseline(#[case] window: (f32, f32)) {
     );
 }
 
-/// The caption stays where `VOLUME` is under `40`, whatever the numeral shows (design.md 2.4).
+/// The caption stays where it is under `40`, whatever the numeral shows (design.md 2.4):
+/// `GROUP VOLUME` under `100` where it is under `40`, and the `⏎` hint under a typed `100` where
+/// it is under a typed `3`.
 #[rstest]
-#[case::typing(fixture("entry"), (320., 540.))]
-#[case::typing_smallest(fixture("entry"), (300., 480.))]
-#[case::typed_hundred(typed("100"), (320., 540.))]
-#[case::hundred(main_with(|room| room.level.value = Some(100)), (320., 540.))]
-#[case::hundred_smallest(main_with(|room| room.level.value = Some(100)), (300., 480.))]
-#[case::hundred_largest(main_with(|room| room.level.value = Some(100)), (380., 660.))]
-fn caption_stays_put(#[case] vm: Vm, #[case] window: (f32, f32)) {
+#[case::typed_hundred(typed("100"), typed("3"), (320., 540.))]
+#[case::typed_hundred_smallest(typed("100"), typed("3"), (300., 480.))]
+#[case::hundred(grouped_at(100), grouped_at(40), (320., 540.))]
+#[case::hundred_smallest(grouped_at(100), grouped_at(40), (300., 480.))]
+#[case::hundred_largest(grouped_at(100), grouped_at(40), (380., 660.))]
+fn caption_stays_put(#[case] vm: Vm, #[case] reference: Vm, #[case] window: (f32, f32)) {
     let theme = Theme::dark();
     let (numeral, line) = full_readout(&vm, window);
     let area = caption_area(&numeral, line);
@@ -355,15 +358,23 @@ fn caption_stays_put(#[case] vm: Vm, #[case] window: (f32, f32)) {
             .ink(area, inked(theme.display, theme.ink_2))
             .map(|ink| ink.top)
     };
-    let forty = caption("caption-40", fixture("main"));
+    let before = caption("caption-reference", reference);
     let shown = caption("caption", vm);
-    let (Some(forty), Some(shown)) = (forty, shown) else {
-        panic!("no caption in {area:?}: under 40 {forty:?}, here {shown:?}");
+    let (Some(before), Some(shown)) = (before, shown) else {
+        panic!("no caption in {area:?}: reference {before:?}, here {shown:?}");
     };
     assert!(
-        (shown - forty).abs() <= 0.5,
-        "caption top at {shown}, under 40 at {forty}"
+        (shown - before).abs() <= 0.5,
+        "caption top at {shown}, in the reference at {before}"
     );
+}
+
+/// `main` grouped, so the numeral carries `GROUP VOLUME`, at `value`.
+fn grouped_at(value: u8) -> Vm {
+    main_with(|room| {
+        room.level.value = Some(value);
+        room.level.caption = Some(Caption::GroupVolume);
+    })
 }
 
 /// `100`, set or typed, keeps the baseline of `40` and fits the two-digit box the picture is
@@ -385,15 +396,23 @@ fn hundred_fits_the_two_digit_box(#[case] window: (f32, f32), #[case] entry: Opt
     let theme = Theme::dark();
     let hundred = reading(100, entry);
     let (numeral, _) = full_readout(&hundred, window);
-    // The whole width, so a `1` set too large is seen even where it lands on the picture.
+    // The whole width, so a `1` set too large is seen even where it lands on the picture. The
+    // picture's light cap is near `ink` on the dark face, so `100` is what its shot has and
+    // the shot of `40` does not.
     let area = Area {
         left: f32::from(MARGIN),
         ..digits_area(&numeral)
     };
-    let digits = |name, vm| Shot::take(name, vm, window).ink(area, solid(theme.ink));
-    let forty = digits("digits-40", reading(40, None));
-    let hundred = digits("digits-100", hundred);
-    let (Some(forty), Some(hundred)) = (forty, hundred) else {
+    let forty_shot = Shot::take("digits-40", reading(40, None), window);
+    let hundred_shot = Shot::take("digits-100", hundred, window);
+    let forty = forty_shot.ink(digits_area(&numeral), solid(theme.ink));
+    let behind = forty_shot.find(area, solid(theme.ink));
+    let hundred: Vec<(f32, f32)> = hundred_shot
+        .find(area, solid(theme.ink))
+        .into_iter()
+        .filter(|at| !behind.contains(at))
+        .collect();
+    let (Some(forty), Some(hundred)) = (forty, bounds_of(&hundred)) else {
         panic!("no digits in {area:?}: 40 {forty:?}, 100 {hundred:?}");
     };
     let n = f32::from(numeral.size);

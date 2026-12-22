@@ -61,10 +61,8 @@ pub fn fixture(name: &str) -> Option<Vm> {
             polling: true,
             ..ready(Selected::LivingRoom, living_room(), Page::Keypad)
         },
-        "pauseAll" => Vm {
-            tray: tray_with(Selected::LivingRoom, 2, PictureState::Paused),
-            ..ready(Selected::LivingRoom, paused_all(), Page::Keypad)
-        },
+        // The Living Room is on TV, which pause-all skips: it keeps playing.
+        "pauseAll" => ready(Selected::LivingRoom, paused_all(), Page::Keypad),
         "fault" => ready(Selected::Kitchen, kitchen_fault(), Page::Keypad),
         "offline" => offline(),
         "blank" => searching(Phase::Blank),
@@ -417,7 +415,7 @@ mod tests {
 
     #[test]
     fn every_name_is_a_fixture_and_nothing_else_is() {
-        assert_eq!(NAMES.len(), 17);
+        assert_eq!(NAMES.len(), 16);
         for name in NAMES {
             assert!(fixture(name).is_some(), "{name} has no fixture");
         }
