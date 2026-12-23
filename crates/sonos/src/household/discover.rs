@@ -12,7 +12,6 @@ use log::{debug, warn};
 
 use super::Msg;
 use crate::model::PlayerId;
-use crate::wire::topology::location_addr;
 
 const SERVICE: &CStr = c"_sonos._tcp";
 const DOMAIN: &CStr = c"local.";
@@ -190,15 +189,11 @@ fn forward(name: &str, txt: &[u8], msgs: &flume::Sender<Msg>) {
 fn player_of(name: &str, txt: &[u8]) -> Option<(PlayerId, SocketAddrV4)> {
     let uuid = txt_value(txt, "uuid")?;
     let location = txt_value(txt, "location")?;
-    let Ok(player) = PlayerId::new(uuid) else {
-        warn!("skipping Bonjour instance {name}: uuid {uuid:?}");
-        return None;
-    };
-    let Some(addr) = location_addr(location) else {
-        warn!("skipping {player}: location {location:?}");
-        return None;
-    };
-    Some((player, addr))
+    let endpoint = super::player_endpoint(uuid, location);
+    if endpoint.is_none() {
+        warn!("invalid player record for {name}");
+    }
+    endpoint
 }
 
 fn txt_value<'a>(txt: &'a [u8], key: &str) -> Option<&'a str> {

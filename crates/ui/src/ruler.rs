@@ -4,7 +4,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dial_kit::{theme::Theme, vm::Gesture};
+pub use dial_kit::layout::RULER_HEIGHT;
+use dial_kit::{
+    layout::{KNOB_WIDTH as CAP_W, MOBILE, TRACK_HEIGHT as TRACK_H},
+    theme::Theme,
+    vm::Gesture,
+};
 use gpui::{
     App, Bounds, CursorStyle, Div, ElementId, Entity, Global, Hitbox, HitboxBehavior, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
@@ -12,13 +17,12 @@ use gpui::{
 };
 
 use crate::{
-    fader::{CAP_H, CAP_W, knob},
+    fader::{CAP_H, knob},
     gesture::{Drag, Motion, Scroll, ScrollSteps, click_step, settle},
     motion::{self, child_id},
 };
 
-pub const RULER_ZONE: Pixels = px(38.);
-pub const RULER_HEIGHT: Pixels = px(14.);
+pub const RULER_ZONE: Pixels = px(if MOBILE { 54. } else { 38. });
 const NUMERAL_POINTS_PER_STEP: f32 = 4.;
 const EASE: Duration = Duration::from_millis(100);
 const QUIET_AFTER_INPUT: Duration = Duration::from_millis(250);
@@ -43,9 +47,8 @@ impl Activity {
     }
 }
 
-const TRACK_H: f32 = 4.;
-const TRACK_RADIUS: f32 = 2.;
-const MIN_FILL: f32 = 4.;
+const TRACK_RADIUS: f32 = TRACK_H / 2.;
+const MIN_FILL: f32 = TRACK_H;
 
 #[derive(IntoElement)]
 pub struct Ruler {
@@ -157,7 +160,7 @@ fn ticks(width: f32, theme: &Theme) -> Vec<Div> {
             div()
                 .absolute()
                 .left(px((f32::from(i) * (width - 1.) / 10.).round()))
-                .top(px(if major { 7. } else { 8. }))
+                .top(px(TRACK_H + if major { 3. } else { 4. }))
                 .w(px(1.))
                 .h(px(if major { 5. } else { 3. }))
                 .bg(theme.ink_3)
@@ -326,6 +329,15 @@ impl Zones {
             window.set_cursor_style(CursorStyle::ResizeUpDown, numeral);
         }
         let zones = Rc::new(self);
+        #[cfg(any(target_os = "android", test))]
+        window.on_mouse_event({
+            let (wiring, zones) = (wiring.clone(), zones.clone());
+            move |event: &gpui::TouchDragEvent, phase, window, cx| {
+                if phase.bubble() && zones.ruler.is_hovered(window) {
+                    wiring.touch(event, zones.track, window, cx);
+                }
+            }
+        });
         window.on_mouse_event({
             let (wiring, zones) = (wiring.clone(), zones.clone());
             move |event: &MouseDownEvent, phase, window, cx| {
@@ -360,6 +372,45 @@ impl Zones {
 }
 
 impl Wiring {
+    #[cfg(any(target_os = "android", test))]
+    fn touch(
+        &self,
+        event: &gpui::TouchDragEvent,
+        track: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        use gpui::TouchPhase;
+
+        let Some(value) = self.value else { return };
+        let x = f32::from(event.position.x);
+        if event.phase == TouchPhase::Started {
+            window.prevent_default();
+            let rate = 100. / f32::from(track.size.width).max(1.);
+            self.input.update(cx, |input, _| {
+                input.drag = Some((Zone::Ruler, Drag::press(x, f32::from(value), rate, false)));
+                input.sent = None;
+            });
+            return;
+        }
+        if event.phase != TouchPhase::Cancelled {
+            let motion = self
+                .input
+                .update(cx, |input, _| Some(input.drag.as_mut()?.1.touch_motion(x)));
+            self.apply_motion(motion, window, cx);
+        }
+        if matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+            let drag = self.input.update(cx, |input, _| input.drag.take());
+            if let Some((_, drag)) = drag {
+                if drag.began() {
+                    self.emit(Gesture::End, window, cx);
+                } else if event.phase == TouchPhase::Ended {
+                    self.tap(track, value, x, false, window, cx);
+                }
+            }
+        }
+    }
+
     fn press(&self, event: &MouseDownEvent, zones: &Zones, window: &mut Window, cx: &mut App) {
         let Some(value) = self.value else { return };
         let (start, fine) = (f32::from(value), event.modifiers.alt);
@@ -405,6 +456,10 @@ impl Wiring {
             };
             Some(drag.motion(along, event.modifiers.alt))
         });
+        self.apply_motion(moved, window, cx);
+    }
+
+    fn apply_motion(&self, moved: Option<Motion>, window: &mut Window, cx: &mut App) {
         let raw = match moved {
             None | Some(Motion::Still) => return,
             Some(Motion::Begin(raw)) => {
@@ -447,9 +502,28 @@ impl Wiring {
         let (Zone::Ruler, Some(value)) = (zone, self.value) else {
             return;
         };
+        self.tap(
+            track,
+            value,
+            f32::from(event.position.x),
+            event.modifiers.shift,
+            window,
+            cx,
+        );
+    }
+
+    fn tap(
+        &self,
+        track: Bounds<Pixels>,
+        value: u8,
+        x: f32,
+        big: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let marker =
             f32::from(track.size.width).mul_add(f32::from(value) / 100., f32::from(track.left()));
-        let step = click_step(marker, f32::from(event.position.x), event.modifiers.shift);
+        let step = click_step(marker, x, big);
         if step != 0
             && let Some(on_step) = &self.on_step
         {

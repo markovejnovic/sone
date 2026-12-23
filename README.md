@@ -1,39 +1,80 @@
 # Sone
 
-A light-weight Sonos remote for your Mac.
+A lightweight Sonos remote for Mac, iPhone, and Android.
+
+Sone talks directly to your speakers over your local network. No Sonos sign-in
+required!
 
 <p align="center">
   <img src="assets/screenshot.png" width="416" alt="Sone shows Harbour Lights playing in the Living Room at volume 40, with buttons for Bedroom and Kitchen.">
-  <br>
 </p>
 
-Sone directly talks to your speakers, completely avoiding any Sonos servers. I
-mostly developed this app because I was annoyed at my roommate's Sonos speakers
-requiring an app only to control the volume while watching TV.
+> [!WARNING]
+> Sone is 100% vibe-coded. I haven't read a single line of the code.
+> Use it at your own discretion.
 
-> [!NOTE]
->
-> This application was built without any reference to any official Sonos
-> documentation, APIs or anything similar. I sniffed my LAN to figure out how
-> to control the speakers.
+I just wanted to turn down my roommate's speakers while watching TV. I sniffed
+the traffic from/to my Sonos speakers and reverse-engineered the protocol. I
+didn't use the official Sonos API or documentation.
 
 ## Install Sone
 
-You can grab a copy of Sone from the [Github
-Releases](https://github.com/markovejnovic/sone/releases).
+### Mac
 
-Download it, copy the `.app` to your `/Applications` folder, and start the app.
+You'll need a Mac with Apple silicon running macOS 14 or later.
 
-## Usage
+1. Open [GitHub Releases](https://github.com/markovejnovic/sone/releases).
+2. Under **Assets** in the latest release, download `Sone-macos.zip`.
+3. Unzip it, drag **Sone** into **Applications**, and open it.
 
-Connect your Mac to the same network as your Sonos speakers. Open Sone and
-click **Allow** when macOS asks for local network access. All your speakers
-should show up.
+<!-- TODO Add the Mac App Store link when Sone is listed. -->
 
-## Building
+### iPhone
 
-Build Sone from source on macOS 15.6 or later.
+If you have a TestFlight invitation, open it on your iPhone and tap **Install**.
+The `Sone-ios-simulator.zip` download runs only in Xcode's Simulator on a Mac.
 
-1. Install [Xcode 26 or later](https://developer.apple.com/xcode/resources/).
-2. Install [Rust with rustup](https://rustup.rs/). Accept the defaults.
-3. Build the app with `sh tools/bundle.sh`.
+### Android
+
+On an ARM64 phone running Android 8 or later, open
+[GitHub Releases](https://github.com/markovejnovic/sone/releases).
+If the release includes an APK, download it and tap it to install.
+Otherwise, [build the APK](#build-from-source).
+
+## Find your speakers
+
+Connect to the same network as your speakers. Open Sone and allow local
+network access if prompted. Select a room and drag the volume slider.
+
+If no rooms appear, check that you're on your home Wi-Fi and select
+**Search Again**. Guest networks can block speaker discovery.
+
+## Build from source
+
+To build for **Mac or iPhone Simulator**, install
+[Xcode 26 or later](https://developer.apple.com/xcode/resources/) on
+macOS 15.6 or later. Open Xcode once to finish setup.
+
+| Target | Build command | Output |
+| --- | --- | --- |
+| Mac | `sh tools/bundle.sh` | `target/Sone.app` |
+| iPhone Simulator | `sh tools/bundle-ios.sh` | `target/ios/Sone.app` |
+
+**Android** builds use JDK 17, Gradle 8.11.1, Android SDK 36, Build Tools
+35.0.0, and NDK 29.0.14206865. Set `ANDROID_HOME` to your SDK folder.
+
+```sh
+rustup target add aarch64-linux-android
+cargo install cargo-ndk --version 4.1.2 --locked
+sh tools/bundle-android.sh
+```
+
+Copy `android/build/outputs/apk/debug/Sone-debug.apk` to your phone and
+tap it to install.
+
+## Contributions
+
+This is a slop codebase, so slop is welcome.
+
+Show the issue you're fixing, include screenshots from macOS, iOS, and
+Android, and make sure CI passes.

@@ -41,7 +41,7 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
         px(0.),
         px(0.),
         frame.m.window.width,
-        TITLE_STRIP + frame.at.display,
+        TITLE_STRIP + frame.m.display,
     )
     .rounded_b(px(FACE_RADIUS))
     .bg(theme.display)
@@ -61,9 +61,12 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
                 .page()
                 .is_none()
                 .then(|| body(frame).children(readout(frame, current, window)));
-            face.child(header)
-                .children(body)
-                .child(equalizer(frame, current, row.equalizer))
+            let face = face.child(header).children(body);
+            if frame.at.inline_sound.is_some() {
+                face
+            } else {
+                face.child(equalizer(frame, current, row.equalizer))
+            }
         }
     }
 }
@@ -94,7 +97,15 @@ fn room_header(frame: &Frame, current: &Current, row: &TitleRow, window: &Window
         status: polling,
         flags: &current.flags,
     }
-    .draw(row.header, &frame.theme, window)
+    .draw(
+        if frame.at.inline_sound.is_some() {
+            row.header_wide
+        } else {
+            row.header
+        },
+        &frame.theme,
+        window,
+    )
 }
 
 fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement> {
@@ -217,7 +228,10 @@ pub fn current_picture(dw: Pixels, height: Pixels, current: &Current) -> Picture
 }
 
 fn track(ruler: Bounds<Pixels>) -> Bounds<Pixels> {
-    Bounds::new(ruler.origin, size(ruler.size.width, px(4.)))
+    Bounds::new(
+        ruler.origin,
+        size(ruler.size.width, px(dial_kit::layout::TRACK_HEIGHT)),
+    )
 }
 
 fn volume_input(
@@ -271,6 +285,22 @@ fn numeral_and_caption(
         (None, Some(value)) => numeral_text(value.to_string(), n, ink),
         (None, None) => numeral_text("\u{2013}\u{2013}", n, theme.ink_3),
     };
+    #[cfg(target_os = "android")]
+    if numeral.centered {
+        return div()
+            .absolute()
+            .left_0()
+            .top(numeral.top)
+            .w(dw)
+            .flex()
+            .flex_col()
+            .items_center()
+            .child(digits)
+            .children(
+                text::caption(level)
+                    .map(|caption| caps(Caps::Caption, caption, theme.ink_2).mt(px(2.))),
+            );
+    }
     div()
         .absolute()
         .right(dw - numeral.right)

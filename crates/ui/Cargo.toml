@@ -10,10 +10,15 @@ shot = ["dial-kit/shot"]
 [dependencies]
 dial-art.workspace = true
 dial-kit.workspace = true
-gpui.workspace = true
 log.workspace = true
 
-[dev-dependencies]
+[target.'cfg(not(target_os = "android"))'.dependencies]
+gpui.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+gpui = { package = "pgpui", version = "=0.3.0-pled.2", default-features = false }
+
+[target.'cfg(not(target_os = "android"))'.dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 env_logger.workspace = true
 gpui_platform.workspace = true

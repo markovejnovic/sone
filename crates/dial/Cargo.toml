@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
+demo = []
 shot = ["dial-kit/shot"]
 
 [dependencies]
@@ -12,12 +13,18 @@ anyhow.workspace = true
 dial-kit.workspace = true
 dial-screens.workspace = true
 dial-sonos.workspace = true
-env_logger.workspace = true
 flume = { workspace = true, features = ["async"] }
-gpui.workspace = true
-gpui_platform.workspace = true
 jiff.workspace = true
 log.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+env_logger.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+gpui = { package = "pgpui", version = "=0.3.0-pled.2", default-features = false }
+gpui_platform = { package = "pgpui-platform", version = "=0.3.0-pled.2", default-features = false }
 
 [dev-dependencies]
 rstest.workspace = true

@@ -1,4 +1,5 @@
 mod actor;
+#[cfg_attr(target_os = "android", path = "discover_android.rs")]
 mod discover;
 mod gena;
 mod io;
@@ -20,6 +21,12 @@ use log::{debug, warn};
 
 use crate::command::{Command, Update};
 use crate::model::PlayerId;
+
+fn player_endpoint(uuid: &str, location: &str) -> Option<(PlayerId, SocketAddrV4)> {
+    let player = PlayerId::new(uuid).ok()?;
+    let addr = crate::wire::topology::location_addr(location)?;
+    Some((player, addr))
+}
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -178,5 +185,39 @@ fn join_within(thread: JoinHandle<()>, limit: Duration, name: &str) {
     }
     if thread.join().is_err() {
         warn!("the {name} thread panicked");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::player_endpoint;
+
+    #[rstest]
+    #[case(
+        "RINCON_TEST",
+        "http://192.0.2.7:1555/xml/device.xml",
+        Some("192.0.2.7:1555")
+    )]
+    #[case(
+        "RINCON_TEST",
+        "http://192.0.2.7/xml/device.xml",
+        Some("192.0.2.7:1400")
+    )]
+    #[case("other", "http://192.0.2.7:1400/xml/device.xml", None)]
+    #[case("RINCON_TEST", "http://invalid.example/xml/device.xml", None)]
+    fn discovery_record(
+        #[case] uuid: &str,
+        #[case] location: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        let actual = player_endpoint(uuid, location);
+        assert_eq!(
+            actual
+                .as_ref()
+                .map(|(id, addr)| (id.as_str(), addr.to_string())),
+            expected.map(|addr| (uuid, addr.to_owned()))
+        );
     }
 }

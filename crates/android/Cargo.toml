@@ -1,0 +1,23 @@
+[package]
+name = "dial-android"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sone"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[features]
+demo = ["dial/demo"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+dial = { path = "../dial" }
+dial-kit.workspace = true
+gpui_android = { package = "pgpui-platform-android", version = "=0.3.0-pled.2" }
+log.workspace = true
+
+[lints]
+workspace = true

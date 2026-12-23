@@ -4,13 +4,19 @@ use gpui::{Bounds, Pixels, Point, Size, point, size};
 
 use crate::vm::{Art, Current, Page};
 
+#[cfg(any(target_os = "android", test))]
+mod android;
+#[cfg(target_os = "android")]
+pub use android::inline_sound;
+
 const P: f64 = 12.;
 const G: f64 = 8.;
 const T: f64 = 38.;
 const GD: f64 = 10.;
 const GT: f64 = 12.;
 const DMIN: f64 = 172.;
-const FAD: f64 = 40.;
+pub const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+const FAD: f64 = if MOBILE { 50. } else { 40. };
 const BR: f64 = 22.;
 const BALANCE_PAD_H: f64 = 6.;
 const CAPTION_W: f64 = 92.;
@@ -27,8 +33,14 @@ pub const BRACKET_ROW_GAP: Pixels = pt(BR);
 pub const BALANCE_PAD: Pixels = pt(BALANCE_PAD_H);
 pub const CAPTION_BOX: Pixels = pt(CAPTION_W);
 const INSET: f64 = 14.;
+pub const SOUND_INSET: Pixels = pt(if MOBILE { INSET } else { 0. });
 const READOUT_INSET: f64 = INSET + 8.;
-const KNOB_HALF: f64 = 9.;
+pub const KNOB_WIDTH: f32 = if MOBILE { 26. } else { 18. };
+const KNOB_HALF: f64 = KNOB_WIDTH as f64 / 2.;
+const RULER_H: f64 = if MOBILE { 18. } else { 14. };
+const RULER_GAP: f64 = if MOBILE { 19. } else { 13. };
+pub const TRACK_HEIGHT: f32 = if MOBILE { 6. } else { 4. };
+pub const RULER_HEIGHT: Pixels = pt(RULER_H);
 pub const EQUALIZER_GLYPH: Pixels = pt(EQ_GLYPH);
 const EQ_GLYPH: f64 = 18.;
 const EQ_W: f64 = 30.;
@@ -208,6 +220,10 @@ pub struct PageLayout {
 
 #[must_use]
 pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
+    position_page(m, shape, cfg!(target_os = "android"))
+}
+
+fn position_page(m: &Metrics, shape: PageShape, bottom: bool) -> PageLayout {
     let room = f64::from(m.display) - PAGE_TOP - PAGE_BOTTOM;
     let regular_latch = clamp(f64::from(m.key) - 4., 46., 60.);
     let (gap, latch) = if need_pt(shape, ROW_GAP, regular_latch) <= room {
@@ -225,6 +241,11 @@ pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
     let need = need_pt(shape, gap, latch);
     let (key, tray) = make_room(f64::from(m.key), f64::from(m.tray), need - room);
     let display = f64::from(m.window.height) - chrome(key, tray);
+    let offset = if bottom {
+        display - need - PAGE_BOTTOM
+    } else {
+        (display - need) / 2.
+    };
     PageLayout {
         metrics: Metrics {
             key: pt(key),
@@ -235,11 +256,7 @@ pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
         gap: pt(gap),
         latch_key: pt(latch),
         need: pt(need),
-        page_y: pt(T + clamp(
-            (display - need) / 2.,
-            PAGE_TOP,
-            display - need - PAGE_BOTTOM,
-        )),
+        page_y: pt(T + clamp(offset, PAGE_TOP, display - need - PAGE_BOTTOM)),
         page_h: pt(need),
     }
 }
@@ -350,6 +367,8 @@ pub enum Content {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Numeral {
+    #[cfg(any(target_os = "android", test))]
+    pub centered: bool,
     pub size: Pixels,
     pub hundred: Pixels,
     pub width: Pixels,
@@ -388,7 +407,7 @@ pub fn display_layout(
 ) -> DisplayLayout {
     const BODY_TOP: f64 = 10.;
     let (dw, d) = (f64::from(dw), f64::from(height));
-    let footer_top = d - 12. - (17. + 13. + 14.);
+    let footer_top = d - 12. - (17. + RULER_GAP + RULER_H);
     let body_bottom = match content {
         Content::Level => footer_top - 6.,
         Content::Message => d - 18.,
@@ -417,12 +436,14 @@ pub fn display_layout(
             BODY_TOP + (bh - bounds.height_ratio() * square) / 2. + low,
         ),
     );
-    let ruler_y = footer_top + 17. + 13.;
+    let ruler_y = footer_top + 17. + RULER_GAP;
     let readout = match content {
         Content::Level => {
             let top = BODY_TOP + (bh - 0.86 * n - INSET) / 2.;
             Readout::Level {
                 numeral: Numeral {
+                    #[cfg(any(target_os = "android", test))]
+                    centered: false,
                     size: pt(n),
                     hundred: pt((0.8 * n).round()),
                     width: pt(num_box),
@@ -435,11 +456,11 @@ pub fn display_layout(
                     INSET + KNOB_HALF,
                     ruler_y,
                     dw - 2. * INSET - 2. * KNOB_HALF - EQ_GLYPH - EQ_GAP,
-                    14.,
+                    RULER_H,
                 ),
                 mute: bounds_at(
                     dw - INSET + EQ_PAD - EQ_W,
-                    ruler_y + 2. - EQ_H / 2.,
+                    ruler_y + (f64::from(TRACK_HEIGHT) - EQ_H) / 2.,
                     EQ_W,
                     EQ_H,
                 ),
@@ -450,12 +471,18 @@ pub fn display_layout(
             Readout::Message(bounds_at(left, BODY_TOP, dw - 16. - left, bh))
         }
     };
-    DisplayLayout {
+    let layout = DisplayLayout {
         body_top: pt(BODY_TOP),
         body_height: pt(bh),
-        behind: behind_member.map(|member| behind(&art, member)),
+        behind: None,
         art,
         readout,
+    };
+    #[cfg(target_os = "android")]
+    let layout = android::display(layout, pt(dw), drawing);
+    DisplayLayout {
+        behind: behind_member.map(|member| behind(&layout.art, member)),
+        ..layout
     }
 }
 

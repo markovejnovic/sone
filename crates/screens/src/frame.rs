@@ -48,9 +48,21 @@ pub struct Arrangement {
     pub tray_y: Pixels,
     pub transport_y: Pixels,
     pub page: Option<OpenPage>,
+    pub inline_sound: Option<PageLayout>,
 }
 
 pub fn arrange(m: Metrics, vm: &Vm) -> Arrangement {
+    #[cfg(target_os = "android")]
+    if let Some((sound, display)) = dial_kit::layout::inline_sound(&m, vm) {
+        return Arrangement {
+            metrics: m,
+            display,
+            tray_y: m.tray_y(),
+            transport_y: m.transport_y(),
+            page: None,
+            inline_sound: Some(sound),
+        };
+    }
     let page = vm.current.as_ref().and_then(|current| {
         let shape = PageShape::of(current, vm.page)?;
         Some(OpenPage {
@@ -65,6 +77,7 @@ pub fn arrange(m: Metrics, vm: &Vm) -> Arrangement {
         tray_y: metrics.tray_y(),
         transport_y: metrics.transport_y(),
         page,
+        inline_sound: None,
     }
 }
 

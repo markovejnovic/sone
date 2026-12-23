@@ -1,5 +1,5 @@
 use dial_kit::{
-    layout::{BALANCE_PAD, BRACKET_ROW_GAP, FADER, GUTTER, PageLayout},
+    layout::{BALANCE_PAD, BRACKET_ROW_GAP, FADER, GUTTER, PageLayout, SOUND_INSET},
     vm::{Art, Channel, Control, Current, HomeTheatre, Intent, SoundPage},
 };
 use dial_ui::{
@@ -24,7 +24,7 @@ pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyEle
     let m = &frame.m;
     let sound = &current.sound;
     let (gap, latch_h) = (layout.gap, layout.latch_key);
-    let half = m.span(2) - px(TONE_INSET);
+    let half = m.span(2) - SOUND_INSET - px(TONE_INSET);
     let mut out = vec![
         Fader::tone("bass", half, sound.bass)
             .label("BASS")
@@ -41,7 +41,7 @@ pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyEle
             .flash(frame.flash(&Control::Treble))
             .on_change(frame.emit.gesture(Intent::Treble))
             .absolute()
-            .left(page_col(frame, 2) + px(TONE_INSET))
+            .left(m.dw - SOUND_INSET * 2. - half)
             .top(px(0.))
             .into_any_element(),
     ];
@@ -63,7 +63,7 @@ fn home_theatre_rows(
     latch_h: Pixels,
     gap: Pixels,
 ) -> (Vec<AnyElement>, Pixels) {
-    let dw = frame.m.dw;
+    let dw = frame.m.dw - SOUND_INSET * 2.;
     let y = top + BRACKET_ROW_GAP;
     let w = (dw - GUTTER * 2.) / 3.;
     let x = |i: f32| (w + GUTTER) * i;
@@ -156,7 +156,7 @@ fn loudness_row(
         "Loudness on or off",
         Intent::Loudness(!sound.loudness),
     );
-    let row = place(loudness, px(0.), y, frame.m.span(2), latch_h).into_any_element();
+    let row = place(loudness, px(0.), y, frame.m.span(2) - SOUND_INSET, latch_h).into_any_element();
     (vec![row], y + latch_h)
 }
 
@@ -166,7 +166,7 @@ fn pair_and_sub_rows(
     top: Pixels,
     gap: Pixels,
 ) -> Vec<AnyElement> {
-    let dw = frame.m.dw;
+    let dw = frame.m.dw - SOUND_INSET * 2.;
     let mut out = Vec::new();
     let mut y = top + gap;
     if let Some(balance) = sound.balance {
@@ -245,7 +245,7 @@ struct ChannelRow {
 }
 
 fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
-    let dw = frame.m.dw;
+    let dw = frame.m.dw - SOUND_INSET * 2.;
     let fader_w = dw - px(FADER_LEFT + LAMP_W + LAMP_GAP);
     let on = row.channel.on;
     let fader = Fader::level(row.id, fader_w, row.channel.level)
@@ -270,8 +270,4 @@ fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
         fader.into_any_element(),
         place(lamp, dw - px(LAMP_W), y, px(LAMP_W), FADER).into_any_element(),
     ]
-}
-
-fn page_col(frame: &Frame, i: usize) -> Pixels {
-    frame.m.col_x(i) - frame.m.col_x(0)
 }

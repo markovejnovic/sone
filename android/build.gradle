@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+
+android {
+    namespace 'dev.harmont.sone'
+    compileSdk 36
+    ndkVersion '29.0.14206865'
+
+    defaultConfig {
+        applicationId 'dev.harmont.sone'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName = (file('../Cargo.toml').text =~ /(?m)^version = "([^"]+)"/)[0][1]
+        manifestPlaceholders = [appName: 'Sone']
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    buildTypes {
+        demo {
+            initWith debug
+            applicationIdSuffix '.demo'
+            manifestPlaceholders = [appName: 'Sone Demo']
+            matchingFallbacks = ['debug']
+        }
+    }
+
+    sourceSets {
+        main.res.srcDir layout.buildDirectory.dir('generated/icons')
+        debug.jniLibs.srcDir layout.buildDirectory.dir('rust/debug')
+        demo.jniLibs.srcDir layout.buildDirectory.dir('rust/demo')
+        release.jniLibs.srcDir layout.buildDirectory.dir('rust/release')
+    }
+}
+
+dependencies {
+    implementation 'androidx.games:games-activity:4.4.0'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+}
+
+tasks.register('copyIcons', Sync) {
+    from '../assets/Sone.icon/Assets'
+    into layout.buildDirectory.dir('generated/icons/drawable-nodpi')
+    rename { it.substring(2).toLowerCase(Locale.ROOT) }
+}
+tasks.named('preBuild').configure { dependsOn 'copyIcons' }
+
+['debug', 'demo', 'release'].each { variant ->
+    def dest = layout.buildDirectory.dir("rust/${variant}")
+    def compileRust = tasks.register("buildRust${variant.capitalize()}", Exec) {
+        workingDir '..'
+        environment 'ANDROID_NDK_HOME', new File(android.sdkDirectory, "ndk/${android.ndkVersion}")
+        def args = ['cargo', 'ndk', '-t', 'arm64-v8a', '-P', '26', '-o', dest.get().asFile.absolutePath,
+                    'build', '--locked', '-p', 'dial-android']
+        if (variant == 'release') args.add('--release')
+        if (variant == 'demo') args.addAll(['--features', 'demo'])
+        commandLine args
+    }
+    tasks.matching { it.name == "pre${variant.capitalize()}Build" }.configureEach {
+        dependsOn compileRust
+    }
+}

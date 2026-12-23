@@ -44,6 +44,20 @@ impl Drag {
         self.began
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn touch_motion(&mut self, at: f32) -> Motion {
+        let offset = at - self.press;
+        let value = offset.mul_add(self.rate, self.anchor_value);
+        if self.began {
+            Motion::Move(value)
+        } else if offset.abs() > DRAG_THRESHOLD {
+            self.began = true;
+            Motion::Begin(value)
+        } else {
+            Motion::Still
+        }
+    }
+
     pub fn motion(&mut self, at: f32, fine: bool) -> Motion {
         let travel = dead_zone(at - self.press);
         if fine != self.fine {

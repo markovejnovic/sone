@@ -4,7 +4,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dial_kit::{theme::Theme, vm::Gesture};
+use dial_kit::{
+    layout::{KNOB_WIDTH as CAP_W, MOBILE},
+    theme::Theme,
+    vm::Gesture,
+};
 use gpui::{
     AnyElement, App, Bounds, Div, ElementId, Entity, FontWeight, HitboxBehavior,
     InteractiveElement as _, IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -41,12 +45,11 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-pub const HEIGHT: Pixels = px(40.);
-pub(crate) const CAP_W: f32 = 18.;
-pub(crate) const CAP_H: f32 = 22.;
-const GROOVE_Y: f32 = 21.;
-const GROOVE_H: f32 = 6.;
-const TICK_Y: f32 = GROOVE_Y + 11.;
+pub const HEIGHT: Pixels = dial_kit::layout::FADER;
+pub(crate) const CAP_H: f32 = if MOBILE { 30. } else { 22. };
+const GROOVE_Y: f32 = if MOBILE { 27. } else { 21. };
+const GROOVE_H: f32 = if MOBILE { 8. } else { 6. };
+const TICK_Y: f32 = GROOVE_Y + GROOVE_H + 5.;
 const END_OUTSET: f32 = 11.;
 const EASE: Duration = Duration::from_millis(100);
 const QUIET_AFTER_INPUT: Duration = Duration::from_millis(250);
@@ -395,14 +398,14 @@ impl Face {
     }
 
     fn groove(&self, theme: &Theme) -> Div {
-        let inset = CAP_W / 2. - 3.;
+        let inset = (CAP_W - GROOVE_H) / 2.;
         div()
             .absolute()
             .left(px(inset))
             .top(px(GROOVE_Y))
             .w(px(2f32.mul_add(-inset, self.width).max(0.)))
             .h(px(GROOVE_H))
-            .rounded(px(3.))
+            .rounded(px(GROOVE_H / 2.))
             .bg(theme.track)
             .shadow(vec![
                 shadow::inner(0., 1., 2., theme.groove_1),
@@ -464,7 +467,7 @@ impl Face {
         let left = self.snap(self.fraction * self.travel());
         knob(theme, self.flashing, self.ring)
             .left(px(left))
-            .top(px(GROOVE_Y - 8.))
+            .top(px(GROOVE_Y + (GROOVE_H - CAP_H) / 2.))
     }
 }
 
@@ -487,16 +490,16 @@ pub(crate) fn knob(theme: &Theme, flashing: bool, ring: bool) -> Div {
         .absolute()
         .w(px(CAP_W))
         .h(px(CAP_H))
-        .rounded(px(6.))
+        .rounded(px(if MOBILE { 8. } else { 6. }))
         .bg(gradient(top, bot))
         .shadow(shadows)
         .child(
             div()
                 .absolute()
-                .left(px(8.5))
-                .top(px(6.))
+                .left(px((CAP_W - 1.) / 2.))
+                .top(px(if MOBILE { 8. } else { 6. }))
                 .w(px(1.))
-                .h(px(10.))
+                .h(px(if MOBILE { 14. } else { 10. }))
                 .bg(theme.ink_3),
         )
 }
@@ -506,6 +509,15 @@ fn pointer(feel: Feel, fraction: f32) -> impl IntoElement {
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds: Bounds<Pixels>, hitbox, window, _| {
             let groove = Groove::of(bounds, feel.scale, fraction);
+            #[cfg(any(target_os = "android", test))]
+            window.on_mouse_event({
+                let (feel, hitbox) = (feel.clone(), hitbox.clone());
+                move |event: &gpui::TouchDragEvent, phase, window, cx| {
+                    if phase.bubble() && hitbox.is_hovered(window) {
+                        feel.touch(event, groove, window, cx);
+                    }
+                }
+            });
             window.on_mouse_event({
                 let (feel, hitbox) = (feel.clone(), hitbox.clone());
                 move |event: &MouseDownEvent, phase, window, cx| {
@@ -565,6 +577,42 @@ impl Groove {
 }
 
 impl Feel {
+    #[cfg(any(target_os = "android", test))]
+    fn touch(
+        &self,
+        event: &gpui::TouchDragEvent,
+        groove: Groove,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        use gpui::TouchPhase;
+
+        let x = f32::from(event.position.x);
+        if event.phase == TouchPhase::Started {
+            window.prevent_default();
+            self.input.update(cx, |input, _| {
+                let start = f32::from(input.base(self.shown));
+                input.drag = Some(Drag::press(x, start, groove.rate, false));
+            });
+            return;
+        }
+        if event.phase != TouchPhase::Cancelled {
+            let motion = self
+                .input
+                .update(cx, |input, _| Some(input.drag.as_mut()?.touch_motion(x)));
+            self.apply_motion(motion, window, cx);
+        }
+        if matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled)
+            && let Some(drag) = self.input.update(cx, |input, _| input.drag.take())
+        {
+            if drag.began() {
+                (self.on_change)(Gesture::End, window, cx);
+            } else if event.phase == TouchPhase::Ended {
+                self.step(click_step(groove.marker, x, false), window, cx);
+            }
+        }
+    }
+
     fn press(&self, event: &MouseDownEvent, groove: Groove, window: &mut Window, cx: &mut App) {
         if event.click_count >= 2 {
             self.input.update(cx, |input, _| {
@@ -588,6 +636,10 @@ impl Feel {
             let drag = input.drag.as_mut()?;
             Some(drag.motion(f32::from(event.position.x), event.modifiers.alt))
         });
+        self.apply_motion(motion, window, cx);
+    }
+
+    fn apply_motion(&self, motion: Option<Motion>, window: &mut Window, cx: &mut App) {
         let value = match motion {
             None | Some(Motion::Still) => return,
             Some(Motion::Begin(value)) => {

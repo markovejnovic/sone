@@ -12,7 +12,7 @@ use std::{fmt, rc::Rc, time::Duration};
 use dial_kit::{
     layout::metrics,
     theme::Theme,
-    vm::{Intent, Phase, Vm},
+    vm::{Intent, Page, Phase, Vm},
 };
 use dial_ui::{key::gradient, motion};
 use gpui::{
@@ -99,6 +99,9 @@ impl RenderOnce for Screen {
         if let (Some(open), Some(current)) = (at.page, frame.current()) {
             children.push(pages::page(&frame, current, open.page, &open.layout, fade));
         }
+        if let (Some(layout), Some(current)) = (at.inline_sound, frame.current()) {
+            children.push(pages::page(&frame, current, Page::Sound, &layout, 1.));
+        }
         let entry = frame
             .current()
             .is_some_and(|current| current.level.entry.is_some());
@@ -124,6 +127,20 @@ impl RenderOnce for Screen {
                     }
                 }
             });
+        #[cfg(target_os = "android")]
+        let root = {
+            let at_home = !entry && at.page.is_none();
+            let emit = emit.clone();
+            root.on_back_gesture(move |event, window, cx| {
+                if event.phase == gpui::BackGesturePhase::Committed {
+                    if at_home {
+                        cx.quit();
+                    } else {
+                        emit.send(Intent::Back, window, cx);
+                    }
+                }
+            })
+        };
         let (origin, area) = content(window);
         intents(root, &emit).child(
             div()

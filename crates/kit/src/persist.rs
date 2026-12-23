@@ -64,9 +64,21 @@ pub enum UpdateError {
     Save(#[from] SaveError),
 }
 
+#[cfg(target_os = "android")]
+static DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub fn set_data_dir(dir: PathBuf) {
+    let _ = DATA_DIR.set(dir);
+}
+
 #[must_use]
 pub fn path() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join("dial").join("state.json"))
+    #[cfg(target_os = "android")]
+    let dir = DATA_DIR.get()?;
+    #[cfg(not(target_os = "android"))]
+    let dir = dirs::data_dir()?;
+    Some(dir.join("dial").join("state.json"))
 }
 
 pub fn load_from(path: &Path) -> Result<Option<Saved>, LoadError> {

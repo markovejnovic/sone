@@ -1,7 +1,7 @@
 mod sound;
 
 use dial_kit::{
-    layout::{MARGIN, PageLayout},
+    layout::{MARGIN, PageLayout, SOUND_INSET},
     vm::{Current, Page},
 };
 use gpui::{AnyElement, IntoElement, ParentElement as _, Styled as _, div};
@@ -19,8 +19,14 @@ pub fn page(
         Page::Keypad => Vec::new(),
         Page::Sound => sound::page(frame, current, layout),
     };
-    place(div(), MARGIN, layout.page_y, frame.m.dw, layout.page_h)
-        .opacity(opacity)
-        .children(content)
-        .into_any_element()
+    place(
+        div(),
+        MARGIN + SOUND_INSET,
+        layout.page_y,
+        frame.m.dw - SOUND_INSET * 2.,
+        layout.page_h,
+    )
+    .opacity(opacity)
+    .children(content)
+    .into_any_element()
 }

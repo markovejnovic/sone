@@ -1,0 +1,14 @@
+#![cfg(target_os = "android")]
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+extern "Rust" fn android_main(app: gpui_android::AndroidApp) {
+    if let Some(dir) = app.internal_data_path() {
+        dial_kit::persist::set_data_dir(dir);
+    }
+    gpui_android::init(app);
+    log::set_max_level(log::LevelFilter::Error);
+    if let Err(err) = dial::run() {
+        log::error!("Sone failed to start: {err:#}");
+    }
+}

@@ -4,3 +4,7 @@ __pycache__/
 .DS_Store
 .ruff_cache/
 /crates/art/sheets/
+/android/.gradle/
+/android/.tools/
+/android/build/
+/android/local.properties

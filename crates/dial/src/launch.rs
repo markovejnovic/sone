@@ -38,7 +38,13 @@ pub enum Mode {
 
 impl Launch {
     pub fn from_env(started: Instant) -> anyhow::Result<Self> {
-        Self::from_vars(started, |name| std::env::var_os(name))
+        Self::from_vars(started, |name| {
+            #[cfg(all(target_os = "android", feature = "demo"))]
+            if name == "DIAL_STATE" {
+                return Some("main".into());
+            }
+            std::env::var_os(name)
+        })
     }
 
     fn from_vars(
