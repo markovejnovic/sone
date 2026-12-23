@@ -1,11 +1,4 @@
-//! The household against fake players on 127.0.0.1: startup, coalesced writes, faults, the
-//! polling fallback, shutdown and dry-run; `moves.rs` has the household changing under it.
-
-#![allow(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "test harness: a failed unwrap is a failed test"
-)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 mod fake_player;
 mod moves;
@@ -29,16 +22,12 @@ const STUDIO_LOFT_ID: &str = "RINCON_02AABBCC311101400";
 const LIBRARY_ID: &str = "RINCON_02AABBCC211301400";
 const GALLERY_ID: &str = "RINCON_02AABBCC111501400";
 
-/// Each household gets its own callback range, so tests can run in parallel.
 fn callback_port() -> u16 {
     static NEXT: AtomicU16 = AtomicU16::new(34_600);
     NEXT.fetch_add(10, Ordering::Relaxed)
 }
 
-/// Send the household's and the fakes' debug log to the test's captured output, which libtest
-/// prints only for a failing test.
 fn capture_logs() {
-    // The first test sets the logger for the process; the rest find it set.
     let _set = env_logger::builder()
         .is_test(true)
         .format_timestamp_millis()
@@ -50,7 +39,6 @@ fn room(id: &str) -> RoomId {
     RoomId::new(PlayerId::new(id).unwrap())
 }
 
-/// Wait up to `within` for `done`, checking every 20 ms.
 #[track_caller]
 fn wait_until(within: Duration, what: &str, done: impl Fn() -> bool) {
     let deadline = Instant::now() + within;
@@ -60,7 +48,6 @@ fn wait_until(within: Duration, what: &str, done: impl Fn() -> bool) {
     }
 }
 
-/// A household started on the fakes, and every update it published.
 struct Run {
     fake: FakeHousehold,
     household: Option<Household>,
@@ -73,7 +60,6 @@ impl Run {
         Self::start_with(writes, options, |config| config)
     }
 
-    /// Start on the fakes with the config `configure` makes of the usual one.
     fn start_with(
         writes: Writes,
         options: Options,
@@ -99,7 +85,6 @@ impl Run {
         self.household.as_ref().unwrap().send(command);
     }
 
-    /// The first update after now for which `wanted` holds, within `within`.
     #[track_caller]
     fn wait_for<T>(
         &mut self,
@@ -143,7 +128,6 @@ impl Run {
         })
     }
 
-    /// The last state if `wanted` holds for it, else the first later one, within `within`.
     #[track_caller]
     fn eventually(
         &mut self,
@@ -164,7 +148,6 @@ impl Run {
         })
     }
 
-    /// Every update that arrives within `within`.
     fn collect(&mut self, within: Duration) -> Vec<Update> {
         let deadline = Instant::now() + within;
         let mut updates = Vec::new();
@@ -182,7 +165,6 @@ impl Run {
         })
     }
 
-    /// Stop the household; returns how long the drop took.
     fn stop(&mut self) -> Duration {
         let started = Instant::now();
         self.household = None;
@@ -190,8 +172,6 @@ impl Run {
     }
 }
 
-/// Each room as the UI offers it: name, makeup label, and whether it has a home theatre, a sub
-/// and a balance, `None` until its rendering is in.
 type Capabilities = Vec<(String, String, Option<(bool, bool, bool)>)>;
 
 fn capabilities(state: &HouseholdState) -> Capabilities {
@@ -211,9 +191,6 @@ fn capabilities(state: &HouseholdState) -> Capabilities {
         .collect()
 }
 
-/// Startup reads the topology from one seed, describes the players each room draws and reads
-/// what the main screen shows, so the first `Ready` state carries the right rooms, makeup and
-/// states; the rest of the snapshot (home theatre, sub, balance) follows at once.
 #[test]
 fn reaches_ready_with_three_rooms_and_their_makeup() {
     let mut run = Run::start(
@@ -298,9 +275,6 @@ fn reaches_ready_with_three_rooms_and_their_makeup() {
     run.live();
 }
 
-/// The rooms and what they are made of go out while discovering, once their speakers are
-/// described and before their first reads, so the UI can prepare the right pictures; neither
-/// the bare topology nor the first reads are published one by one.
 #[test]
 fn the_rooms_are_published_before_ready() {
     let mut run = Run::start(Writes::Live, Options::default());
@@ -333,9 +307,6 @@ fn the_rooms_are_published_before_ready() {
     assert_eq!(with_rooms, 1, "one state, described: {discovering:#?}");
 }
 
-/// Ready waits for the players the rooms draw to be described, so the first `Ready` frame draws
-/// the right speakers; a description slower than a second is drawn as the generic speaker until
-/// it lands.
 #[rstest]
 #[case::slow(Duration::from_millis(600), "Playbar + 2 Play:1")]
 #[case::slower_than_the_cap(Duration::from_millis(1800), "Speaker + 2 Play:1")]
@@ -365,9 +336,6 @@ fn ready_waits_for_the_drawn_descriptions(#[case] delay: Duration, #[case] first
     });
 }
 
-/// The coalescer's promise end to end: a drag of 100 values over about a second costs at most
-/// one `SetVolume` per 50 ms floor plus the final value (21 for 1 s), and the final value is
-/// what lands.
 #[test]
 fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
     const MOVE_EVERY: Duration = Duration::from_millis(10);
@@ -398,8 +366,6 @@ fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
             .map(|request| request.arg("DesiredVolume").unwrap().to_owned())
             .collect()
     };
-    // Asked of the fake rather than of `busy`: a state from before the drag can still be queued,
-    // and it shows nothing busy.
     wait_until(Duration::from_secs(2), "write of the final value", || {
         sent().last().map(String::as_str) == Some("1")
     });
@@ -413,8 +379,6 @@ fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
     assert_eq!(sent.last().map(String::as_str), Some("1"));
 }
 
-/// A refused write reaches the UI as `Update::Fault` for its control, with the player's code,
-/// and the control is no longer busy.
 #[rstest]
 #[case::mute_not_coordinator("SetMute", 701, Command::Mute { target: Target::Room(room(LIBRARY_ID)), on: true }, ControlKey::Mute(room(LIBRARY_ID)))]
 #[case::crossfade_on_spotify("SetCrossfadeMode", 712, Command::Crossfade { room: room(LIBRARY_ID), on: true }, ControlKey::Crossfade(room(LIBRARY_ID)))]
@@ -448,8 +412,6 @@ fn a_soap_fault_reaches_the_ui(
     });
 }
 
-/// A join goes to the joining room's own player as `x-rincon:<coordinator>`, shows as pending,
-/// and when the topology never shows it the household reports `NotApplied` after 3 s.
 #[test]
 fn a_join_the_topology_never_shows_times_out() {
     let mut run = Run::start(Writes::Live, Options::default());
@@ -501,8 +463,6 @@ fn a_join_the_topology_never_shows_times_out() {
     );
 }
 
-/// A firewall that holds every NOTIFY: 3 s after subscribing the household polls instead, and
-/// a poll round reaches the players.
 #[test]
 fn without_notifies_events_fall_back_to_polling() {
     let mut run = Run::start(Writes::Live, Options::default());
@@ -530,8 +490,6 @@ fn without_notifies_events_fall_back_to_polling() {
     );
 }
 
-/// Shutdown removes every subscription it made (10 for this household) within the 500 ms
-/// budget, so the players stop calling a dead port.
 #[test]
 fn dropping_the_household_unsubscribes_every_sid() {
     let mut run = Run::start(
@@ -569,10 +527,6 @@ fn dropping_the_household_unsubscribes_every_sid() {
     );
 }
 
-/// A NOTIFY sender that never finishes its request holds the GENA thread in a read, where it
-/// cannot see the wake the drop sends; the drop must not wait for it. The same happens when
-/// another socket on `127.0.0.1` takes the wake meant for a `0.0.0.0` listener, which the
-/// listener's own test covers: binding `0.0.0.0` here would ask the macOS firewall.
 #[test]
 fn a_gena_request_that_never_ends_does_not_hold_up_shutdown() {
     const DRIP_EVERY: Duration = Duration::from_millis(250);
@@ -593,7 +547,6 @@ fn a_gena_request_that_never_ends_does_not_hold_up_shutdown() {
         .to_owned();
     let mut stuck = TcpStream::connect(authority).unwrap();
     stuck.write_all(b"NOTIFY /").unwrap();
-    // A byte at a time, inside the listener's 1 s read time-out, for 5 s.
     thread::spawn(move || {
         for _ in 0..20 {
             thread::sleep(DRIP_EVERY);
@@ -610,8 +563,6 @@ fn a_gena_request_that_never_ends_does_not_hold_up_shutdown() {
     );
 }
 
-/// Dry-run sends no write of any kind, whatever the UI asks, and leaves the confirmed state as
-/// the players report it.
 #[test]
 fn dry_run_sends_no_write_request() {
     let mut run = Run::start(

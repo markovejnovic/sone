@@ -1,14 +1,5 @@
-//! The colour tokens of design.md section 4: dial is dark only.
-//!
-//! The palette is written out in full; nothing is derived at runtime. Hex values are `RRGGBB`
-//! (opaque) or `RRGGBBAA`, exactly as the design table prints them. The shell sets the [`Theme`]
-//! global once; components read it with `cx.global::<Theme>()`.
-
 use gpui::{Global, Hsla, rgb, rgba};
 
-/// One colour per token of design.md section 4; field `ink_2` is token `ink-2`.
-///
-/// Pairs such as `shell-top` / `shell-bot` are the two stops of a 180° gradient.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub shell_top: Hsla,
@@ -33,18 +24,14 @@ pub struct Theme {
     pub key_hi: Hsla,
     pub key_shadow_1: Hsla,
     pub key_shadow_2: Hsla,
-    /// A glyph button on the display under the pointer.
     pub glyph_hover: Hsla,
-    /// A glyph button on the display held down, or open.
     pub glyph_down: Hsla,
     pub plate: Hsla,
     pub acc_top: Hsla,
     pub acc_bot: Hsla,
     pub acc_ink: Hsla,
     pub acc_edge: Hsla,
-    /// The accent key's top inner highlight (`#FFFFFF73`, design.md section 5.3).
     pub acc_hi: Hsla,
-    /// The pressed accent key's inner shadow (`#7A200866`, design.md section 5.3).
     pub acc_down_shadow: Hsla,
     pub led_on: Hsla,
     pub led_ring: Hsla,
@@ -107,12 +94,10 @@ impl Theme {
     }
 }
 
-/// An opaque `0xRRGGBB` colour.
 fn solid(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-/// A `0xRRGGBBAA` colour.
 fn alpha(hex: u32) -> Hsla {
     rgba(hex).into()
 }
@@ -122,7 +107,6 @@ mod tests {
     use super::*;
     use rstest::rstest;
 
-    /// `0xRRGGBBAA` of a theme colour, each channel rounded to the nearest byte.
     fn hex(colour: Hsla) -> u32 {
         let c = colour.to_rgb();
         [c.r, c.g, c.b, c.a]
@@ -130,11 +114,7 @@ mod tests {
             .fold(0, |acc, channel| (acc << 8) | byte(channel))
     }
 
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "rounded and clamped to 0..=255 first"
-    )]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn byte(channel: f32) -> u32 {
         (channel * 255.).round().clamp(0., 255.) as u32
     }

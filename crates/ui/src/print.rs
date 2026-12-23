@@ -1,8 +1,3 @@
-//! Faceplate printing: brackets (design.md 5.4 and 5.8).
-//!
-//! Printing is ink on the face, not a control: `print` capitals and hairline brackets. Brackets
-//! take coordinates in their parent's space (the keys they annotate) and position themselves.
-
 use dial_kit::theme::Theme;
 use gpui::{
     App, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, Styled, Window, div, px,
@@ -13,7 +8,6 @@ use crate::{
     legend::{Caps, caps},
 };
 
-/// A ∩ bracket printed 9 pt above a row of keys, with a label on it (`HOME THEATRE`).
 #[derive(Debug, IntoElement)]
 pub struct BracketAbove {
     label: SharedString,
@@ -23,8 +17,6 @@ pub struct BracketAbove {
 }
 
 impl BracketAbove {
-    /// Spans the keys from `left` to `right` (inset 6 at both ends) whose row starts at
-    /// `row_top`.
     #[must_use]
     pub fn new(
         label: impl Into<SharedString>,
@@ -83,8 +75,6 @@ impl RenderOnce for BracketAbove {
     }
 }
 
-/// The U printed under the tray from the first to the last key of the current room's group,
-/// with the `link` glyph on it.
 #[derive(Debug, IntoElement)]
 pub struct TrayBracket {
     left: Pixels,
@@ -93,8 +83,6 @@ pub struct TrayBracket {
 }
 
 impl TrayBracket {
-    /// Spans the keys from `left` to `right` (inset 10 at both ends) of a tray ending at
-    /// `tray_bottom`.
     #[must_use]
     pub const fn new(left: Pixels, right: Pixels, tray_bottom: Pixels) -> Self {
         Self {

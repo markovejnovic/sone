@@ -1,15 +1,3 @@
-//! The actor's record of each room and group, the reads that fill it, and how it becomes the
-//! published model.
-//!
-//! A record keeps every value it has seen, from a read or an event, in the same typed change the
-//! wire parsers produce; a later report of a field replaces the earlier one. The published
-//! [`Rendering`] and [`Transport`] appear once their required fields are in.
-//!
-//! A value the actor wrote waits for the player to report it back (its echo), up to
-//! [`ECHO_WAIT`]. Until then a report of any other value for that field is older than the write
-//! -- an event or a read answer the player sent before it, arriving late -- and is dropped, so
-//! the confirmed state never steps back to where a drag started.
-
 use std::time::{Duration, Instant};
 
 use log::{debug, warn};
@@ -25,13 +13,8 @@ use crate::wire::lastchange::{RenderingChange, TransportChange};
 use crate::wire::soap::Args;
 use crate::wire::topology::RoomTopology;
 
-/// How long a written value waits for its echo before the player's other reports count again.
-///
-/// The echo event comes 14-47 ms after a write (sonos.md section 4.4); polling has none, and the
-/// first read after the write ends the wait. The bound is for a player that never reports back.
 const ECHO_WAIT: Duration = Duration::from_secs(2);
 
-/// Values written to a player that it has not reported back yet, and until when to wait.
 #[derive(Debug, Default)]
 struct Awaiting<C> {
     values: C,
@@ -39,7 +22,6 @@ struct Awaiting<C> {
 }
 
 impl<C: Default> Awaiting<C> {
-    /// The values still awaited at `now`; once [`ECHO_WAIT`] has passed there are none.
     fn at(&mut self, now: Instant) -> &mut C {
         if self.until.is_some_and(|until| now >= until) {
             *self = Self::default();
@@ -47,14 +29,12 @@ impl<C: Default> Awaiting<C> {
         &mut self.values
     }
 
-    /// The awaited values, waiting [`ECHO_WAIT`] from `now` for a new one.
     fn renew(&mut self, now: Instant) -> &mut C {
         self.until = Some(now + ECHO_WAIT);
         &mut self.values
     }
 }
 
-/// Takes `reported` into `known` unless it contradicts `awaited`; returns whether it was taken.
 fn take<T: Copy + PartialEq>(
     known: &mut Option<T>,
     awaited: &mut Option<T>,
@@ -71,7 +51,6 @@ fn take<T: Copy + PartialEq>(
     true
 }
 
-/// Runs `$apply!(field)` for every [`RenderingChange`] field.
 macro_rules! rendering_fields {
     ($apply:ident) => {
         $apply!(volume);
@@ -107,7 +86,6 @@ impl RoomEntry {
         }
     }
 
-    /// Takes what a read or an event reported, except values older than a write.
     pub fn absorb(&mut self, change: &RenderingChange, now: Instant) {
         let awaited = self.awaiting.at(now);
         let known = &mut self.known;
@@ -126,7 +104,6 @@ impl RoomEntry {
         }
     }
 
-    /// Takes values the player accepted in a write, and waits for it to report them back.
     pub fn wrote(&mut self, change: &RenderingChange, now: Instant) {
         let awaited = self.awaiting.renew(now);
         let known = &mut self.known;
@@ -180,22 +157,17 @@ impl RoomEntry {
 pub struct GroupEntry {
     pub id: GroupId,
     pub coordinator: RoomId,
-    /// Visible rooms, coordinator first, then by name.
     pub members: Vec<RoomId>,
     pub volume: Option<Volume>,
     pub mute: Option<bool>,
     pub known: TransportChange,
-    /// Decoded `AVTransportURIMetaData`.
     pub source_didl: Option<Didl>,
-    /// Decoded `CurrentTrackMetaData`.
     pub track_didl: Option<Didl>,
     pub sleep: Option<SleepTimer>,
-    /// The generation of the timer last read, to tell when the event reports a new one.
     pub sleep_generation_read: Option<u32>,
     awaiting: Awaiting<GroupLevels>,
 }
 
-/// The group's own volume and mute, as written and not yet reported back.
 #[derive(Debug, Default)]
 struct GroupLevels {
     volume: Option<Volume>,
@@ -219,7 +191,6 @@ impl GroupEntry {
         }
     }
 
-    /// Takes a group volume a read or an event reported, unless it is older than a write.
     pub fn report_volume(&mut self, volume: Volume, now: Instant) {
         let awaited = &mut self.awaiting.at(now).volume;
         if !take(&mut self.volume, awaited, Some(volume)) {
@@ -230,7 +201,6 @@ impl GroupEntry {
         }
     }
 
-    /// Takes a group mute a read or an event reported, unless it is older than a write.
     pub fn report_mute(&mut self, mute: bool, now: Instant) {
         let awaited = &mut self.awaiting.at(now).mute;
         if !take(&mut self.mute, awaited, Some(mute)) {
@@ -241,13 +211,11 @@ impl GroupEntry {
         }
     }
 
-    /// Takes a group volume the coordinator accepted, and waits for it to report it back.
     pub fn wrote_volume(&mut self, volume: Volume, now: Instant) {
         self.volume = Some(volume);
         self.awaiting.renew(now).volume = Some(volume);
     }
 
-    /// Takes a group mute the coordinator accepted, and waits for it to report it back.
     pub fn wrote_mute(&mut self, mute: bool, now: Instant) {
         self.mute = Some(mute);
         self.awaiting.renew(now).mute = Some(mute);
@@ -288,7 +256,6 @@ impl GroupEntry {
         })
     }
 
-    /// Track data for sources that have it; the DIDL title of an input names the player.
     fn track(&self, source: &Source) -> Option<Track> {
         match source {
             Source::Tv(_) | Source::LineIn | Source::Nothing => None,
@@ -319,7 +286,6 @@ fn decode(meta: &str) -> Option<Didl> {
     })
 }
 
-/// A `RenderingControl` read of one room's visible player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoomRead {
     Volume(Channel),
@@ -342,7 +308,6 @@ impl RoomRead {
         }
     }
 
-    /// What the response says; empty when it lacks the argument.
     pub fn change(self, args: &Args) -> RenderingChange {
         let mut change = RenderingChange::default();
         let (name, channel, arg) = match self {
@@ -361,7 +326,6 @@ impl RoomRead {
 }
 
 impl RoomRead {
-    /// What the main screen draws for a room: it has a [`Rendering`] once these are in.
     pub const ESSENTIAL: [Self; 5] = [
         Self::Volume(Channel::Master),
         Self::Mute,
@@ -371,9 +335,6 @@ impl RoomRead {
     ];
 }
 
-/// The snapshot reads of a room (sonos.md section 4.3) beyond [`RoomRead::ESSENTIAL`]. A room
-/// with surrounds is a home theatre, so its home-theatre reads go with the rest; any other
-/// soundbar's follow a successful `NightMode` (see [`HOME_THEATRE_READS`]).
 pub fn room_extras(topo: &RoomTopology) -> Vec<RoomRead> {
     let mut reads = vec![RoomRead::Eq(EqType::NightMode)];
     if topo.pair {
@@ -398,7 +359,6 @@ pub const HOME_THEATRE_READS: [RoomRead; 4] = [
     RoomRead::Eq(EqType::MusicSurroundLevel),
 ];
 
-/// An `AVTransport` or `GroupRenderingControl` read of a group coordinator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupRead {
     TransportInfo,
@@ -413,7 +373,6 @@ pub enum GroupRead {
 }
 
 impl GroupRead {
-    /// What the main screen draws for a group: state, keys, source, track and group volume.
     pub const ESSENTIAL: [Self; 6] = [
         Self::TransportInfo,
         Self::TransportActions,
@@ -423,10 +382,8 @@ impl GroupRead {
         Self::Mute,
     ];
 
-    /// The snapshot reads beyond [`GroupRead::ESSENTIAL`].
     pub const EXTRAS: [Self; 3] = [Self::TransportSettings, Self::Crossfade, Self::Sleep];
 
-    /// Re-read after the transport changed under a poll.
     pub const TRANSPORT: [Self; 4] = [
         Self::TransportInfo,
         Self::TransportActions,
@@ -475,8 +432,6 @@ mod tests {
         }
     }
 
-    /// The room is at 44, the user drags it to 90 and the player takes the write; reports then
-    /// arrive `(ms after the write, value)`. Before the echo, only the written value counts.
     #[rstest]
     #[case::a_stale_report_before_the_echo(&[(600, 44)], WROTE)]
     #[case::earlier_writes_echoing_late(&[(30, 88), (60, 89)], WROTE)]

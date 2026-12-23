@@ -1,15 +1,3 @@
-//! How this run was asked to start, read once from the environment (docs/architecture.md
-//! section 9).
-//!
-//! `DIAL_STATE=<fixture>` draws a named view model with no network: a dial-kit fixture, or in a
-//! `shot` build a `scenes` household through the presenter. Otherwise dial runs against
-//! the household, writing nothing when `DIAL_READ_ONLY` is set (to anything, even empty) and
-//! starting from `DIAL_SEED` players instead of mDNS. `DIAL_TRACE=1` logs launch timings;
-//! `DIAL_QUIT_AFTER_MS` quits after that long, for launch measurements. The window's own
-//! variables (`DIAL_SIZE`, `DIAL_SHOT`) are read here too, into the
-//! [`shell::Options`] the window opens with; a fixture never remembers the window's size. Only
-//! a shot's details (`DIAL_SHOT_DELAY_MS`, `DIAL_POINTER`) are left to `dial_kit::shot`.
-
 use std::{
     ffi::{OsStr, OsString},
     net::{SocketAddrV4, ToSocketAddrs as _},
@@ -20,7 +8,6 @@ use anyhow::{Context as _, bail};
 use dial_kit::{fixtures, shell, vm::Vm};
 use dial_sonos::Writes;
 
-/// A player's UPnP port, when `DIAL_SEED` names only the address.
 const PLAYER_PORT: u16 = 1400;
 
 #[derive(Debug)]
@@ -30,39 +17,30 @@ pub struct Launch {
     pub window: shell::Options,
 }
 
-/// The launch measurements this run takes.
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
-    /// When the process started, for the `DIAL_TRACE` timings.
     pub started: Instant,
-    /// `DIAL_TRACE=1`: log the first frame and the household's first `Ready`.
     pub trace: bool,
     pub quit_after: Option<Duration>,
 }
 
 #[derive(Debug)]
 pub enum Mode {
-    /// A fixture by name; no household, no network.
-    Fixture { name: String, vm: Box<Vm> },
+    Fixture {
+        name: String,
+        vm: Box<Vm>,
+    },
     Live {
         writes: Writes,
-        /// Players to start from; empty: discover with mDNS.
         seeds: Vec<SocketAddrV4>,
     },
 }
 
 impl Launch {
-    /// Reads the environment, every `DIAL_` variable once.
-    ///
-    /// # Errors
-    ///
-    /// When `DIAL_STATE` names no fixture, `DIAL_SEED` holds something that is not an IPv4
-    /// address, or `DIAL_QUIT_AFTER_MS` is not a number.
     pub fn from_env(started: Instant) -> anyhow::Result<Self> {
         Self::from_vars(started, |name| std::env::var_os(name))
     }
 
-    /// [`Self::from_env`] over `lookup` rather than the process environment.
     fn from_vars(
         started: Instant,
         lookup: impl Fn(&str) -> Option<OsString>,
@@ -86,7 +64,6 @@ impl Launch {
                 }
             }
             None => Mode::Live {
-                // Not `var`: an empty value must still keep writes off, `DIAL_READ_ONLY=$UNSET`.
                 writes: writes(lookup("DIAL_READ_ONLY").as_deref()),
                 seeds: var("DIAL_SEED")
                     .as_deref()
@@ -120,7 +97,6 @@ impl Launch {
     }
 }
 
-/// dial-kit's fixture `name`, else, in a `shot` build, the household scene of that name.
 fn fixture(name: &str) -> Option<Vm> {
     let fixture = fixtures::fixture(name);
     #[cfg(feature = "shot")]
@@ -135,8 +111,6 @@ fn fixture_names() -> Vec<&'static str> {
     names.copied().collect()
 }
 
-/// `DIAL_READ_ONLY`: set to any value, empty and `0` included, it keeps every write off the
-/// speakers; only an unset variable writes.
 const fn writes(read_only: Option<&OsStr>) -> Writes {
     match read_only {
         None => Writes::Live,
@@ -144,7 +118,6 @@ const fn writes(read_only: Option<&OsStr>) -> Writes {
     }
 }
 
-/// `DIAL_SEED`: comma-separated players, `198.51.100.21` or `198.51.100.21:1400`.
 fn seeds(raw: &str) -> anyhow::Result<Vec<SocketAddrV4>> {
     raw.split(',')
         .map(str::trim)
@@ -170,12 +143,11 @@ fn seeds(raw: &str) -> anyhow::Result<Vec<SocketAddrV4>> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic, reason = "assertions")]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use rstest::rstest;
 
-    /// A launch from exactly the variables in `vars`.
     fn launch(vars: &[(&str, &str)]) -> Launch {
         Launch::from_vars(Instant::now(), |name| {
             vars.iter()
@@ -185,7 +157,6 @@ mod tests {
         .unwrap()
     }
 
-    /// `DIAL_READ_ONLY=$X` with `X` unset must not write to speakers people are listening to.
     #[rstest]
     #[case::unset(None, Writes::Live)]
     #[case::empty(Some(""), Writes::DryRun)]
@@ -200,7 +171,6 @@ mod tests {
         assert_eq!(writes, expected);
     }
 
-    /// A fixture or a shot must leave the size the user last chose alone.
     #[rstest]
     #[case::live(&[], true)]
     #[case::fixture(&[("DIAL_STATE", "main")], false)]

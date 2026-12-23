@@ -1,10 +1,8 @@
 [package]
 name = "dial-sonos"
-description = "The Sonos household: discovery, topology, SOAP, GENA, polling, coalesced writes. No GPUI."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-# tests/fake_player.rs is a module of tests/household.rs, not a test target of its own.
 autotests = false
 
 [dependencies]
@@ -13,16 +11,13 @@ log.workspace = true
 roxmltree.workspace = true
 thiserror.workspace = true
 
-# Discovery goes through dns_sd (src/household/discover.rs), on Apple platforms only.
 [target.'cfg(target_vendor = "apple")'.dependencies]
 dispatch2.workspace = true
 
 [dev-dependencies]
-# The read example's logger (RUST_LOG); already in the workspace for the binary.
 env_logger.workspace = true
 proptest.workspace = true
 rstest.workspace = true
-# The fake player reads the captured responses in tests/fixtures/reads.json.
 serde_json.workspace = true
 
 [[test]]

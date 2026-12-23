@@ -1,8 +1,3 @@
-//! Joins and leaves in flight: sent, not yet seen in the topology.
-//!
-//! Membership is never optimistic. A change stays pending until a topology shows it, or for
-//! [`TIMEOUT`], after which the actor reports [`crate::Fault::NotApplied`].
-
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -28,10 +23,6 @@ impl Membership {
         self.pending.contains_key(room)
     }
 
-    /// Drop the changes `coordinator_of` shows done; true if any was.
-    ///
-    /// A join is done when the room shares the target's coordinator; a leave when the room leads
-    /// a group of its own (`alone`).
     pub fn resolve(
         &mut self,
         coordinator_of: impl Fn(&RoomId) -> Option<RoomId>,
@@ -48,7 +39,6 @@ impl Membership {
         self.pending.len() != before
     }
 
-    /// Remove and return the changes that ran out of time.
     pub fn expired(&mut self, now: Instant) -> Vec<(RoomId, MembershipChange)> {
         let (expired, pending): (BTreeMap<_, _>, BTreeMap<_, _>) =
             std::mem::take(&mut self.pending)

@@ -1,38 +1,4 @@
-//! Where everything sits: the layout algorithm of design.md section 2, in points.
-//!
-//! Started as a port of `docs/design/final/src/dial.js` (`metrics`, the `need*` functions,
-//! `display`, `fitted`). Screens call [`metrics`] with `window.viewport_size()` in every render;
-//! it is a handful of arithmetic. Everything is absolutely positioned from these numbers, in
-//! window coordinates unless a doc says otherwise.
-//!
-//! Laws, checked by the property tests below for every window from 300 x 420 to 380 x 600:
-//!
-//! - the main screen's rows sum to the window height exactly;
-//! - the main display is at least [`DISPLAY_MIN`] unless the tray is down to 64, and at most
-//!   one point over [`Metrics::display_max`] (the keys take the growth with a `floor`) unless
-//!   the keys are up to 68; past that cap the display takes the rest, as in dial.js;
-//! - every Sound page a room can have fits the display's body, which grows only by what the
-//!   keys and the tray give way, and the rows still sum to the window height;
-//! - the full display's picture, whatever its drawing, ends 14 left of the numeral box and of
-//!   [`CAPTION_BOX`];
-//! - the title row's header starts right of the traffic lights and ends clear of the equalizer.
-//!
-//! The internals compute in `f64`, as JavaScript does, and convert at the edges: in `f32`,
-//! `1.06 * 75` rounds to 79 where dial.js gets 80 (the tray at 348 pt wide).
-//!
-//! Departures from dial.js:
-//!
-//! - the display runs the window's full width and up behind the title strip, whose row holds
-//!   the room's name, its flags and the equalizer button; the body under it is `D` tall;
-//! - there is no function row, and the Sound page replaces the display's body rather than the
-//!   operating rows, so the display has one layout;
-//! - the full display's art square clears [`CAPTION_BOX`] as well as `numBox`. dial.js clears
-//!   only `numBox`, and below `N` 75 the caption is the wider of the two, so `GROUP VOLUME`
-//!   would run over a Playbar or a Five pair.
-#![allow(
-    clippy::suboptimal_flops,
-    reason = "formula for formula with dial.js; fused rounding would drift from the reference"
-)]
+#![allow(clippy::suboptimal_flops)]
 
 use gpui::{Bounds, Pixels, Point, Size, point, size};
 
@@ -47,82 +13,48 @@ const DMIN: f64 = 172.;
 const FAD: f64 = 40.;
 const BR: f64 = 22.;
 const BALANCE_PAD_H: f64 = 6.;
-/// `GROUP VOLUME`, the widest caption, sets 88.5 wide in 9 pt Bold tracked 0.12 em
-/// (CoreText, macOS 27); dial-screens insets it 3 from the numeral's right. Rounded up.
 const CAPTION_W: f64 = 92.;
-/// The art's viewBox side (`dial_art::VIEWBOX`).
 const VIEWBOX: f64 = 160.;
 
-/// `P`: the outer margin, left, right and bottom.
 pub const MARGIN: Pixels = pt(P);
-/// `G`: the gutter between columns and between key rows.
 pub const GUTTER: Pixels = pt(G);
-/// `T`: the title strip, the window's drag area, over the display's title row.
 pub const TITLE_STRIP: Pixels = pt(T);
-/// `gD`: display to room tray.
 pub const DISPLAY_GAP: Pixels = pt(GD);
-/// `gT`: room tray to transport row; holds the printed group bracket.
 pub const TRAY_GAP: Pixels = pt(GT);
-/// `DMIN`: the smallest main-screen display.
 pub const DISPLAY_MIN: Pixels = pt(DMIN);
-/// A fader, and a channel row.
 pub const FADER: Pixels = pt(FAD);
-/// The gap above a key row that carries a printed bracket (`HOME THEATRE`).
 pub const BRACKET_ROW_GAP: Pixels = pt(BR);
-/// Extra room under the balance fader for its `L` `R` end letters.
 pub const BALANCE_PAD: Pixels = pt(BALANCE_PAD_H);
-/// The widest numeral caption and its inset, measured from the numeral's right edge; the full
-/// display's picture clears it as it clears the numeral box.
 pub const CAPTION_BOX: Pixels = pt(CAPTION_W);
-/// The display's content inset from the keypad's edges: the now-playing line's and the ruler's,
-/// the mute button's on the right, and the gap between the picture and the readout.
 const INSET: f64 = 14.;
-/// The picture's and the numeral's inset from the keypad's edges: 8 deeper than the controls
-/// under them, so the readout sits in from the line, the ruler and the mute button.
 const READOUT_INSET: f64 = INSET + 8.;
-/// Half the ruler's knob (`dial_ui::ruler`), which overhangs the track's ends at 0 and 100.
 const KNOB_HALF: f64 = 9.;
-/// The equalizer button's glyph, centred in the button.
 pub const EQUALIZER_GLYPH: Pixels = pt(EQ_GLYPH);
 const EQ_GLYPH: f64 = 18.;
-/// The equalizer button's width and height.
 const EQ_W: f64 = 30.;
 const EQ_H: f64 = 24.;
-/// The glyph's inset in its button, so the glyph, not the button, lines up with the text.
 const EQ_PAD: f64 = (EQ_W - EQ_GLYPH) / 2.;
-/// The header's gap before the equalizer's glyph: 6 clear of the button.
 const EQ_GAP: f64 = 12.;
-/// The title row's centre line, the traffic lights' at `(14, 14)`, and where the room's name
-/// starts: right of them on macOS, at the edge's inset where there are none (iOS).
 const ROW_MID: f64 = 20.;
 const NAME_X: f64 = if cfg!(target_os = "macos") {
     86.
 } else {
     LIGHTS_X
 };
-/// The close button's left edge (`traffic_light_position`), which the equalizer's ink mirrors at
-/// the right; the equalizer glyph's ink stops 1 of its 24 units inside its box.
 const LIGHTS_X: f64 = 14.;
 const EQ_INK_INSET: f64 = EQ_GLYPH / 24.;
 const HEADER_H: f64 = 18.;
 
-/// The main screen's sizes for one window size (design.md section 2.2).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
     pub window: Size<Pixels>,
-    /// `C`: one of the four key columns.
     pub col: Pixels,
-    /// `Dw`: the display's and the keypad's width.
     pub dw: Pixels,
-    /// The transport row.
     pub key: Pixels,
-    /// The room-key row.
     pub tray: Pixels,
-    /// `D`: the display's body, under the title strip.
     pub display: Pixels,
 }
 
-/// The main screen's sizes for a window whose content is `window`.
 #[must_use]
 pub fn metrics(window: Size<Pixels>) -> Metrics {
     let (w, h) = (f64::from(window.width), f64::from(window.height));
@@ -142,18 +74,14 @@ pub fn metrics(window: Size<Pixels>) -> Metrics {
     }
 }
 
-/// `DMAX`: the display height at which the keys grow instead.
 fn display_max(dw: f64) -> f64 {
     (0.8 * dw).round()
 }
 
-/// The main screen's height minus its display.
 fn chrome(key: f64, tray: f64) -> f64 {
     T + GD + tray + GT + key + P
 }
 
-/// A short window: the keys (half of it), then the tray, shrink to give the display `need` more
-/// points.
 fn give_way(key: f64, tray: f64, need: f64) -> (f64, f64) {
     if need <= 0. {
         return (key, tray);
@@ -163,8 +91,6 @@ fn give_way(key: f64, tray: f64, need: f64) -> (f64, f64) {
     (shrunk, (tray - need.max(0.)).max(64.))
 }
 
-/// A page the display's body cannot hold: the keys, down to 48, then the tray, down to 64,
-/// shrink to give it `need` more points.
 fn make_room(key: f64, tray: f64, need: f64) -> (f64, f64) {
     if need <= 0. {
         return (key, tray);
@@ -174,7 +100,6 @@ fn make_room(key: f64, tray: f64, need: f64) -> (f64, f64) {
     (shrunk, (tray - need.max(0.)).max(64.))
 }
 
-/// A tall window: the tray, then the keys, grow to take `extra` points from the display.
 fn grow(key: f64, tray: f64, extra: f64) -> (f64, f64) {
     if extra <= 0. {
         return (key, tray);
@@ -185,38 +110,31 @@ fn grow(key: f64, tray: f64, extra: f64) -> (f64, f64) {
 }
 
 impl Metrics {
-    /// `DMAX`: the display height at which the keys grow instead of the display.
     #[must_use]
     pub fn display_max(&self) -> Pixels {
         pt(display_max(f64::from(self.dw)))
     }
 
-    /// The left edge of key column `i` (0..4).
     #[must_use]
     pub fn col_x(&self, i: usize) -> Pixels {
         pt(P + count(i) * (f64::from(self.col) + G))
     }
 
-    /// The width of `n` adjacent columns and the gutters between them.
     #[must_use]
     pub fn span(&self, n: usize) -> Pixels {
         pt(count(n) * f64::from(self.col) + count(n.saturating_sub(1)) * G)
     }
 
-    /// The main screen's tray top.
     #[must_use]
     pub fn tray_y(&self) -> Pixels {
         TITLE_STRIP + self.display + DISPLAY_GAP
     }
 
-    /// The transport row top, the last row: it ends at the bottom margin.
     #[must_use]
     pub fn transport_y(&self) -> Pixels {
         self.tray_y() + self.tray + TRAY_GAP
     }
 
-    /// The width of each of `rooms` room keys: equal keys across the display width, at least
-    /// 64 wide past four rooms (the tray then scrolls).
     #[must_use]
     pub fn room_key_width(&self, rooms: usize) -> Pixels {
         let n = rooms.max(1);
@@ -225,7 +143,6 @@ impl Metrics {
     }
 }
 
-/// What decides the Sound page's height (design.md section 2.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PageShape {
     pub home_theatre: bool,
@@ -234,7 +151,6 @@ pub struct PageShape {
 }
 
 impl PageShape {
-    /// The shape of `page` for the current room; `None` for the keypad.
     #[must_use]
     pub const fn of(current: &Current, page: Page) -> Option<Self> {
         match page {
@@ -248,16 +164,13 @@ impl PageShape {
     }
 }
 
-/// The gap between page rows, a latch key in the compact form, and the narrowest gap.
 const ROW_GAP: f64 = 14.;
 const ROW_GAP_COMPACT: f64 = 10.;
 const LATCH_COMPACT: f64 = 44.;
 const GAP_MIN: f64 = 6.;
-/// The least room above and below a page in the display's body; it is centred in the rest.
 const PAGE_TOP: f64 = 4.;
 const PAGE_BOTTOM: f64 = 14.;
 
-/// The height a page of `shape` asks for, with `gap` between rows and `latch` tall latch keys.
 fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
     let latch = FAD + if shape.home_theatre { BR } else { gap } + latch;
     let surround = if shape.home_theatre { gap + FAD } else { 0. };
@@ -270,7 +183,6 @@ fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
     latch + surround + balance + sub
 }
 
-/// How many row gaps [`need_pt`] counts for `shape`.
 fn gap_count(shape: PageShape) -> f64 {
     [
         !shape.home_theatre,
@@ -284,29 +196,16 @@ fn gap_count(shape: PageShape) -> f64 {
     .sum()
 }
 
-/// A page screen: the page in the display's body, and the sizes the screen is drawn at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageLayout {
-    /// The main screen's sizes, but for keys and a tray that gave way to a page the display's
-    /// body could not otherwise hold.
     pub metrics: Metrics,
-    /// The gap between page rows.
     pub gap: Pixels,
-    /// A latch key's height.
     pub latch_key: Pixels,
-    /// The height the page asks for.
     pub need: Pixels,
-    /// The page's top, in window coordinates: centred in the display's body, at least 4 under
-    /// the title strip and 14 over the body's bottom.
     pub page_y: Pixels,
-    /// The page's height, what it asks for.
     pub page_h: Pixels,
 }
 
-/// Lays out a page of `shape` in the display's body (design.md section 2.3).
-///
-/// It takes the first that fits the body: regular rows; compact ones; compact ones with the
-/// gaps narrowed down to 6; and last the keys, then the tray, giving way.
 #[must_use]
 pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
     let room = f64::from(m.display) - PAGE_TOP - PAGE_BOTTOM;
@@ -345,7 +244,6 @@ pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
     }
 }
 
-/// The visible drawing of a speaker picture in its 160-unit viewBox (`dial_art::ArtFile::bounds`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArtBounds {
     pub x0: f32,
@@ -361,7 +259,6 @@ impl From<[f32; 4]> for ArtBounds {
 }
 
 impl ArtBounds {
-    /// Visible width per point of square; at least one viewBox unit, so nothing divides by 0.
     fn width_ratio(self) -> f64 {
         f64::from(self.x1 - self.x0).max(1.) / VIEWBOX
     }
@@ -371,25 +268,19 @@ impl ArtBounds {
     }
 }
 
-/// A picture to lay out: which drawing, and where its visible part sits in the viewBox.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drawing {
     pub art: Art,
     pub bounds: ArtBounds,
 }
 
-/// Where a picture goes: the square its 160-unit canvas is drawn at, and its visible part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
-    /// `S`: the side the whole viewBox is drawn at.
     pub square: Pixels,
-    /// The square's top-left.
     pub origin: Point<Pixels>,
-    /// The visible drawing, in the same coordinates as `origin`.
     pub visible: Bounds<Pixels>,
 }
 
-/// Draws the canvas at `square` so the visible drawing's top-left lands on `visible_at`.
 #[must_use]
 pub fn place(bounds: ArtBounds, square: Pixels, visible_at: Point<Pixels>) -> Placement {
     place_pt(
@@ -416,7 +307,6 @@ fn place_pt(bounds: ArtBounds, square: f64, (x, y): (f64, f64)) -> Placement {
     }
 }
 
-/// The largest picture whose visible drawing fits `area`, centred in it; `cap` limits the square.
 #[must_use]
 pub fn fit(bounds: ArtBounds, area: Bounds<Pixels>, cap: Option<Pixels>) -> Placement {
     let (w, h) = (f64::from(area.size.width), f64::from(area.size.height));
@@ -433,9 +323,6 @@ pub fn fit(bounds: ArtBounds, area: Bounds<Pixels>, cap: Option<Pixels>) -> Plac
     )
 }
 
-/// The first other member's picture behind a grouped leader (design.md section 5.2): at
-/// `0.52 S`, its visible left at the leader's visible `x + 0.58 w`, its visible bottom
-/// `min(14, 0.35 h)` above the leader's.
 #[must_use]
 pub fn behind(leader: &Placement, member: ArtBounds) -> Placement {
     let square = 0.52 * f64::from(leader.square);
@@ -455,63 +342,42 @@ pub fn behind(leader: &Placement, member: ArtBounds) -> Placement {
     )
 }
 
-/// What the display's body shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Content {
-    /// The numeral, the now-playing line and the ruler.
     Level,
-    /// The discovering and no-speakers message; no numeral, no footer.
     Message,
 }
 
-/// The volume numeral's box (right-aligned).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Numeral {
-    /// `N`: font size and line height.
     pub size: Pixels,
-    /// The font size for `100`, which fits the same box.
     pub hundred: Pixels,
-    /// Room for two tabular digits.
     pub width: Pixels,
-    /// The x of the numeral's right edge, in body coordinates.
     pub right: Pixels,
     pub top: Pixels,
-    /// The caption's top (`VOLUME`, `MUTED`, ...).
     pub caption_top: Pixels,
 }
 
-/// The display's readout, by [`Content`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Readout {
     Level {
         numeral: Numeral,
-        /// The now-playing line, 17 tall.
         line: Bounds<Pixels>,
-        /// The ruler: a 4 high track at its top, ticks under it; its knob overhangs both ends
-        /// by half its width.
         ruler: Bounds<Pixels>,
-        /// The mute button, right of the ruler, its glyph centred on the track and ending where
-        /// the numeral does.
         mute: Bounds<Pixels>,
     },
-    /// The message column, lines centred vertically in it.
     Message(Bounds<Pixels>),
 }
 
-/// The display's body (design.md section 2.4), in body coordinates: `(0, 0)` is the keypad's
-/// left edge under the title strip, and `dw` is the width.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DisplayLayout {
     pub body_top: Pixels,
-    /// `Bh`.
     pub body_height: Pixels,
     pub art: Placement,
-    /// The first other member's picture, drawn first (grouped only).
     pub behind: Option<Placement>,
     pub readout: Readout,
 }
 
-/// Lays out a display body `height` tall and `dw` wide.
 #[must_use]
 pub fn display_layout(
     dw: Pixels,
@@ -522,7 +388,6 @@ pub fn display_layout(
 ) -> DisplayLayout {
     const BODY_TOP: f64 = 10.;
     let (dw, d) = (f64::from(dw), f64::from(height));
-    // The now-playing line, the gap the knob reaches into, and the ruler.
     let footer_top = d - 12. - (17. + 13. + 14.);
     let body_bottom = match content {
         Content::Level => footer_top - 6.,
@@ -594,22 +459,15 @@ pub fn display_layout(
     }
 }
 
-/// The display's title row, in window coordinates, beside the traffic lights.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TitleRow {
-    /// The room's name and its flags, left of the equalizer.
     pub header: Bounds<Pixels>,
-    /// A header with no equalizer (discovery's), out to where the equalizer's ink ends.
     pub header_wide: Bounds<Pixels>,
-    /// The equalizer button; its glyph's ink ends as far from the right edge as the traffic
-    /// lights start from the left.
     pub equalizer: Bounds<Pixels>,
 }
 
-/// Lays out the title row of a window `width` wide.
 #[must_use]
 pub fn title_row(width: Pixels) -> TitleRow {
-    // The glyph's ink, not its hover pill, mirrors the traffic lights' inset.
     let glyph_right = f64::from(width) - LIGHTS_X + EQ_INK_INSET;
     let top = ROW_MID - HEADER_H / 2.;
     TitleRow {
@@ -628,22 +486,15 @@ fn bounds_at(x: f64, y: f64, w: f64, h: f64) -> Bounds<Pixels> {
     Bounds::new(point(pt(x), pt(y)), size(pt(w), pt(h)))
 }
 
-/// Points as GPUI stores them.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "Pixels is f32; layout values are a few hundred points, far inside its exact range"
-)]
+#[allow(clippy::cast_possible_truncation)]
 const fn pt(v: f64) -> Pixels {
     gpui::px(v as f32)
 }
 
-/// `Math.max(lo, Math.min(hi, v))`, as dial.js clamps: `lo` wins when `hi < lo`, and it never
-/// panics (unlike `f64::clamp`).
 const fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     lo.max(hi.min(v))
 }
 
-/// A count as points; counts past `u16::MAX` saturate, far beyond any row or room count.
 fn count(n: usize) -> f64 {
     u16::try_from(n).map_or_else(|_| f64::from(u16::MAX), f64::from)
 }
@@ -656,7 +507,6 @@ mod tests {
     use proptest::prelude::*;
     use rstest::rstest;
 
-    /// Whether `actual` is `expected` to within a hundredth of a point (f64 maths, f32 storage).
     fn near(actual: Pixels, expected: f32) -> bool {
         (f32::from(actual) - expected).abs() < 0.01
     }
@@ -668,7 +518,6 @@ mod tests {
     const PLAYBAR: [f32; 4] = [9.0, 49.4, 151.0, 106.6];
     const ONE_SL: [f32; 4] = [42.6, 26.0, 117.4, 130.0];
 
-    /// design.md section 2.2's table.
     #[rstest]
     #[case::minimum(300., 420., 63., 57., 70., 221.)]
     #[case::default(320., 470., 68., 68., 85., 245.)]
@@ -691,15 +540,12 @@ mod tests {
         );
     }
 
-    /// A Playbar with a Sub: a home theatre's tallest Sound page. No fixture has one.
     const PLAYBAR_AND_SUB: PageShape = PageShape {
         home_theatre: true,
         balance: false,
         sub: true,
     };
 
-    /// design.md section 2.3's table: every Sound page fixture, and the tallest page, at the
-    /// three named sizes: row gap, latch key, need, the display's body and the keys.
     #[rstest]
     #[case::kitchen_min(fixture_shape("soundKitchen"), (300., 420.), (14., 53., 107., 221., 57.))]
     #[case::kitchen_default(fixture_shape("soundKitchen"), (320., 470.), (14., 60., 114., 245., 68.))]
@@ -760,7 +606,6 @@ mod tests {
         assert_eq!(metrics(window(width, 540.)).room_key_width(rooms), px(w));
     }
 
-    /// design.md section 2.4: "At the default size: Bh 173, N 77, Playbar square 162 (visible 144 x 58)".
     #[test]
     fn full_display_at_the_default_size_matches_the_design() {
         let m = metrics(window(320., 470.));
@@ -796,8 +641,6 @@ mod tests {
         assert_eq!(ruler.origin.y, m.display - px(26.));
     }
 
-    /// At the minimum size the numeral box (88) is narrower than `GROUP VOLUME`; the Playbar
-    /// still ends 14 left of the caption instead of running under its `G`.
     #[test]
     fn picture_at_the_minimum_size_clears_the_widest_caption() {
         let m = metrics(window(300., 420.));
@@ -839,8 +682,6 @@ mod tests {
         assert_eq!(column.right(), m.dw - px(16.));
     }
 
-    /// design.md section 5.2: the member's visible left at `x + 0.58 w`, bottom `min(14, 0.35 h)`
-    /// above the leader's, square `0.52 S`.
     #[test]
     fn grouped_member_sits_behind_and_right_of_the_leader() {
         let leader = place(PLAYBAR.into(), px(180.), point(px(14.), px(70.)));
@@ -870,8 +711,6 @@ mod tests {
     }
 
     proptest! {
-        /// The main screen's rows sum to the window height exactly, and the display stays in
-        /// DMIN..=DMAX + 1 until the part that gives way or grows last hits its limit.
         #[test]
         fn main_screen_fills_the_window(w in 300u16..=380, h in 420u16..=600) {
             let (w, h) = (f32::from(w), f32::from(h));
@@ -889,8 +728,6 @@ mod tests {
             );
         }
 
-        /// The full display's picture, whatever its drawing, ends 14 left of the readout column:
-        /// the numeral box or the widest caption under it, whichever is wider.
         #[test]
         fn picture_stays_clear_of_the_readout(
             w in 300u16..=380,
@@ -912,9 +749,6 @@ mod tests {
             );
         }
 
-        /// The title row's header starts right of the traffic lights and ends 6 clear of the
-        /// equalizer, whose ink ends 14 from the right edge as the lights start 14 from the left;
-        /// all of it inside the strip.
         #[test]
         fn title_row_clears_the_traffic_lights_and_the_equalizer(w in 300u16..=380) {
             let width = px(f32::from(w));
@@ -929,10 +763,6 @@ mod tests {
             prop_assert!(row.equalizer.top() >= px(0.) && row.equalizer.bottom() <= TITLE_STRIP);
         }
 
-        /// Every Sound page a room can have fits the display's body, and the screen it makes
-        /// still fills the window: the keys and the tray give way, not below 48 and 64, and the
-        /// body never shrinks. A home theatre is never a stereo pair, so it has no balance; the
-        /// tallest page is a Playbar with a Sub.
         #[test]
         fn every_sound_page_fits(
             w in 300u16..=380,

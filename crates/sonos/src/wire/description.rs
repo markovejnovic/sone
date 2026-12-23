@@ -1,5 +1,3 @@
-//! A player's `/xml/device_description.xml`: its model and firmware.
-
 use crate::model::{Model, PlayerId};
 
 pub const PATH: &str = "/xml/device_description.xml";
@@ -21,7 +19,6 @@ pub enum DescriptionError {
     Udn(#[from] crate::model::InvalidPlayerId),
 }
 
-/// Read the root device's `UDN`, `modelNumber`, `displayName` and `softwareVersion`.
 pub fn parse(xml: &str) -> Result<Description, DescriptionError> {
     let doc = roxmltree::Document::parse(xml)?;
     let device =

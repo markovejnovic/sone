@@ -1,7 +1,3 @@
-//! The household changing under a running app: the Mac on another network or waking from sleep,
-//! players at new addresses, a topology host that dies, players that refuse subscriptions or stop
-//! answering, slow reads at startup, and GROUP ALL against a topology that never changes.
-
 use std::mem;
 use std::sync::Arc;
 use std::thread;
@@ -22,7 +18,6 @@ use crate::{
 
 const ZGT_EVENTS: &str = "/ZoneGroupTopology/Event";
 
-/// Each room's name and Master volume, as published.
 fn volumes(state: &HouseholdState) -> Vec<(String, Option<u8>)> {
     state
         .rooms
@@ -37,22 +32,13 @@ fn volumes(state: &HouseholdState) -> Vec<(String, Option<u8>)> {
         .collect()
 }
 
-/// How the household learns that household A is gone.
 #[derive(Clone, Copy, Debug)]
 enum Noticed {
-    /// The app reports a wake or a network change.
     Resync,
-    /// The Mac slept: wall time jumps ahead of `Instant`. Any message makes the actor look at the
-    /// clocks; without one its 30 s route check would.
     Slept,
-    /// The user turns a knob in a room that is no longer there.
     Write,
 }
 
-/// The Mac moves from household A's network to B's while dial runs: A's three rooms go, B's one
-/// room comes, read and subscribed at B's players, and live, or polling when B's NOTIFYs never
-/// arrive. A live household sends nothing that would fail when it vanishes, and the one found
-/// next must not inherit A's claim to live events.
 #[rstest]
 fn moving_to_another_household_replaces_the_rooms(
     #[values(Noticed::Resync, Noticed::Slept, Noticed::Write)] noticed: Noticed,
@@ -108,9 +94,6 @@ fn moving_to_another_household_replaces_the_rooms(
     });
 }
 
-/// Asleep for a night, the players dropped every subscription and the Studio Loft's volume
-/// changed. On waking dial subscribes afresh and reads every room again: `Instant` stops while
-/// the Mac sleeps, so the renewals alone would come 25 minutes of uptime later.
 #[test]
 fn waking_from_sleep_resubscribes_and_rereads() {
     let clock = Arc::new(ClockShift::default());
@@ -146,12 +129,8 @@ fn waking_from_sleep_resubscribes_and_rereads() {
     });
 }
 
-/// The Mac sleeps while the actor works through a burst of messages: the key after the wake is
-/// drained in a turn that began before the clocks jumped, and still starts the search rather
-/// than leaving it to the 30 s route check.
 #[test]
 fn a_wake_drained_mid_turn_looks_for_the_household() {
-    /// Enough commands to keep the actor in one turn while the clock jumps.
     const BURST: usize = 50_000;
     let clock = Arc::new(ClockShift::default());
     let mut run = Run::start_with(
@@ -175,9 +154,6 @@ fn a_wake_drained_mid_turn_looks_for_the_household() {
     run.wait_for_state(Duration::from_secs(5), "a search", |state| state.searching);
 }
 
-/// Every player goes (the Mac on a network without speakers): once every room is unreachable
-/// the household is searched for, and says so, then says the search ended with nothing found,
-/// keeping the rooms for when they answer again.
 #[test]
 fn a_lost_household_is_searched_for_and_reported_missing() {
     let mut run = Run::start(
@@ -216,18 +192,12 @@ fn a_lost_household_is_searched_for_and_reported_missing() {
     );
 }
 
-/// Where household A's players come back.
 #[derive(Clone, Copy, Debug)]
 enum Layout {
-    /// Every player but the Library (the seed) at a new port.
     Moved,
-    /// The Playbar where the Gallery was and the Gallery where the Playbar was: reading the old
-    /// addresses would show the Playbar's values as the Gallery's.
     Reshuffled,
 }
 
-/// A rediscovery that finds the players at new addresses reads and subscribes each room at its
-/// new address, and nothing at the old ones.
 #[rstest]
 #[case::moved(Layout::Moved)]
 #[case::reshuffled(Layout::Reshuffled)]
@@ -292,10 +262,6 @@ fn players_found_at_new_addresses_are_read_and_subscribed_there(#[case] layout: 
     });
 }
 
-/// The Gallery, which holds the ZoneGroupTopology subscription and answers the topology polls,
-/// loses power: the subscription and the polls move to the Library, so grouping changes made
-/// from a phone still show. Polling finds the Gallery dead by itself; with events live, the next
-/// knob turned there does.
 #[rstest]
 #[case::polling(false)]
 #[case::live(true)]
@@ -368,9 +334,6 @@ fn a_dead_topology_host_hands_over_to_a_room_that_answers(#[case] notify: bool) 
     );
 }
 
-/// A player that refuses every fresh SUBSCRIBE with 412 is asked again only after a minute's
-/// back-off while the household polls; answering each 412 with a new SUBSCRIBE at once would loop
-/// at tens of thousands a second.
 #[test]
 fn subscriptions_refused_with_412_back_off() {
     let mut run = Run::start(
@@ -392,8 +355,6 @@ fn subscriptions_refused_with_412_back_off() {
     );
 }
 
-/// A room that stopped answering gets nothing but its probes, even when the household reads and
-/// subscribes everything afresh: each request to it holds a worker for the whole time-out.
 #[test]
 fn an_unreachable_room_gets_only_probes() {
     let mut run = Run::start(
@@ -444,9 +405,6 @@ fn an_unreachable_room_gets_only_probes() {
     );
 }
 
-/// While the window is hidden an unreachable room is not probed, and probes resume as soon as it
-/// comes forward: a Mac away from the household would otherwise probe every room every 30 s with
-/// nobody looking.
 #[test]
 fn a_hidden_window_pauses_the_probes() {
     let mut run = Run::start(
@@ -481,7 +439,6 @@ fn a_hidden_window_pauses_the_probes() {
             .filter(|request| request.player == LIBRARY)
             .count()
     };
-    // Past the 5 s between probes of a room that just went down.
     thread::sleep(Duration::from_secs(6));
     assert_eq!(to_library(&run.fake), 0, "probed while hidden");
     run.send(Command::Activity(Activity::Key));
@@ -503,9 +460,6 @@ fn every_group_has_a_volume(state: &HouseholdState) -> bool {
     !state.groups.is_empty() && state.groups.iter().all(|group| group.volume.is_some())
 }
 
-/// A player having a slow moment does not hold back the first screen: `Ready` goes out once what
-/// the main screen draws is in, or 300 ms after the topology, and the slow answer fills in when it
-/// lands. Waiting for every first read would set launch time by the slowest.
 #[rstest]
 #[case::extra("GetEQ", studio_loft_has_home_theatre)]
 #[case::drawn("GetGroupVolume", every_group_has_a_volume)]
@@ -529,9 +483,6 @@ fn ready_does_not_wait_for_a_slow_read(
     run.eventually(Duration::from_secs(3), "the slow answer", answered);
 }
 
-/// GROUP ALL and UNGROUP ALL say only what the topology shows (these fakes' never changes): no
-/// "Grouped" for joins that never happened, no "Ungrouped" when nothing was grouped, and
-/// "Grouped" at once when every room already is.
 #[rstest]
 #[case::group_all_never_shown(Which::A, false, vec![], 2)]
 #[case::ungroup_all_with_nothing_grouped(Which::A, true, vec![], 0)]
@@ -583,8 +534,6 @@ fn bulk_grouping_reports_what_the_topology_shows(
     assert_eq!((run.fake.writes().len(), not_applied), (joins, joins));
 }
 
-/// While polling, each round reads the position of whatever plays, so a new song shows within a
-/// round, not at the next full snapshot (30 s while key, 60 s while visible).
 #[test]
 fn polling_follows_the_track_of_what_plays() {
     let mut run = Run::start(Writes::Live, Options::default());

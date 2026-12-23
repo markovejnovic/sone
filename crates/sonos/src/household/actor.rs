@@ -1,32 +1,3 @@
-//! The actor: one thread that owns the household state and every timer.
-//!
-//! Startup: find a player (seeds, else mDNS), read its `GetZoneGroupState`, describe the players
-//! each room draws and read every room and group (what the main screen shows first, ahead of the
-//! rest), all at once. The described rooms go out while still discovering, so the UI can prepare
-//! their pictures; [`Phase::Ready`] follows once the reads are in or [`READY_GRACE`] after the
-//! descriptions, at most [`DESCRIBE_WAIT`] after the topology. Then subscribe. The 3 s NOTIFY
-//! deadline starts when the first SUBSCRIBE answers; without a NOTIFY by then the household polls
-//! (see `poll.rs`) until one arrives.
-//!
-//! The household is looked for again whenever it may have moved: the Mac slept or its route to
-//! the players changed (`watch.rs`), the app sent [`Command::Resync`] or
-//! [`Command::Rediscover`], or every room went unreachable. Nothing is torn down while the search
-//! runs. When a household answers, its topology is applied first (rooms of another household
-//! leave, rooms at a new address are re-read there), the callback address is derived again, every
-//! subscription is made afresh and every reachable room is re-read. A failed search is retried
-//! after 30 s, 2 min, then every 10 min.
-//!
-//! With events live and nothing happening, the only cost is the route check: one wakeup every
-//! 30 s and no traffic. The window coming forward probes each room not heard from for a minute.
-//!
-//! [`Command::Resync`]: crate::Command::Resync
-//! [`Command::Rediscover`]: crate::Command::Rediscover
-//!
-//! Each loop turn waits for the next message or deadline, drains the channel, compares the clocks,
-//! runs the timers, hands ready write slots to the pool, and publishes one state if anything
-//! changed. Deadlines must be consumed when they fire (rescheduled or cleared), or the loop would
-//! spin.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -61,47 +32,29 @@ use crate::wire::soap::{Args, SoapError};
 use crate::wire::topology::{self, Topology};
 use crate::wire::values;
 
-/// No NOTIFY this long after the first SUBSCRIBE answers: events are blocked, poll instead.
 const NOTIFY_WAIT: Duration = Duration::from_secs(3);
-/// After the descriptions, [`Phase::Ready`] goes out even with first reads still unanswered, so
-/// one slow read (up to a second here) does not hold every room back; it fills in when it lands.
 const READY_GRACE: Duration = Duration::from_millis(300);
-/// [`Phase::Ready`] waits this long after the topology at most, even for a description: a room
-/// still undescribed shows the generic speaker until it lands. The Playbar here takes 400-460 ms.
 const DESCRIBE_WAIT: Duration = Duration::from_secs(1);
-/// The waits after a search found nobody, the last repeated.
 const SEARCH_RETRY: [Duration; 3] = [
     Duration::from_secs(30),
     Duration::from_mins(2),
     Duration::from_mins(10),
 ];
-/// Nothing heard from a room this long while events are live: the window coming forward probes
-/// it once, the only check that costs traffic, and only when someone looks. Per room, so a dead
-/// ZoneGroupTopology host is noticed while another room's music keeps the events coming.
 const QUIET_CHECK: Duration = Duration::from_mins(1);
-/// A running sleep timer is re-read this often to correct the local countdown.
 const SLEEP_REREAD: Duration = Duration::from_secs(60);
-/// Dropping the household unsubscribes everything within this budget.
 const SHUTDOWN_BUDGET: Duration = Duration::from_millis(500);
-/// Timeouts for the UNSUBSCRIBEs sent on shutdown, so they fit the budget.
 const SHUTDOWN_TIMEOUTS: Timeouts = Timeouts {
     connect: Duration::from_millis(200),
     io: Duration::from_millis(250),
 };
-/// Timeouts for UNSUBSCRIBEs nobody waits for: a LAN player answers in 10-30 ms, and the old
-/// address of a household left behind answers nothing, so a worker is not held for long.
 const BEST_EFFORT: Timeouts = Timeouts {
     connect: Duration::from_millis(300),
     io: Duration::from_secs(1),
 };
-/// The route looked up when no player is known: the mDNS group, which follows the default route.
 const MDNS_GROUP: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(224, 0, 0, 251), 5353);
 
-/// What a job in flight is for. Reads and writes carry the address they went to: an answer from
-/// an address the room no longer has is about another player, or nobody.
 #[derive(Debug)]
 pub enum Purpose {
-    /// `GetZoneGroupState`; `finding` while looking for the household.
     Topology {
         from: SocketAddrV4,
         finding: bool,
@@ -140,28 +93,20 @@ pub enum Purpose {
     },
 }
 
-/// Why the household is looked for again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Search {
-    /// [`Command::Rediscover`](crate::Command::Rediscover).
     Asked,
-    /// [`Command::Resync`](crate::Command::Resync).
     Resync,
     Slept(Duration),
-    /// The local address towards the household changed.
     Moved {
         from: Option<Ipv4Addr>,
         to: Option<Ipv4Addr>,
     },
-    /// Every room is unreachable.
     AllDown,
-    /// The last search found nobody.
     Retry,
 }
 
 impl Search {
-    /// The players we know are worth asking first: they answer in milliseconds if the household
-    /// is where it was, while mDNS takes up to a few hundred.
     const fn asks_known_players(self) -> bool {
         match self {
             Self::Asked | Self::Resync | Self::Slept(_) => true,
@@ -189,7 +134,6 @@ impl fmt::Display for Search {
     }
 }
 
-/// A SUBSCRIBE, or a renewal of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SubKind {
     Fresh,
@@ -210,49 +154,37 @@ pub struct Actor {
     phase: Phase,
     pub events: Events,
     activity: Activity,
-    /// The address players call back; derived again whenever a household answers a search.
     local_ip: Option<Ipv4Addr>,
     watch: Watch,
 
     search_deadline: Option<Instant>,
     candidates: VecDeque<SocketAddrV4>,
     asking: Option<SocketAddrV4>,
-    /// When to search again after a search found nobody.
     search_retry: Option<Instant>,
-    /// Searches in a row that found nobody, for [`SEARCH_RETRY`].
     failed_searches: usize,
     topology: Option<Topology>,
 
     models: HashMap<(PlayerId, String), Model>,
     describing: BTreeSet<PlayerId>,
     pub rooms: BTreeMap<RoomId, RoomEntry>,
-    /// By coordinator.
     pub groups: BTreeMap<RoomId, GroupEntry>,
-    /// Visible rooms in tray order.
     pub order: Vec<RoomId>,
 
     jobs: HashMap<JobId, Purpose>,
     next_job: JobId,
-    /// The first reads and descriptions that gate [`Phase::Ready`]: those submitted on
-    /// [`Lane::Read`] while discovering.
     essential: BTreeSet<JobId>,
-    /// While discovering: when [`Phase::Ready`] goes out whatever is still unanswered;
-    /// [`READY_GRACE`] after the descriptions, at most [`DESCRIBE_WAIT`] after the topology.
     ready_by: Option<Instant>,
 
     pub slots: BTreeMap<ControlKey, Slot<Write>>,
     pub slot_wake: Option<Instant>,
-    /// Coordinators whose next group-volume set takes a `SnapshotGroupVolume` first.
     pub drag_snapshot: BTreeSet<RoomId>,
     pub membership: Membership,
-    /// A GROUP ALL or UNGROUP ALL whose notice waits for the topology.
     pub bulk: Option<Bulk>,
     subs: Subscriptions,
     zgt_host: Option<RoomId>,
     notify_deadline: Option<Instant>,
     pub poll: Poll,
     reach: Reachability,
-    /// Each room's last answer or accepted NOTIFY.
     heard: BTreeMap<RoomId, Instant>,
     sleep_reread: Option<Instant>,
 
@@ -343,9 +275,6 @@ impl Actor {
                 break;
             }
             let now = Instant::now();
-            // After the drain, so a look at the clocks follows every message: one drained in a
-            // turn that began before the Mac slept would otherwise wait for the next turn, up to
-            // the 30 s route check.
             if let Some(slept) = self.watch.slept(now, self.config.wall_clock.now()) {
                 self.recheck(Search::Slept(slept), now);
             }
@@ -355,7 +284,6 @@ impl Actor {
         self.shutdown(inbox);
     }
 
-    /// False on shutdown.
     fn handle(&mut self, msg: Msg) -> bool {
         let now = Instant::now();
         match msg {
@@ -454,9 +382,6 @@ impl Actor {
         }
         self.dirty = false;
         let state = self.state();
-        // While discovering, only the rooms and what they are made of go out, once the speakers
-        // they draw are described (so the UI can prepare the right pictures before Ready); the
-        // first reads would be one state each.
         let quiet_startup = state.phase == Phase::Discovering
             && self.published.as_ref().is_some_and(|last| {
                 last.phase == Phase::Discovering && (same_rooms(last, &state) || self.describing())
@@ -469,7 +394,6 @@ impl Actor {
         self.emit(Update::State(state));
     }
 
-    /// Whether a player's description is still being fetched.
     fn describing(&self) -> bool {
         self.jobs
             .values()
@@ -572,7 +496,6 @@ impl Actor {
         }
     }
 
-    /// `room` is in the topology at `addr`.
     pub fn is_at(&self, room: &RoomId, addr: SocketAddrV4) -> bool {
         self.rooms
             .get(room)
@@ -585,7 +508,6 @@ impl Actor {
             && (self.essential.is_empty() || self.ready_by.is_some_and(|at| at <= now))
     }
 
-    /// Once no drawn player is being described while discovering, the reads get [`READY_GRACE`].
     fn described(&mut self, now: Instant) {
         if self.phase != Phase::Discovering || self.describing() {
             return;
@@ -614,7 +536,6 @@ impl Actor {
         self.reconcile_subscriptions();
     }
 
-    /// Ask `known`, then the configured seeds, else mDNS, for a topology.
     fn begin_search(&mut self, known: Vec<SocketAddrV4>, now: Instant) {
         self.search_deadline = Some(now + self.config.discovery_timeout);
         self.search_retry = None;
@@ -637,10 +558,7 @@ impl Actor {
         self.ask_next();
     }
 
-    /// Look for the household again, unless a search is running. Nothing is torn down: the rooms
-    /// stay as they are until a household answers.
     pub fn search(&mut self, why: Search, now: Instant) {
-        // SEARCH AGAIN shows the search even when a silent retry is already running.
         if why == Search::Asked && self.phase == Phase::NoneFound {
             self.phase = Phase::Discovering;
             self.dirty = true;
@@ -660,16 +578,12 @@ impl Actor {
         self.begin_search(known, now);
     }
 
-    /// Something suggests the household moved under us: look again, at once if the route to it
-    /// changed, else asking the players we know first.
     pub fn recheck(&mut self, why: Search, now: Instant) {
         if !self.check_route(now) {
             self.search(why, now);
         }
     }
 
-    /// The ZGT host first, then every other room, by address; rooms known to be unreachable
-    /// last, since each holds the search for a connect time-out.
     fn known_addrs(&self) -> Vec<SocketAddrV4> {
         let mut rooms: Vec<&RoomId> = self.zgt_host.iter().chain(&self.order).collect();
         rooms.sort_by_key(|room| self.reach.reach(room) != Reach::Ok);
@@ -699,8 +613,6 @@ impl Actor {
         }
     }
 
-    /// Look up the local address towards the household; true if it changed, which starts a
-    /// search.
     fn check_route(&mut self, now: Instant) -> bool {
         let target = self.route_target();
         let found = local_ip_towards(target);
@@ -723,7 +635,6 @@ impl Actor {
             .unwrap_or(MDNS_GROUP)
     }
 
-    /// The window's visibility changed; coming forward checks the household.
     pub fn set_activity(&mut self, activity: Activity, now: Instant) {
         let forward = visibility(activity) > visibility(self.activity);
         self.activity = activity;
@@ -798,7 +709,6 @@ impl Actor {
         self.search_retry = Some(now + wait);
         if self.phase == Phase::Ready {
             info!("no player answered the search; trying again in {wait:?}");
-            // Whatever is left of the household shows through its probes.
             let rooms: Vec<RoomId> = self.rooms.keys().cloned().collect();
             self.reach.check(&rooms, now);
         } else {
@@ -839,8 +749,6 @@ impl Actor {
             now.duration_since(self.started).as_millis()
         );
         let read = self.apply_topology(topology);
-        // The baseline for the route checks, now: one taken at the next check could already be
-        // on the next network.
         let target = self.route_target();
         self.watch.route(target, &local_ip_towards(target));
         if self.phase == Phase::Discovering && self.ready_by.is_none() {
@@ -852,9 +760,6 @@ impl Actor {
         }
     }
 
-    /// The household answered a search again: subscribe afresh, and re-read every room the
-    /// topology did not just read (`read`), since whatever happened while it was in doubt was
-    /// missed.
     fn resync(&mut self, read: &BTreeSet<RoomId>) {
         self.events = Events::Starting;
         self.notify_deadline = None;
@@ -865,8 +770,6 @@ impl Actor {
         self.snapshot(read);
     }
 
-    /// SUBSCRIBE afresh at every player that answers; an unreachable one is resubscribed when
-    /// its probe answers, rather than holding a worker for a connect time-out now.
     fn resubscribe_reachable(&mut self) {
         let reach = &self.reach;
         let requests = self
@@ -922,8 +825,6 @@ impl Actor {
         }
     }
 
-    /// Rebuild rooms and groups from `topology`; returns the rooms it read in full (new ones and
-    /// those at a new address).
     fn apply_topology(&mut self, topology: Topology) -> BTreeSet<RoomId> {
         if self.topology.as_ref() == Some(&topology) {
             return BTreeSet::new();
@@ -1024,8 +925,6 @@ impl Actor {
         read
     }
 
-    /// Describe each room's main player and first surround, the two the makeup draws, unless
-    /// their model is known.
     fn describe_drawn(&mut self, topology: &Topology) {
         for room in &topology.rooms {
             for id in std::iter::once(room.id.player()).chain(room.satellites.first()) {
@@ -1047,7 +946,6 @@ impl Actor {
         }
     }
 
-    /// The coordinator first, then the other members by name.
     fn ordered_members(&self, coordinator: &RoomId, members: &[RoomId]) -> Vec<RoomId> {
         let name = |room: &RoomId| {
             self.rooms
@@ -1113,7 +1011,6 @@ impl Actor {
         }
     }
 
-    /// After a join or leave, look at the topology at once unless an event will tell.
     pub fn read_topology_unless_live(&mut self, room: &RoomId) {
         if self.events == Events::Live {
             return;
@@ -1215,8 +1112,6 @@ impl Actor {
                 if polling && read == GroupRead::TransportInfo && moved {
                     self.read_group(coordinator, &GroupRead::TRANSPORT[1..], Lane::Read);
                 } else if polling && read == GroupRead::PositionInfo && new_track {
-                    // A new track can be a new source (a station, an input): its name is in
-                    // the media info.
                     self.read_group(coordinator, &[GroupRead::MediaInfo], Lane::Read);
                 }
             }
@@ -1259,7 +1154,6 @@ impl Actor {
         }
     }
 
-    /// Count a transport-level failure against the room; SOAP faults prove it is there.
     pub fn request_failed(&mut self, room: &RoomId, err: &JobError, now: Instant) {
         if !self.rooms.contains_key(room) {
             return;
@@ -1279,8 +1173,6 @@ impl Actor {
     }
 
     fn room_went_down(&mut self, room: &RoomId, now: Instant) {
-        // The rooms share a network: if it went, they went too. Find out now rather than on
-        // their next request, which with events live may never come.
         let others: Vec<RoomId> = self
             .rooms
             .keys()
@@ -1299,7 +1191,6 @@ impl Actor {
         }
     }
 
-    /// What the room reported while away was lost: read it again and subscribe afresh.
     fn room_came_back(&mut self, room: &RoomId) {
         self.failed_searches = 0;
         let groups: Vec<RoomId> = self
@@ -1363,8 +1254,6 @@ impl Actor {
         }
     }
 
-    /// Read every reachable room but `skip` in full, with the group each leads; unreachable
-    /// rooms are left to their probes, whose answer reads them.
     fn snapshot(&mut self, skip: &BTreeSet<RoomId>) {
         let rooms: Vec<RoomId> = self
             .order
@@ -1380,8 +1269,6 @@ impl Actor {
         self.read_full(&rooms, &coordinators);
     }
 
-    /// Read `rooms` and the groups `coordinators` lead in full: what the screen draws on
-    /// [`Lane::Read`], the rest on [`Lane::Background`].
     fn read_full(&mut self, rooms: &[RoomId], coordinators: &[RoomId]) {
         let essential = rooms
             .iter()
@@ -1395,11 +1282,6 @@ impl Actor {
         self.read_interleaved(extras, coordinators, &GroupRead::EXTRAS, Lane::Background);
     }
 
-    /// Reads rooms and groups one request per player in turn.
-    ///
-    /// The pool takes jobs in order, so queueing room by room sent all six workers to one
-    /// player at a time, and a player answers six parallel reads in about 120 ms each against
-    /// about 35 ms for two. Taking the players in turn spreads the workers over them.
     fn read_interleaved(
         &mut self,
         rooms: Vec<(RoomId, Vec<RoomRead>)>,
@@ -1439,8 +1321,6 @@ impl Actor {
         }
     }
 
-    /// The room to hold the ZoneGroupTopology subscription and answer topology polls: the
-    /// current host while it is reachable, else the first room that is.
     fn zgt_candidate(&self) -> Option<RoomId> {
         let reachable =
             |room: &RoomId| self.rooms.contains_key(room) && self.reach.reach(room) == Reach::Ok;
@@ -1602,10 +1482,6 @@ impl Actor {
         }
     }
 
-    /// Apply one NOTIFY from a subscription we hold, matched by SID, or by its callback path
-    /// while that subscription's SUBSCRIBE is unanswered (the first NOTIFY can beat the answer).
-    /// Any other is a subscription left on a player (an old run, a moved household) and is
-    /// dropped: by path alone it could feed another player's events into a room.
     fn notify(&mut self, notification: &Notification, now: Instant) {
         let path =
             callback_target(&notification.path).map(|(player, service)| SubKey { player, service });
@@ -1807,7 +1683,6 @@ impl Actor {
         }
     }
 
-    /// Unsubscribe everything within [`SHUTDOWN_BUDGET`], then stop the threads.
     fn shutdown(mut self, inbox: &flume::Receiver<Msg>) {
         let started = Instant::now();
         let deadline = started + SHUTDOWN_BUDGET;
@@ -1857,7 +1732,6 @@ impl Actor {
     }
 }
 
-/// Whether `a` and `b` hold the same rooms, made of the same speakers.
 fn same_rooms(a: &HouseholdState, b: &HouseholdState) -> bool {
     a.rooms.len() == b.rooms.len()
         && a.rooms
@@ -1866,12 +1740,10 @@ fn same_rooms(a: &HouseholdState, b: &HouseholdState) -> bool {
             .all(|(a, b)| a.id == b.id && a.name == b.name && a.makeup == b.makeup)
 }
 
-/// The wait before searching again after `failed` searches in a row found nobody.
 fn search_retry_after(failed: usize) -> Duration {
     SEARCH_RETRY[failed.min(SEARCH_RETRY.len() - 1)]
 }
 
-/// How visible the window is, least first.
 const fn visibility(activity: Activity) -> u8 {
     match activity {
         Activity::Hidden => 0,
@@ -1895,7 +1767,6 @@ fn apply_sleep(group: &mut GroupEntry, args: &Args) {
     });
 }
 
-/// `/<uuid>/<service>` → the player and service the callback was registered for.
 fn callback_target(path: &str) -> Option<(PlayerId, Service)> {
     let mut parts = path.trim_start_matches('/').split('/');
     let (Some(player), Some(service), None) = (parts.next(), parts.next(), parts.next()) else {
@@ -1904,8 +1775,6 @@ fn callback_target(path: &str) -> Option<(PlayerId, Service)> {
     Some((PlayerId::new(player).ok()?, Service::from_name(service)?))
 }
 
-/// The address of the interface that routes to `player`: Tailscale on this Mac makes the first
-/// interface the wrong one. A routing-table lookup; no packet is sent.
 fn local_ip_towards(player: SocketAddrV4) -> std::io::Result<Ipv4Addr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     socket.connect(player)?;
@@ -1942,8 +1811,6 @@ mod tests {
         assert_eq!(callback_target(path).map(|(_, service)| service), service);
     }
 
-    /// A Mac on a network without speakers searches again, ever more rarely, rather than
-    /// showing "No speakers found" for good or searching every 30 s forever.
     #[rstest]
     #[case::first(0, 30)]
     #[case::second(1, 120)]

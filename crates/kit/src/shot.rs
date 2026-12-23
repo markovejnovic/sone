@@ -1,57 +1,30 @@
-//! Screenshots without screen capture, for agents and checks (docs/architecture.md section 9).
-//!
-//! GPUI draws only on display-link ticks, which macOS stops while the window is occluded or the
-//! screen is locked; [`force_draw`] draws anyway. With the `shot` feature, `shell::open` runs a
-//! `ShotRequest` from the environment: after `DIAL_SHOT_DELAY_MS` it replays `DIAL_POINTER`,
-//! forces a draw, renders the scene offscreen (`Window::render_to_image`, no permission needed)
-//! to `DIAL_SHOT`, and quits.
-//!
-//! `DIAL_POINTER` is a `;`-separated list of steps, in window points:
-//! `move 160,300; down; up` hovers, presses and releases; `down` and `up` take an optional
-//! position and modifiers (`down 40,500 shift`), two presses in a row at one spot are a
-//! double-click, and `wait 200` lets 200 ms of animation run before the next step. The pointer
-//! starts outside the window, so the real cursor never leaves a hover in a shot. Only an app
-//! that set [`ShotPolicy::FIXTURE`] replays it; any other refuses the shot.
-
 use std::time::Duration;
 
 use gpui::{App, Global, Modifiers, Pixels, Point, Window, point, px};
 
-/// Draws the window now, as the display link would. Needed whenever it is not visible.
 pub fn force_draw(window: &mut Window, cx: &mut App) {
     window.refresh();
     let arena = window.draw(cx);
     arena.clear(cx);
 }
 
-/// How `shell::open` treats a `DIAL_SHOT` request; live unless the app sets one.
-///
-/// Set it as a global before opening the window. Without one the shell uses the default,
-/// [`ShotPolicy::LIVE`], so a binary that never reaches real speakers opts in to
-/// [`ShotPolicy::FIXTURE`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShotPolicy {
-    /// The wait before the shot when `DIAL_SHOT_DELAY_MS` is unset.
     pub default_delay: Duration,
     pub pointer: PointerPolicy,
 }
 
-/// Whether `DIAL_POINTER` may send synthetic input to the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PointerPolicy {
     Allow,
-    /// Live speakers: a `DIAL_POINTER` request fails the shot instead of pressing keys.
     Refuse,
 }
 
 impl ShotPolicy {
-    /// Fixtures and examples: the frame is ready at once and input touches nothing real. Set it
-    /// only where no speaker is reachable.
     pub const FIXTURE: Self = Self {
         default_delay: Duration::from_millis(300),
         pointer: PointerPolicy::Allow,
     };
-    /// The live household: give discovery time, and never send input to real speakers.
     pub const LIVE: Self = Self {
         default_delay: Duration::from_secs(3),
         pointer: PointerPolicy::Refuse,
@@ -59,8 +32,6 @@ impl ShotPolicy {
 }
 
 impl Default for ShotPolicy {
-    /// [`Self::LIVE`]: a binary that forgets to choose fails a pointer shot instead of pressing
-    /// real keys.
     fn default() -> Self {
         Self::LIVE
     }
@@ -68,20 +39,14 @@ impl Default for ShotPolicy {
 
 impl Global for ShotPolicy {}
 
-/// One step of a `DIAL_POINTER` script.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PointerStep {
-    /// Moves the pointer, dragging if a button is down.
     Move(Point<Pixels>),
-    /// Presses the left button, at the current position unless one is given.
     Down(Option<Point<Pixels>>, Modifiers),
-    /// Releases the left button.
     Up(Option<Point<Pixels>>, Modifiers),
-    /// Lets time pass so animations run.
     Wait(Duration),
 }
 
-/// Errors returned by [`parse_pointer`].
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PointerParseError {
     #[error(
@@ -96,11 +61,6 @@ pub enum PointerParseError {
     BadWait { step: String },
 }
 
-/// Parses a `DIAL_POINTER` script (see the module docs).
-///
-/// # Errors
-///
-/// A step is unknown or malformed; the error names it.
 pub fn parse_pointer(script: &str) -> Result<Vec<PointerStep>, PointerParseError> {
     script
         .split(';')
@@ -142,7 +102,6 @@ fn parse_step(step: &str) -> Result<PointerStep, PointerParseError> {
     }
 }
 
-/// The optional position and the modifiers of a `down` or `up` step.
 fn press(
     step: &str,
     words: &[&str],
@@ -184,7 +143,6 @@ fn press(
     Ok((at, modifiers))
 }
 
-/// `160,300` as a point; finite numbers only.
 fn position(text: &str) -> Option<Point<Pixels>> {
     let (x, y) = text.split_once(',')?;
     let (x, y): (f32, f32) = (x.trim().parse().ok()?, y.trim().parse().ok()?);
@@ -211,17 +169,14 @@ mod capture {
         PointerParseError, PointerPolicy, PointerStep, ShotPolicy, force_draw, parse_pointer,
     };
 
-    /// A `DIAL_SHOT` request, read from the environment once.
     #[derive(Clone, Debug, PartialEq)]
     pub struct ShotRequest {
         pub path: PathBuf,
         pub delay: Duration,
         pub pointer: Vec<PointerStep>,
-        /// `DIAL_TRACE`: log the forced draw's time.
         pub trace: bool,
     }
 
-    /// Errors returned by [`ShotRequest::from_env`].
     #[derive(Debug, thiserror::Error)]
     pub enum ShotEnvError {
         #[error("DIAL_SHOT_DELAY_MS={0:?} is not a whole number of milliseconds")]
@@ -235,7 +190,6 @@ mod capture {
         PointerRefused,
     }
 
-    /// Errors returned by [`capture`].
     #[derive(Debug, thiserror::Error)]
     pub enum CaptureError {
         #[error("failed to render the window offscreen: {0}")]
@@ -248,12 +202,6 @@ mod capture {
     }
 
     impl ShotRequest {
-        /// Reads `DIAL_SHOT`, `DIAL_SHOT_DELAY_MS` and `DIAL_POINTER`; `Ok(None)` when
-        /// `DIAL_SHOT` is unset. `trace` is the window's `DIAL_TRACE`.
-        ///
-        /// # Errors
-        ///
-        /// The delay or the pointer script is malformed, or `policy` refuses a pointer script.
         pub fn from_env(policy: ShotPolicy, trace: bool) -> Result<Option<Self>, ShotEnvError> {
             let Some(path) = std::env::var_os("DIAL_SHOT") else {
                 return Ok(None);
@@ -279,14 +227,12 @@ mod capture {
             }))
         }
 
-        /// After the delay: replays the pointer script, captures the window and quits.
         pub fn schedule(self, window: &Window, cx: &App) {
             let executor = cx.background_executor().clone();
             window
                 .spawn(cx, async move |cx| {
                     executor.timer(self.delay).await;
                     let mut pointer = Pointer::default();
-                    // The real cursor may rest over the window; a shot shows only scripted input.
                     let park = PointerStep::Move(Pointer::PARKED);
                     for &step in std::iter::once(&park).chain(&self.pointer) {
                         if let PointerStep::Wait(delay) = step {
@@ -319,11 +265,6 @@ mod capture {
         }
     }
 
-    /// Draws the window and saves what it shows, at device resolution, as a PNG.
-    ///
-    /// # Errors
-    ///
-    /// The offscreen render or the write failed.
     pub fn capture(window: &mut Window, cx: &mut App, path: &Path) -> Result<(), CaptureError> {
         force_draw(window, cx);
         let image = window
@@ -335,12 +276,10 @@ mod capture {
         })
     }
 
-    /// Where the synthetic pointer is and what it holds.
     #[derive(Debug)]
     struct Pointer {
         at: Point<Pixels>,
         down: bool,
-        /// Where the last press was and how many presses in a row landed there.
         clicks: Option<(Point<Pixels>, usize)>,
     }
 
@@ -355,10 +294,8 @@ mod capture {
     }
 
     impl Pointer {
-        /// Outside the window, where nothing is hovered.
         const PARKED: Point<Pixels> = point(px(-1.), px(-1.));
 
-        /// Sends one step's event. Hit testing uses the last drawn frame, so draw before and after.
         fn apply(&mut self, step: PointerStep, window: &mut Window, cx: &mut App) {
             force_draw(window, cx);
             let event = match step {
@@ -414,7 +351,6 @@ mod tests {
         point(px(x), px(y))
     }
 
-    /// A binary that sets no policy may be driving real speakers, so its pointer scripts fail.
     #[test]
     fn a_window_without_a_policy_refuses_synthetic_input() {
         assert_eq!(ShotPolicy::default().pointer, PointerPolicy::Refuse);

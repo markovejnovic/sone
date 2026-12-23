@@ -65,7 +65,7 @@ pub struct InstanceBufferPool {
 impl Default for InstanceBufferPool {
     fn default() -> Self {
         Self {
-            // sone: 128 KB in place of 2 MB; `grow` doubles it for a frame that needs more.
+            // Modified by Sone.
             buffer_size: 128 * 1024,
             buffers: Vec::new(),
         }
@@ -197,8 +197,7 @@ impl MetalRenderer {
         // Support direct-to-display rendering if the window is not transparent
         // https://developer.apple.com/documentation/metal/managing-your-game-window-for-metal-in-macos
         layer.setOpaque(!transparent);
-        // sone: two drawables in place of three, a window-sized surface less; frames that take
-        // longer than one refresh wait for a drawable rather than queue a third.
+        // Modified by Sone.
         layer.setMaximumDrawableCount(2);
         // Allow texture reading for visual tests and UI automation screenshots
         // (captures without ScreenCaptureKit). Only debug builds pay the

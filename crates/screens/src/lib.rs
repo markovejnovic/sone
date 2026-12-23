@@ -1,11 +1,3 @@
-//! Every screen of dial, drawn from a view model (design.md sections 2 and 5-10).
-//!
-//! [`Screen`] renders one [`Vm`] at the window's size: the display, full width under the title
-//! strip with the room's name and the equalizer button in its title row and the readout or the
-//! open page in its body, the tray of room keys, and the transport row, each placed by
-//! `dial_kit::layout`. Pointer gestures and the key bindings of [`bind_keys`] become
-//! [`Intent`]s, handed to the caller; nothing here knows about the household.
-
 mod bindings;
 mod display;
 mod frame;
@@ -35,10 +27,8 @@ use crate::{
     frame::{Emit, Frame, OnIntent, arrange},
 };
 
-/// How long a page's content takes to fade in after the page changes.
 const PAGE_FADE: Duration = Duration::from_millis(120);
 
-/// One frame of dial: the whole window's content for `vm`.
 #[derive(IntoElement)]
 pub struct Screen {
     vm: Vm,
@@ -47,8 +37,6 @@ pub struct Screen {
 }
 
 impl Screen {
-    /// A screen showing `vm`; its root takes keyboard focus through `focus` and every intent goes
-    /// to `on_intent`.
     #[must_use]
     pub fn new(
         vm: Vm,
@@ -64,11 +52,6 @@ impl Screen {
 }
 
 impl Screen {
-    /// Rasterises the pictures `vm` draws first, the display's and the tray's, on the background
-    /// executor, so the frame that first shows them rasterises nothing.
-    ///
-    /// Call it as soon as the rooms are known and before the frame that draws `vm`: a frame
-    /// that needs a raster still being made rasterises it again.
     pub fn prepare(vm: &Vm, window: &Window, cx: &mut App) {
         let at = arrange(metrics(content(window).1), vm);
         let display = vm
@@ -98,7 +81,6 @@ impl RenderOnce for Screen {
         let theme = *cx.global::<Theme>();
         let at = arrange(metrics(content(window).1), &self.vm);
         let emit = Emit::new(self.on_intent);
-        // Drawn every frame, so the page's keyed state lives; only a change starts the fade.
         let fade =
             motion::watch("page-fade", self.vm.page, window, cx).progress(PAGE_FADE, window, cx);
         let frame = Frame {
@@ -138,7 +120,6 @@ impl RenderOnce for Screen {
                     if entry {
                         emit.send(Intent::CommitEntry, window, cx);
                     } else {
-                        // Nothing typed: Return goes on to the focused key.
                         cx.propagate();
                     }
                 }
@@ -156,8 +137,6 @@ impl RenderOnce for Screen {
     }
 }
 
-/// Where the screen draws, and its top-left: the viewport less the safe area (the status bar
-/// and home indicator on iOS; nothing on macOS).
 fn content(window: &Window) -> (Point<Pixels>, Size<Pixels>) {
     let inset = window.insets().effective();
     let viewport = window.viewport_size();
@@ -170,10 +149,6 @@ fn content(window: &Window) -> (Point<Pixels>, Size<Pixels>) {
     )
 }
 
-/// Hands focus back to the screen's root whenever the focused key or fader leaves the tree.
-///
-/// GPUI then dispatches keys from the window's root, outside [`KEY_CONTEXT`], so without this
-/// every binding goes dead after Esc closes a page a key on it had Tab focus on.
 struct FocusKeeper {
     root: FocusHandle,
     _lost: Subscription,
@@ -191,7 +166,6 @@ fn keep_focus(root: &FocusHandle, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Every binding that maps straight to an intent, sent to `emit`.
 fn intents(root: gpui::Div, emit: &Emit) -> gpui::Div {
     fn on<A: gpui::Action + Intends>(root: gpui::Div, emit: &Emit) -> gpui::Div {
         let emit = emit.clone();

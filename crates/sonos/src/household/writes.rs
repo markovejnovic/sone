@@ -1,14 +1,3 @@
-//! Commands into writes, writes into SOAP actions, and what a finished write confirms.
-//!
-//! Each control of each player has one [`Slot`](crate::slot::Slot): room controls go to the
-//! room's visible player, group-scoped ones (group volume and mute, transport, play mode,
-//! crossfade, sleep) to the coordinator, joins and leaves to the room that moves. The table is
-//! architecture.md section 4.5. A write that succeeds updates the confirmed state at once, so a
-//! household without events does not snap back until the next poll; in dry-run mode nothing is
-//! sent and nothing confirmed.
-//! GROUP ALL and UNGROUP ALL report their notice once the topology shows every change ([`Bulk`]),
-//! never before: membership is never optimistic.
-
 use std::collections::BTreeSet;
 use std::net::SocketAddrV4;
 use std::time::{Instant, SystemTime};
@@ -30,7 +19,6 @@ use crate::wire::http::HttpError;
 use crate::wire::lastchange::RenderingChange;
 use crate::wire::soap::{Args, SoapError};
 
-/// One pending change of one control.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Write {
     Volume(Change<Volume>),
@@ -68,26 +56,19 @@ impl Coalesce for Write {
     }
 }
 
-/// A GROUP ALL or UNGROUP ALL whose changes are not all in the topology yet.
 #[derive(Debug)]
 pub struct Bulk {
     kind: BulkKind,
-    /// The rooms joining or leaving.
     rooms: BTreeSet<RoomId>,
-    /// A change failed; its fault said so, and no notice follows.
     failed: bool,
 }
 
 #[derive(Debug)]
 enum BulkKind {
-    /// Joining the group `leader` is in.
-    GroupAll {
-        leader: RoomId,
-    },
+    GroupAll { leader: RoomId },
     UngroupAll,
 }
 
-/// The fault a failed write reports.
 pub const fn fault_of(err: &JobError) -> Fault {
     match err {
         JobError::Soap(SoapError::Fault { status, code }) => Fault::Refused {
@@ -118,7 +99,6 @@ pub const fn fault_of(err: &JobError) -> Fault {
     }
 }
 
-/// The player took the write but answered with a body we could not read.
 const fn is_unreadable_success(err: &JobError) -> bool {
     matches!(
         err,
@@ -309,8 +289,6 @@ impl Actor {
         self.start_bulk(BulkKind::UngroupAll, leaving);
     }
 
-    /// Wait for the topology to show the changes to `rooms` (those that went out) before the
-    /// notice; with none to wait for, a GROUP ALL is already true and says so.
     fn start_bulk(&mut self, kind: BulkKind, rooms: Vec<RoomId>) {
         let rooms: BTreeSet<RoomId> = rooms
             .into_iter()
@@ -324,7 +302,6 @@ impl Actor {
         self.settle_bulk();
     }
 
-    /// A join or leave of `room` failed or timed out.
     pub fn bulk_failed(&mut self, room: &RoomId) {
         if let Some(bulk) = &mut self.bulk
             && bulk.rooms.contains(room)
@@ -333,7 +310,6 @@ impl Actor {
         }
     }
 
-    /// Send the bulk's notice once none of its changes is pending, unless one failed.
     pub fn settle_bulk(&mut self) {
         let Some(bulk) = &self.bulk else {
             return;
@@ -378,7 +354,6 @@ impl Actor {
         }));
     }
 
-    /// Hand every slot that may send to the pool (or, in dry-run mode, to the log).
     pub fn pump(&mut self, now: Instant) {
         self.slot_wake = None;
         let keys: Vec<ControlKey> = self.slots.keys().cloned().collect();
@@ -490,8 +465,6 @@ impl Actor {
             .unwrap_or_default()
     }
 
-    /// A write's request to `addr` finished. Only an answer from the room's current address says
-    /// anything about the room.
     pub fn write_done(
         &mut self,
         key: ControlKey,
@@ -532,7 +505,6 @@ impl Actor {
         self.confirm(&key, write, &args, now);
     }
 
-    /// Fold a write the player took into the confirmed state, where it waits for its echo.
     fn confirm(&mut self, key: &ControlKey, write: &Write, args: &Args, now: Instant) {
         let room = key.room().clone();
         let new_volume = args.get("NewVolume").and_then(crate::wire::values::volume);
@@ -586,7 +558,6 @@ impl Actor {
     }
 }
 
-/// The room values `write` sets, `new_volume` for a step; empty for group-scoped writes.
 fn room_change(write: &Write, new_volume: Option<Volume>) -> RenderingChange {
     let none = RenderingChange::default();
     match write {

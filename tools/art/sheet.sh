@@ -1,15 +1,4 @@
 #!/bin/bash
-# Contact sheets of the speaker drawings, rasterised the way the app draws them (at 2x).
-#
-# usage: tools/art/sheet.sh [CRATE_DIR]
-#
-# Reads CRATE_DIR/assets/*.svg and the layout records in CRATE_DIR/src/generated.rs
-# (CRATE_DIR defaults to crates/art) and writes into CRATE_DIR/sheets:
-#   art-<ground>.png  every drawing at 160 and 96 pt (regular) and 64 and 40 pt (small),
-#                     one sheet per ground the art must read on;
-#   tray-<theme>.png  room keys at the three window sizes, small variant when the square is
-#                     under 96 pt (design.md 5.2, 5.4): household A's three rooms, household
-#                     B's one (a One SL pair), and every pair in the narrowest key, four rooms.
 set -euo pipefail
 
 crate=${1:-"$(cd "$(dirname "$0")/../.." && pwd)/crates/art"}
@@ -23,11 +12,9 @@ mkdir -p "$out"
 font=/System/Library/Fonts/SFNS.ttf
 stems="five five-pair one-sl one-sl-pair play1 play1-pair playbar sub generic generic-pair"
 small_below_pt=96
-# design.md 2.1: outer margin P and gutter G, in pt.
 margin_pt=12
 gutter_pt=8
 
-# stem x0 y0 x1 y1, one line per drawing
 awk '
   /stem:/ { gsub(/[",]/, "", $2); stem = $2 }
   /bounds:/ { gsub(/[\[\],]/, " "); print stem, $2, $3, $4, $5 }
@@ -36,14 +23,12 @@ awk '
 bounds_of() { awk -v s="$1" '$1 == s { print $2, $3, $4, $5 }' "$tmp/bounds"; }
 calc() { awk "BEGIN { printf \"%.0f\", $1 }"; }
 
-# raster STEM VARIANT PX -> path of a PX x PX rendering, cached
 raster() {
   local f="$tmp/$1$2-$3.png"
   [ -f "$f" ] || rsvg-convert -w "$3" -h "$3" "$assets/$1$2.svg" -o "$f"
   echo "$f"
 }
 
-# key_tile W H TOP BOT RADIUS OUT: a rounded rectangle filled top to bottom
 key_tile() {
   magick -size "$1x$2" "gradient:$3-$4" \
     \( -size "$1x$2" xc:black -fill white -draw "roundrectangle 0,0,$(($1 - 1)),$(($2 - 1)),$5,$5" \) \
@@ -86,8 +71,6 @@ art_sheet() {
     -depth 8 "$out/art-$name.png"
 }
 
-# One room key: art fitted to (w - 18) x (h - 32) at (9, 9), centred, square capped at 128 pt,
-# name 11 pt at bottom 8.
 tray_key() {
   local stem=$1 label=$2 w=$3 h=$4 top=$5 bot=$6 ink=$7 cell=$8
   read -r x0 y0 x1 y1 <<< "$(bounds_of "$stem")"
@@ -109,12 +92,10 @@ tray_key() {
   printf '%s in a %s x %s key: S %.1f pt%s\n' "$stem" "$w" "$h" "$s" "${variant:+, small}" >&2
 }
 
-# key_width WINDOW_W N: the width of each of N room keys (design.md 5.4), at least 64
 key_width() {
   awk "BEGIN { w = ($1 - 2 * $margin_pt - ($2 - 1) * $gutter_pt) / $2; printf \"%.1f\", (w < 64 ? 64 : w) }"
 }
 
-# tray_row OUT THEME SURROUND TOP BOT INK WINDOW H LABEL STEM:NAME...: one tray's keys, labelled
 tray_row() {
   local row=$1 theme=$2 surround=$3 top=$4 bot=$5 ink=$6 window=$7 h=$8 label=$9
   shift 9

@@ -1,13 +1,8 @@
-//! dial prints no middle dot (U+00B7): not between a title and its artist, not in a message, not
-//! in a label (design.md 6.3). This holds every source file in the workspace to it, escapes
-//! included, so one cannot come back in a string.
-
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-/// Every `.rs` file under `dir`, recursively.
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;

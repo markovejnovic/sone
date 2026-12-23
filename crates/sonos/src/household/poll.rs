@@ -1,11 +1,3 @@
-//! The polling cadence used while events are blocked.
-//!
-//! One round every 2 s while the window is key, every 10 s while it is visible, never while it
-//! is hidden; the full snapshot every 30 s while key and every 60 s while visible; a fresh
-//! SUBSCRIBE every 5 min, whose first NOTIFY switches events back to live and stops all of this.
-//! A round reads what changes often (volume, mute, transport state, and the track of whatever
-//! plays); the snapshot catches the rest (EQ, play mode, sleep timer, group mute).
-
 use std::time::{Duration, Instant};
 
 use crate::command::Activity;
@@ -28,7 +20,6 @@ const fn full_every(activity: Activity) -> Option<Duration> {
     }
 }
 
-/// What a tick should do.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Due {
     pub round: bool,
@@ -36,7 +27,6 @@ pub struct Due {
     pub resubscribe: bool,
 }
 
-/// When each timer is next due; all `None` while events are live.
 #[derive(Debug, Default)]
 pub struct Poll {
     round: Option<Instant>,
@@ -45,7 +35,6 @@ pub struct Poll {
 }
 
 impl Poll {
-    /// Start polling; the first round is due now.
     pub fn start(&mut self, activity: Activity, now: Instant) {
         self.round = round_every(activity).map(|_| now);
         self.full = full_every(activity).map(|every| now + every);
@@ -64,7 +53,6 @@ impl Poll {
         self.resubscribe.is_some()
     }
 
-    /// The window changed; a faster cadence starts with a round now.
     pub fn set_activity(&mut self, activity: Activity, now: Instant) {
         if !self.is_polling() {
             return;
@@ -138,8 +126,6 @@ mod tests {
         assert!(poll.due(Activity::Key, later).round);
     }
 
-    /// A visible window that is not key still sees the track title and play mode change: only
-    /// the full snapshot reads them, so it must run there too, at a slower pace.
     #[rstest]
     #[case::key(Activity::Key, Some(30))]
     #[case::visible(Activity::Visible, Some(60))]

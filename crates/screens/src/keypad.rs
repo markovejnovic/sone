@@ -1,9 +1,3 @@
-//! The transport row, the keypad's last (design.md 6.1).
-//!
-//! The transport row's centre key follows the coordinator's transport actions as the view model
-//! reports them: a vermilion play, pause or stop, the inert TV plate, or a disabled play. With no
-//! speakers found the transport row becomes one `SEARCH AGAIN` key.
-
 use dial_kit::vm::{Center, Intent, Phase};
 use dial_ui::{
     icon::Icon,
@@ -13,7 +7,6 @@ use gpui::{AnyElement, IntoElement, Pixels, px};
 
 use crate::frame::{Frame, place};
 
-/// `⏮`, the centre key and `⏭`; or `SEARCH AGAIN` when nothing answered.
 pub fn transport_row(frame: &Frame, y: Pixels) -> Vec<AnyElement> {
     let m = &frame.m;
     let current = frame.current();
@@ -44,7 +37,6 @@ pub fn transport_row(frame: &Frame, y: Pixels) -> Vec<AnyElement> {
     ]
 }
 
-/// The play position (design.md 6.1).
 fn centre_key(frame: &Frame, center: &Center) -> Key {
     let accent = |icon, tooltip| {
         Key::new("play-pause", Kind::Accent)

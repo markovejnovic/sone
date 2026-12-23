@@ -1,19 +1,3 @@
-//! GENA subscriptions: which exist, where, their SIDs, renewals and retries.
-//!
-//! The plan is `RenderingControl` per visible room, `AVTransport` and `GroupRenderingControl` per
-//! group coordinator, and ZoneGroupTopology once (10 for this household). Each subscription is
-//! held at a [`SubTarget`], the player's address and the callback URL; a target that changes (the
-//! player moved, the Mac's address changed) makes a new subscription, and the old SID is
-//! unsubscribed. Each asks for `Second-1800` and is renewed at 1,500 s. A renewal refused with 412
-//! subscribes afresh once; a failed SUBSCRIBE is retried after a minute, doubling up to ten while
-//! it keeps failing. The callback URL per (player, service) is stable, so a restart's SUBSCRIBE
-//! replaces the stale subscription of the previous run.
-//!
-//! Every request in flight carries a [`Token`]. An answer whose token is not its key's current one
-//! belongs to a subscription dropped or replaced meanwhile ([`Answer::Stale`]); the caller
-//! unsubscribes the SID it brought. NOTIFYs are matched to subscriptions by SID
-//! ([`Subscriptions::route`]).
-
 use std::collections::BTreeMap;
 use std::net::SocketAddrV4;
 use std::time::{Duration, Instant};
@@ -23,7 +7,6 @@ use crate::wire::services::Service;
 
 const RENEW_AFTER: Duration = Duration::from_mins(25);
 const RETRY_AFTER: Duration = Duration::from_secs(60);
-/// The longest wait between retries of a subscription that keeps failing.
 const RETRY_MAX: Duration = Duration::from_mins(10);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -32,18 +15,14 @@ pub struct SubKey {
     pub service: Service,
 }
 
-/// Where a subscription is held and where its events go.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubTarget {
     pub addr: SocketAddrV4,
-    /// `http://<local ip>:<port>/<uuid>/<service>`.
     pub callback: String,
 }
 
-/// Names one SUBSCRIBE or renewal in flight.
 pub type Token = u64;
 
-/// A request the actor should hand to the pool.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SubRequest {
     Subscribe {
@@ -64,12 +43,9 @@ pub enum SubRequest {
     },
 }
 
-/// Whose a SUBSCRIBE's or renewal's answer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
-    /// The key's current request: the SID is recorded.
     Current,
-    /// A request whose subscription was dropped or replaced since; nobody holds its SID.
     Stale,
 }
 
@@ -77,7 +53,6 @@ pub enum Answer {
 struct Sub {
     target: SubTarget,
     state: SubState,
-    /// Failed attempts in a row, for the back-off.
     failures: u32,
 }
 
@@ -112,8 +87,6 @@ pub struct Subscriptions {
 }
 
 impl Subscriptions {
-    /// Make the set of subscriptions `desired`: subscribe the new and the moved, unsubscribe the
-    /// stale and the moved's old SIDs.
     pub fn reconcile(&mut self, desired: &BTreeMap<SubKey, SubTarget>) -> Vec<SubRequest> {
         let mut requests = Vec::new();
         let stale: Vec<SubKey> = self
@@ -156,7 +129,6 @@ impl Subscriptions {
         requests
     }
 
-    /// A SUBSCRIBE or renewal answered with `sid`.
     pub fn subscribed(&mut self, key: &SubKey, token: Token, sid: String, now: Instant) -> Answer {
         let Some(sub) = self.current(key, token) else {
             return Answer::Stale;
@@ -169,7 +141,6 @@ impl Subscriptions {
         Answer::Current
     }
 
-    /// A SUBSCRIBE or renewal failed; a fresh SUBSCRIBE is retried after the back-off.
     pub fn failed(&mut self, key: &SubKey, token: Token, now: Instant) {
         let Some(sub) = self.current(key, token) else {
             return;
@@ -180,8 +151,6 @@ impl Subscriptions {
         };
     }
 
-    /// A renewal was refused with 412, so the player no longer holds the SID: subscribe afresh
-    /// now. Only a renewal; a fresh SUBSCRIBE refused with 412 is [`Self::failed`].
     pub fn renewal_lost(&mut self, key: &SubKey, token: Token) -> Option<SubRequest> {
         let next = self.token();
         let sub = self.current(key, token)?;
@@ -196,7 +165,6 @@ impl Subscriptions {
         })
     }
 
-    /// Renewals and retries that are due.
     pub fn due(&mut self, now: Instant) -> Vec<SubRequest> {
         let mut requests = Vec::new();
         let mut next = self.next_token;
@@ -233,8 +201,6 @@ impl Subscriptions {
         requests
     }
 
-    /// SUBSCRIBE afresh every subscription `which` selects, as if new; the same callback replaces
-    /// each old subscription on the player. Those with a request in flight are left to it.
     pub fn resubscribe(&mut self, which: impl Fn(&SubKey) -> bool) -> Vec<SubRequest> {
         let mut requests = Vec::new();
         let mut next = self.next_token;
@@ -255,8 +221,6 @@ impl Subscriptions {
         requests
     }
 
-    /// The subscription a NOTIFY belongs to: the one holding its SID, or, while a key's SUBSCRIBE
-    /// is unanswered, that key by the callback path (the first NOTIFY can beat the answer).
     pub fn route(&self, sid: Option<&str>, path: Option<&SubKey>) -> Option<SubKey> {
         if let Some(sid) = sid
             && let Some((key, _)) = self
@@ -270,7 +234,6 @@ impl Subscriptions {
         matches!(self.subs.get(key)?.state, SubState::Subscribing { .. }).then(|| key.clone())
     }
 
-    /// Forget every subscription, returning the unsubscribes for those that hold a SID.
     pub fn drain(&mut self) -> Vec<SubRequest> {
         std::mem::take(&mut self.subs)
             .into_iter()
@@ -309,7 +272,6 @@ impl Subscriptions {
     }
 }
 
-/// The wait before the next attempt after `failures` failed ones in a row.
 fn retry_after(failures: u32) -> Duration {
     let doublings = failures.saturating_sub(1).min(4);
     RETRY_AFTER.saturating_mul(1 << doublings).min(RETRY_MAX)
@@ -342,7 +304,6 @@ mod tests {
             .collect()
     }
 
-    /// The token of the single Subscribe in `requests`.
     #[track_caller]
     fn token_of(requests: &[SubRequest]) -> Token {
         let token = match requests {
@@ -353,7 +314,6 @@ mod tests {
         token.unwrap_or_default()
     }
 
-    /// Subscribe `service` and answer it with `sid`.
     fn active(subs: &mut Subscriptions, service: Service, sid: &str, now: Instant) {
         let token = token_of(&subs.reconcile(&desired(&[service])));
         assert_eq!(
@@ -381,7 +341,6 @@ mod tests {
         );
     }
 
-    /// The Mac on a new address (another network, a new lease) calls back somewhere else.
     fn calling_back_on(ip: &str) -> SubTarget {
         SubTarget {
             callback: format!("http://{ip}:3400/RINCON_02AABBCC211301400/RenderingControl"),
@@ -389,9 +348,6 @@ mod tests {
         }
     }
 
-    /// A player found at a new address (DHCP, or a rediscovery), or a Mac that calls back on a
-    /// new one, must be subscribed afresh with the new target and the old SID dropped, or the
-    /// events never arrive again.
     #[rstest]
     #[case::player_moved(target(1401))]
     #[case::mac_moved(calling_back_on("198.51.100.23"))]
@@ -415,8 +371,6 @@ mod tests {
         );
     }
 
-    /// A SUBSCRIBE whose key the topology dropped while it was in flight leaves a live SID on the
-    /// player; its answer is stale so the caller can unsubscribe it.
     #[test]
     fn an_answer_for_a_dropped_subscribe_is_stale() {
         let start = Instant::now();
@@ -463,9 +417,6 @@ mod tests {
         assert_eq!(retry_after(failures), Duration::from_secs(wait_s));
     }
 
-    /// A player that refuses every fresh SUBSCRIBE (412 included) is asked again only after the
-    /// back-off, never at once: answering 412 with a new SUBSCRIBE would loop at thousands a
-    /// second.
     #[test]
     fn a_refused_subscribe_waits_for_its_back_off() {
         let start = Instant::now();

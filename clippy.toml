@@ -1,4 +1,2 @@
-# Product and protocol names in prose, not code; ".." keeps clippy's defaults.
-doc-valid-idents = ["AppKit", "NSWindow", "NSView", "GPUI", "SoCo", "UPnP", "GENA", "DIDL", "mDNS", "LastChange", "ZoneGroupTopology", "RenderingControl", "AVTransport", "GroupRenderingControl", ".."]
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

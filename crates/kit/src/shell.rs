@@ -1,12 +1,3 @@
-//! dial's one window: its size limits, the theme, the remembered size, quitting, and the
-//! screenshot hook (design.md section 1, docs/architecture.md section 7).
-//!
-//! dial is dark whatever the system's appearance: [`open`] sets the [`Theme`] global once and
-//! puts the app in AppKit's dark appearance, so the traffic lights and tooltips match. It wraps
-//! the caller's root view in a small `Shell` view that owns the window's bounds observer, which
-//! saves the content size 1 s after the last change. A pending size is also saved when
-//! the window closes or the app quits. Closing the window quits the app.
-
 use std::{cell::Cell, ffi::OsString, rc::Rc, time::Duration};
 
 use gpui::{
@@ -17,18 +8,13 @@ use gpui::{
 
 use crate::{mac, persist, persist::Saved, theme::Theme};
 
-/// The smallest content size: the main display keeps 172 pt and every Sound page still fits.
 pub const MIN_SIZE: Size<Pixels> = size(px(300.), px(420.));
-/// The largest content size: wider, the keys become slabs; taller, the display looks empty.
 pub const MAX_SIZE: Size<Pixels> = size(px(380.), px(600.));
-/// The content size before anything was remembered.
 pub const DEFAULT_SIZE: Size<Pixels> = size(px(320.), px(470.));
 
 const TRAFFIC_LIGHTS: Point<Pixels> = point(px(14.), px(14.));
-/// How long the size must stay put before it is saved; a live resize sends dozens of changes.
 const SAVE_AFTER: Duration = Duration::from_secs(1);
 
-/// `size` within [`MIN_SIZE`]..=[`MAX_SIZE`]. AppKit limits only the user's resizes.
 #[must_use]
 pub fn clamp(size: Size<Pixels>) -> Size<Pixels> {
     Size {
@@ -37,29 +23,20 @@ pub fn clamp(size: Size<Pixels>) -> Size<Pixels> {
     }
 }
 
-/// How [`open`] sets up the window; [`Options::from_env`] reads them from the environment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
-    /// `DIAL_SIZE=WxH`: the content size at launch, clamped to the limits.
     pub size: Option<Size<Pixels>>,
-    /// `DIAL_TRACE=1`: logs the window's limits as AppKit reports them.
     pub trace: bool,
-    /// Loads the size from `state.json` and saves it there; off when `DIAL_SIZE` or `DIAL_SHOT`
-    /// is set, so shots leave the saved state alone.
     pub remember: bool,
-    /// `DIAL_SHOT` is set: this run takes a screenshot and quits, without coming to the front.
     pub shot: bool,
 }
 
 impl Options {
-    /// Reads `DIAL_SIZE`, `DIAL_TRACE` and `DIAL_SHOT`, logging any value
-    /// that does not parse.
     #[must_use]
     pub fn from_env() -> Self {
         Self::from_vars(|name| std::env::var_os(name))
     }
 
-    /// [`Self::from_env`] over `lookup` rather than the process environment.
     #[must_use]
     pub fn from_vars(lookup: impl Fn(&str) -> Option<OsString>) -> Self {
         let var = |name| lookup(name).and_then(|value| value.into_string().ok());
@@ -90,12 +67,6 @@ impl Options {
     }
 }
 
-/// Opens dial's window with the root view `build_root` makes, brings dial to the front, and
-/// quits when the window closes.
-///
-/// With the `shot` feature it also runs the `DIAL_SHOT` request of [`crate::shot`] under the
-/// app's [`ShotPolicy`](crate::shot::ShotPolicy) global, live unless set. A shot does not bring
-/// dial to the front: someone may be at the Mac.
 pub fn open(
     cx: &mut App,
     options: Options,
@@ -144,14 +115,11 @@ pub fn open(
     }
 }
 
-/// The window's content size at launch: `DIAL_SIZE`, else the remembered size, else the
-/// default; clamped to the limits.
 fn initial_size(env: Option<Size<Pixels>>, saved: Option<&Saved>) -> Size<Pixels> {
     env.or_else(|| saved.map(Saved::size))
         .map_or(DEFAULT_SIZE, clamp)
 }
 
-/// Saves a pending size change when the window closes or the app quits, before the debounce.
 fn on_close_save(unsaved: &Rc<Cell<Option<Size<Pixels>>>>, cx: &App) {
     let on_close = unsaved.clone();
     cx.on_window_closed(move |_, _| save_size(on_close.take()))
@@ -172,7 +140,6 @@ fn save_size(size: Option<Size<Pixels>>) {
     });
 }
 
-/// `320x540` as a content size; positive, finite numbers only.
 fn parse_size(text: &str) -> Option<Size<Pixels>> {
     let (w, h) = text.trim().split_once(['x', 'X'])?;
     let (w, h): (f32, f32) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
@@ -199,11 +166,8 @@ fn schedule_shot(_window: &Window, cx: &App, _trace: bool) {
     cx.quit();
 }
 
-/// The remembered size: what changed since the last save, and the save waiting to happen.
 struct SizeMemory {
-    /// The last size seen, so a window move does not count as a change.
     known: Size<Pixels>,
-    /// A size not yet written, shared with the close and quit hooks.
     unsaved: Rc<Cell<Option<Size<Pixels>>>>,
     pending_save: Option<Task<()>>,
 }
@@ -218,7 +182,6 @@ impl SizeMemory {
     }
 }
 
-/// The window's root: owns its subscriptions and draws the caller's root view.
 struct Shell {
     root: AnyView,
     memory: Option<SizeMemory>,
@@ -251,7 +214,6 @@ impl Shell {
         memory.known = size;
         memory.unsaved.set(Some(size));
         let unsaved = memory.unsaved.clone();
-        // Replacing the task drops, and so cancels, the previous wait.
         memory.pending_save = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(SAVE_AFTER).await;
             save_size(unsaved.take());
@@ -302,7 +264,6 @@ mod tests {
         assert_eq!(parse_size(text), expected.map(|(w, h)| size(px(w), px(h))));
     }
 
-    /// A shot or a forced size must leave the size the user last chose alone.
     #[rstest]
     #[case::nothing(&[], true)]
     #[case::sized(&[("DIAL_SIZE", "300x480")], false)]

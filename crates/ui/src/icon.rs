@@ -1,12 +1,5 @@
-//! One-colour icons (design.md section 5.3).
-//!
-//! Each icon is a 24-unit SVG under `assets/icons/`, drawn in black: `svg()` keeps only the
-//! alpha channel and paints it in the element's text colour, so the file's own colour never
-//! shows. The path data comes from the mockup renderer's `const I`.
-
 use gpui::{Hsla, Pixels, Styled as _, Svg, svg};
 
-/// An icon from the set of design.md section 5.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     Play,
@@ -26,13 +19,9 @@ pub enum Icon {
     Link,
     Retry,
     Tv,
-    /// Three slider tracks with their caps: the Sound page's button on the display.
     Equalizer,
-    /// [`Icon::Equalizer`]'s tracks alone, for caps drawn over them in another colour.
     EqualizerTracks,
-    /// [`Icon::Equalizer`]'s caps alone.
     EqualizerCaps,
-    /// Spotify's mark: three bars cut out of a disc. The now-playing line's source tag.
     Spotify,
 }
 
@@ -61,19 +50,16 @@ impl Icon {
         Self::Spotify,
     ];
 
-    /// The file stem under `assets/icons/` (`speaker-mute` for [`Icon::SpeakerMute`]).
     #[must_use]
     pub const fn name(self) -> &'static str {
         self.file().0
     }
 
-    /// The SVG file's bytes.
     #[must_use]
     pub const fn svg(self) -> &'static [u8] {
         self.file().1
     }
 
-    /// The stem and bytes, from one table so the two cannot disagree.
     const fn file(self) -> (&'static str, &'static [u8]) {
         macro_rules! files {
             ($($variant:ident => $name:literal,)*) => {
@@ -111,7 +97,6 @@ impl Icon {
     }
 }
 
-/// `icon` as a `size`-square element in `colour`.
 #[must_use]
 pub fn icon(icon: Icon, size: Pixels, colour: Hsla) -> Svg {
     svg()
@@ -125,7 +110,6 @@ pub fn icon(icon: Icon, size: Pixels, colour: Hsla) -> Svg {
 mod tests {
     use super::*;
 
-    /// Every icon is a 24-unit, text-free SVG whose file is named after it.
     #[test]
     fn every_icon_is_a_24_unit_svg() {
         for icon in Icon::ALL {
@@ -144,7 +128,6 @@ mod tests {
         }
     }
 
-    /// The asset folder holds exactly the set, so a stray or missing file fails here.
     #[test]
     fn asset_folder_matches_the_set() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons");

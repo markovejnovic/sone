@@ -1,17 +1,8 @@
-//! GENA event bodies: `LastChange` (`RenderingControl`, `AVTransport`) and plain properties
-//! (`GroupRenderingControl`, ZoneGroupTopology), and the typed changes reads and events share.
-//!
-//! A `LastChange` is escaped once inside the property set; an `AVTransport` DIDL value is escaped
-//! once more inside that. Variables are matched by local name, so `r:SleepTimerGeneration` is
-//! `SleepTimerGeneration`. The `RenderingControl` event spells two EQ types differently from
-//! `GetEQ` (`SubEnabled`, `SurroundEnabled`); both spellings map to one field.
-
 use log::warn;
 
 use super::values;
 use crate::model::{Actions, Level, PlayMode, Tone, TransportState, ValidModes, Volume};
 
-/// One `LastChange` variable: `<Volume channel="Master" val="32"/>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Var {
     pub name: String,
@@ -29,7 +20,6 @@ pub enum EventError {
     NoInstance,
 }
 
-/// The variables of a `LastChange` property set, in document order.
 pub fn parse_last_change(propertyset: &str) -> Result<Vec<Var>, EventError> {
     let outer = roxmltree::Document::parse(propertyset)?;
     let last_change = super::xml::descendant(outer.root(), "LastChange")
@@ -49,7 +39,6 @@ pub fn parse_last_change(propertyset: &str) -> Result<Vec<Var>, EventError> {
         .collect())
 }
 
-/// The `<e:property>` children of a plain property set, as `(name, text)`.
 pub fn parse_properties(propertyset: &str) -> Result<Vec<(String, String)>, EventError> {
     let doc = roxmltree::Document::parse(propertyset)?;
     Ok(doc
@@ -65,7 +54,6 @@ pub fn parse_properties(propertyset: &str) -> Result<Vec<(String, String)>, Even
         .collect())
 }
 
-/// `RenderingControl` state a read or an event reported; `None` fields were not in it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RenderingChange {
     pub volume: Option<Volume>,
@@ -93,7 +81,6 @@ impl RenderingChange {
         change
     }
 
-    /// Fold one variable in; an unknown name is ignored and a bad value skipped with a warning.
     pub fn apply(&mut self, name: &str, channel: Option<&str>, val: &str) {
         let applied = match (name, channel.unwrap_or("Master")) {
             ("Volume", "Master") => set(&mut self.volume, values::volume(val)),
@@ -121,22 +108,16 @@ impl RenderingChange {
     }
 }
 
-/// `AVTransport` state a read or an event reported; `None` fields were not in it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TransportChange {
     pub state: Option<TransportState>,
     pub actions: Option<Actions>,
     pub play_mode: Option<PlayMode>,
     pub crossfade: Option<bool>,
-    /// Only events carry it.
     pub valid: Option<ValidModes>,
-    /// `AVTransportURI` (`CurrentURI` in `GetMediaInfo`).
     pub uri: Option<String>,
-    /// `AVTransportURIMetaData`, DIDL still encoded.
     pub uri_meta: Option<String>,
-    /// `CurrentTrackMetaData` (`TrackMetaData` in `GetPositionInfo`), DIDL still encoded.
     pub track_meta: Option<String>,
-    /// `CurrentTrackURI` (`TrackURI` in `GetPositionInfo`).
     pub track_uri: Option<String>,
     pub sleep_generation: Option<u32>,
 }
@@ -150,7 +131,6 @@ impl TransportChange {
         change
     }
 
-    /// Fold one variable in, by its event name or its SOAP response name.
     pub fn apply(&mut self, name: &str, val: &str) {
         let applied = match name {
             "TransportState" | "CurrentTransportState" => {
@@ -181,7 +161,6 @@ impl TransportChange {
     }
 }
 
-/// Store `value` if it parsed; false when it did not.
 fn set<T>(field: &mut Option<T>, value: Option<T>) -> bool {
     let parsed = value.is_some();
     if parsed {

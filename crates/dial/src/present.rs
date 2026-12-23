@@ -1,17 +1,3 @@
-//! The household as the screen shows it: [`present`] turns the published state, the optimistic
-//! overlay and the window's own state into one [`Vm`] (design.md sections 5-7 and 6.3).
-//!
-//! Pure: everything it needs arrives as arguments, the clock included ([`Now`]), so every rule
-//! below is a unit test over hand-made states.
-//!
-//! - Every value a user can change is drawn through [`Overlay::shown`], so a fader never jumps
-//!   back while its write is pending or within the quiet window after it.
-//! - A grouped room shows and steers its group: the numeral is the group volume, `MUTE` the
-//!   group mute. Group-scoped controls (`GroupVolume`, `GroupMute`) are keyed by the
-//!   coordinator. Groups are made in another app; dial only shows them.
-//! - Transport keys follow the coordinator's `CurrentTransportActions`, never the source: a
-//!   playing source that offers neither pause nor stop gets the inert plate.
-
 use std::{
     ops::Range,
     time::{Instant, SystemTime},
@@ -33,15 +19,12 @@ use crate::{
     ui_state::UiState,
 };
 
-/// The clock `present` reads: the monotonic instant for overlays and messages, and the local time
-/// zone for `since 18:02`.
 #[derive(Clone, Debug)]
 pub struct Now {
     pub instant: Instant,
     pub zone: TimeZone,
 }
 
-/// The view model for one frame.
 #[must_use]
 pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &Now) -> Vm {
     let view = View {
@@ -68,8 +51,6 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
             .collect(),
         Phase::Blank | Phase::Discovering | Phase::NoneFound => Vec::new(),
     };
-    // The Sound page's controls do nothing for a room that does not answer, and SOUND is
-    // disabled with the rest, so the page gives way to the keypad until the room is back.
     let page = match &here {
         Some(here) if !here.offline() => ui.page,
         Some(_) | None => Page::Keypad,
@@ -85,21 +66,15 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
     }
 }
 
-/// Whether the household is gone: no rooms, or none of them answers (the Mac on another network,
-/// the power out). The rooms stay in the state for when they answer again; the screen shows the
-/// search, or that nothing was found.
 fn lost(state: &HouseholdState) -> bool {
     state.rooms.iter().all(is_offline)
 }
 
-/// The view model's key for a room.
 #[must_use]
 pub fn room_key(id: &RoomId) -> RoomKey {
     RoomKey(SharedString::from(id.as_str().to_owned()))
 }
 
-/// The drawing for what a room is made of (design.md section 13): a stereo pair is its model's
-/// pair drawing, two speakers side by side. A Playbar or a Sub never pairs.
 #[must_use]
 pub const fn art(main: &Model, pair: bool) -> Art {
     match (main, pair) {
@@ -116,7 +91,6 @@ pub const fn art(main: &Model, pair: bool) -> Art {
     }
 }
 
-/// What the overlay and the published state say together.
 struct View<'a> {
     state: &'a HouseholdState,
     overlay: &'a Overlay,
@@ -124,7 +98,6 @@ struct View<'a> {
 }
 
 impl View<'_> {
-    /// `key`'s value as drawn: the user's while it is held, else `confirmed`, the device's.
     fn shown<T: Into<Shown> + TryFrom<Shown>>(&self, key: &ControlKey, confirmed: T) -> T {
         self.overlay
             .shown(key, confirmed, &self.state.busy, self.now)
@@ -155,7 +128,6 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
     }
 }
 
-/// Tray indices of `room`'s group, when it has two or more rooms.
 fn bracket(state: &HouseholdState, room: &Room) -> Option<Range<usize>> {
     let group = state.group_of(&room.id)?;
     if group.members.len() < 2 {
@@ -218,7 +190,6 @@ fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
     }
 }
 
-/// The volume the numeral shows: the group's when grouped, else the room's.
 fn shown_volume(view: &View, here: &Here) -> Option<u8> {
     let confirmed = here.confirmed_volume()?;
     Some(view.shown(&here.volume_key(), confirmed).get())
@@ -251,7 +222,6 @@ fn caption(here: &Here) -> Option<Caption> {
     here.grouped().then_some(Caption::GroupVolume)
 }
 
-/// The annunciator flags, highest priority first.
 fn flags(home_theatre: Option<HomeTheatre>) -> Vec<SharedString> {
     [
         home_theatre.filter(|ht| ht.night).map(|_| "NIGHT"),
@@ -263,7 +233,6 @@ fn flags(home_theatre: Option<HomeTheatre>) -> Vec<SharedString> {
     .collect()
 }
 
-/// The now-playing line for a transport (design.md 6.3).
 fn now_playing(transport: Option<&Transport>) -> Line {
     let Some(transport) = transport else {
         return Line::Nothing;
@@ -297,7 +266,6 @@ fn now_playing(transport: Option<&Transport>) -> Line {
     }
 }
 
-/// A source streamed to the room (Spotify, AirPlay): its track, else whether it plays.
 fn streamed(transport: &Transport, tag: SourceTag) -> Line {
     let tag = Some(tag);
     let Some(track) = &transport.track else {
@@ -318,7 +286,6 @@ fn streamed(transport: &Transport, tag: SourceTag) -> Line {
     }
 }
 
-/// The source in running text: `TV`, `Line-In`, `Spotify`.
 fn source_name(source: &Source) -> Option<String> {
     Some(
         match source {
@@ -335,7 +302,6 @@ fn source_name(source: &Source) -> Option<String> {
     )
 }
 
-/// The plate a playing source without pause or stop shows: `TV AUDIO`, `LINE-IN`.
 fn plate(source: &Source) -> SharedString {
     match source {
         Source::Tv(_) => SharedString::new_static("TV AUDIO"),
@@ -352,7 +318,6 @@ fn plate(source: &Source) -> SharedString {
     }
 }
 
-/// The centre key and its neighbours (design.md 6.1).
 fn transport_keys(here: &Here) -> TransportKeys {
     let Some(transport) = here.transport().filter(|_| !here.offline()) else {
         return TransportKeys {
@@ -375,7 +340,6 @@ fn transport_keys(here: &Here) -> TransportKeys {
     }
 }
 
-/// What `space` says when the playing source can be neither paused nor stopped, if so.
 #[must_use]
 pub fn unpausable(transport: &Transport) -> Option<String> {
     if !transport.is_playing() || transport.play_pause().is_some() {
@@ -385,7 +349,6 @@ pub fn unpausable(transport: &Transport) -> Option<String> {
     Some(format!("{name} can’t be paused, use Mute (M)"))
 }
 
-/// `1 room`, `3 rooms`.
 #[must_use]
 pub fn rooms(count: usize) -> String {
     match count {
@@ -439,7 +402,6 @@ fn sound_page(view: &View, here: &Here) -> SoundPage {
     }
 }
 
-/// The wall-clock time `at` in `zone`, `23:40`.
 fn clock(at: SystemTime, zone: &TimeZone) -> String {
     Timestamp::try_from(at).map_or_else(
         |_| "--:--".to_owned(),
@@ -452,7 +414,7 @@ fn clock(at: SystemTime, zone: &TimeZone) -> String {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "hand-made states and their assertions")]
+#[allow(clippy::unwrap_used)]
 pub mod tests {
     use std::time::Duration;
 
@@ -464,7 +426,6 @@ pub mod tests {
         BEDROOM, KITCHEN, LIVING_ROOM, LIVING_ROOM_B, grouped, household, household_b, id, ui,
     };
 
-    /// A fixed instant in UTC, so clock texts are stable.
     pub fn now() -> Now {
         Now {
             instant: Instant::now(),
@@ -472,7 +433,6 @@ pub mod tests {
         }
     }
 
-    /// Noon UTC on 2026-12-20.
     pub fn noon() -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_hours(499_380)
     }
@@ -579,8 +539,6 @@ pub mod tests {
         );
     }
 
-    /// A group made in another app: the name, the member drawn behind, the tray bracket and the
-    /// group volume on the numeral.
     #[test]
     fn grouped_rooms_show_the_group() {
         let state = grouped();
@@ -726,7 +684,6 @@ pub mod tests {
         assert_eq!(art(&model, false), expected);
     }
 
-    /// A stereo pair is two speakers and is drawn as two, whatever the model.
     #[rstest]
     #[case::five(Model::Five, Art::FivePair)]
     #[case::one_sl(Model::OneSl, Art::OneSlPair)]
@@ -736,7 +693,6 @@ pub mod tests {
         assert_eq!(art(&model, true), expected);
     }
 
-    /// Household B: its one room is a stereo pair of One SL, on the display and the tray alike.
     #[test]
     fn lone_pair_is_drawn_as_its_pair_everywhere() {
         let vm = vm(&household_b(), LIVING_ROOM_B);
@@ -747,8 +703,6 @@ pub mod tests {
         assert_eq!((current.with, vm.bracket), (None, None));
     }
 
-    /// The Sound page's controls would do nothing and SOUND is disabled, so an unreachable room
-    /// shows the keypad, and the page again once it answers.
     #[rstest]
     #[case::offline(true, Page::Keypad)]
     #[case::back(false, Page::Sound)]
@@ -763,9 +717,6 @@ pub mod tests {
         assert_eq!(present(&state, &Overlay::default(), &ui, &at).page, shown);
     }
 
-    /// Every room stopped answering (the Mac on another network, the power out): the screen
-    /// shows the search for the household, then that nothing was found, and the rooms again as
-    /// soon as one answers.
     #[rstest]
     #[case::searching(3, true, Phase::Discovering)]
     #[case::not_found(3, false, Phase::NoneFound)]

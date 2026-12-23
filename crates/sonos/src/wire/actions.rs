@@ -1,5 +1,3 @@
-//! Every SOAP action dial sends, with its arguments in SCPD order.
-
 use std::time::Duration;
 
 use super::services::Service;
@@ -10,17 +8,14 @@ use crate::plan::{TransportAction, format_sleep};
 pub struct Action {
     pub service: Service,
     pub name: &'static str,
-    /// In SCPD order; values are unescaped.
     pub args: Vec<(&'static str, String)>,
 }
 
 impl Action {
-    /// Reads change nothing on the player; everything else is a write.
     pub fn is_read(&self) -> bool {
         self.name.starts_with("Get")
     }
 
-    /// The arguments a person cares about: `NightMode 1`, `LF 100`, `41`.
     pub fn summary(&self) -> String {
         self.args
             .iter()
@@ -38,7 +33,6 @@ impl Action {
     }
 }
 
-/// A `RenderingControl` volume channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Channel {
     Master,
@@ -56,7 +50,6 @@ impl Channel {
     }
 }
 
-/// The `EQType`s dial reads and writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EqType {
     NightMode,
@@ -253,7 +246,6 @@ pub fn set_crossfade_mode(on: bool) -> Action {
     avt("SetCrossfadeMode", vec![("CrossfadeMode", flag(on))])
 }
 
-/// `None` cancels the timer.
 pub fn configure_sleep_timer(duration: Option<Duration>) -> Action {
     avt(
         "ConfigureSleepTimer",
@@ -264,7 +256,6 @@ pub fn configure_sleep_timer(duration: Option<Duration>) -> Action {
     )
 }
 
-/// Join the group `coordinator` leads.
 pub fn join(coordinator: &PlayerId) -> Action {
     avt(
         "SetAVTransportURI",
@@ -309,7 +300,6 @@ pub fn set_group_mute(on: bool) -> Action {
     grc("SetGroupMute", vec![("DesiredMute", flag(on))])
 }
 
-/// The `PlayMode` value for shuffle and repeat.
 pub const fn play_mode_to_wire(mode: PlayMode) -> &'static str {
     match (mode.shuffle, mode.repeat) {
         (false, Repeat::Off) => "NORMAL",

@@ -1,34 +1,3 @@
-//! Speaker pictures: the raster cache and the picture with its treatments (design.md 5.2).
-//!
-//! Each drawing in `dial-art` is a full-colour SVG, which `svg()` cannot draw (it keeps only
-//! alpha) and `img()` draws blank in the first frame and soft above its own size. So
-//! [`Pictures`], a GPUI global, rasterises each (drawing, variant, device px) once with the
-//! window's SVG renderer and hands out `Arc<RenderImage>`s: crisp, and present in the first
-//! frame. Squares are rounded up to a multiple of [`QUANTUM_PT`] before rasterising, so a
-//! window resize makes a handful of rasters, not one per point:
-//!
-//! - a drawing's first raster is made in the frame that needs it, so a picture is never missing;
-//!   a later size (a page, a scale-factor change, a settled resize) borrows the nearest raster of
-//!   the same drawing, scaled, while the right one rasterises on the background executor, and
-//!   the picture re-renders when it lands;
-//! - a caller that knows what it will show next ([`Picture::prepare`], [`Pictures::prepare`])
-//!   has it rasterised on the background executor ahead of that frame, which then rasterises
-//!   nothing; a frame that needs it before it lands rasterises it itself;
-//! - while the viewport keeps changing (a live resize) the borrowing goes on, and the right size
-//!   is rasterised only once the viewport has been still for [`SETTLE`];
-//! - at the end of each frame that drew a picture, the cache drops the least recently drawn
-//!   rasters while it holds more than [`MAX_RASTERS`] or [`MAX_BYTES`]. The caps are soft: a
-//!   raster the frame drew is on screen and never dropped, so a screen that needs more does not
-//!   re-rasterise every frame.
-//!
-//! The cache logs its size and byte total at debug level after every new or dropped raster, with
-//! where each new one was made and how long it took: `in the frame` is time the frame spent.
-//!
-//! A [`Picture`] is placed by its visible bounds (`dial_kit::layout::Placement`) and draws
-//! the room's state around the art, never in it: the halo behind a playing speaker (its own
-//! silhouette blurred and tinted, its strength following the volume), the muted halo, the paused step back,
-//! the offline grey, and a grouped member's picture behind the leader.
-
 use std::{
     fmt,
     sync::Arc,
@@ -49,28 +18,20 @@ use gpui::{
 
 use crate::motion::{self, child_id};
 
-/// Squares are rasterised at the next multiple of this many points.
 pub const QUANTUM_PT: f32 = 8.;
-/// How long the viewport must hold still before a resize counts as finished.
 pub const SETTLE: Duration = Duration::from_millis(150);
-/// Rasters kept, at most (design.md 5.2).
 pub const MAX_RASTERS: usize = 16;
-/// The rasters' total size kept, at most: the textures budget (architecture.md section 10).
 pub const MAX_BYTES: usize = 2_500_000;
-/// A raster drawn this recently is presumed on screen and never dropped.
 #[deprecated(note = "a raster is in use while the frame being drawn draws it; nothing reads this")]
 pub const IN_USE: Duration = Duration::from_millis(500);
 
-/// Which of a drawing's two SVGs to draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Variant {
     Regular,
-    /// No perforation, thicker hairlines: for canvases under [`SMALL_BELOW_PT`].
     Small,
 }
 
 impl Variant {
-    /// The variant a canvas drawn `square` points wide needs.
     #[must_use]
     pub fn for_square(square: Pixels) -> Self {
         if f32::from(square) < SMALL_BELOW_PT {
@@ -88,17 +49,14 @@ impl Variant {
     }
 }
 
-/// One raster in the cache.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RasterKey {
     pub stem: &'static str,
     pub variant: Variant,
-    /// The raster's side in device pixels.
     pub px: u32,
 }
 
 impl RasterKey {
-    /// The raster a `square`-point canvas needs at `scale` device pixels per point.
     #[must_use]
     pub fn new(stem: &'static str, square: Pixels, scale: f32) -> Option<Self> {
         let square = f32::from(square);
@@ -106,11 +64,7 @@ impl RasterKey {
             return None;
         }
         let quantised = (square / QUANTUM_PT).ceil() * QUANTUM_PT;
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "positive, finite and capped far below u32::MAX"
-        )]
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let side = (quantised * scale).round().min(f32::from(u16::MAX)) as u32;
         Some(Self {
             stem,
@@ -123,28 +77,22 @@ impl RasterKey {
 struct Raster {
     key: RasterKey,
     image: Arc<RenderImage>,
-    /// The frame that last drew it.
     drawn: u64,
 }
 
-/// A raster being made on the background executor.
 struct Job {
     key: RasterKey,
-    /// The views that drew a stand-in meanwhile, re-rendered when the raster lands.
     views: Vec<EntityId>,
     _task: Task<()>,
 }
 
-/// The speaker-picture rasters; see the module docs.
 #[derive(Default)]
 pub struct Pictures {
     rasters: Vec<Raster>,
     jobs: Vec<Job>,
     viewport: Option<Size<Pixels>>,
     resized: Option<Instant>,
-    /// The frame being drawn, counting only frames that draw a picture.
     frame: u64,
-    /// Whether the frame being drawn has looked a picture up, which schedules its end.
     drawing: bool,
 }
 
@@ -166,31 +114,22 @@ impl fmt::Debug for Pictures {
     }
 }
 
-/// A raster to draw, and whether it is a stand-in for the right size.
 #[derive(Clone, Debug)]
 pub struct Lookup {
     pub image: Arc<RenderImage>,
-    /// When the right size will be rasterised, if this is the nearest one scaled meanwhile.
     pub settles_at: Option<Instant>,
 }
 
-/// What a frame does for a raster.
 #[derive(Debug)]
 enum Need {
-    /// Draw this: the raster itself, or the nearest one while a live resize runs.
     Draw(Lookup),
-    /// Draw this stand-in while the right size rasterises in the background.
     Borrow(Lookup),
-    /// Nothing of the drawing is cached: rasterise it in this frame, so it is never missing.
     Rasterise,
 }
 
-/// Where a raster was made and how long it took, for the cache's log.
 #[derive(Clone, Copy, Debug)]
 enum Made {
-    /// On the main thread, inside the frame that needed it.
     InFrame(Duration),
-    /// On the background executor.
     InBackground(Duration),
 }
 
@@ -205,9 +144,6 @@ impl fmt::Display for Made {
 }
 
 impl Pictures {
-    /// The raster for `art`'s canvas drawn `square` points wide in `window`: cached, rasterised
-    /// now when nothing of the drawing is cached, else the nearest size while the right one is
-    /// rasterised off the main thread.
     pub fn raster(art: Art, square: Pixels, window: &Window, cx: &mut App) -> Option<Lookup> {
         let file = art_file(art)?;
         let key = RasterKey::new(file.stem, square, window.scale_factor())?;
@@ -236,11 +172,6 @@ impl Pictures {
         }
     }
 
-    /// Rasterises `art`'s canvas drawn `square` points wide in `window` on the background
-    /// executor, so the frame that shows it later rasterises nothing.
-    ///
-    /// A prepared raster counts toward [`MAX_BYTES`] like any other, so prepare what the next
-    /// frames show rather than everything they might.
     pub fn prepare(art: Art, square: Pixels, window: &Window, cx: &mut App) {
         let Some(file) = art_file(art) else { return };
         let Some(key) = RasterKey::new(file.stem, square, window.scale_factor()) else {
@@ -252,13 +183,10 @@ impl Pictures {
         Self::rasterise_later(file, key, None, cx);
     }
 
-    /// Schedules the end of the frame being drawn, the first time it looks a picture up.
     fn note_frame(cx: &mut App) {
         if std::mem::replace(&mut cx.default_global::<Self>().drawing, true) {
             return;
         }
-        // A frame is drawn inside one update, and deferred work runs when that update returns:
-        // after every lookup of the frame.
         cx.defer(|cx| cx.default_global::<Self>().end_frame());
     }
 
@@ -298,7 +226,6 @@ impl Pictures {
         self.rasters.iter().any(|raster| raster.key == key)
     }
 
-    /// Rasterises `key` on the background executor, then re-renders `view`, if any.
     fn rasterise_later(
         file: &'static ArtFile,
         key: RasterKey,
@@ -328,15 +255,12 @@ impl Pictures {
         });
     }
 
-    /// Caches a raster made in the background and re-renders the views waiting for it.
     fn land(
         key: RasterKey,
         image: Result<(Arc<RenderImage>, Duration), RasteriseError>,
         cx: &mut App,
     ) {
         let pictures = cx.default_global::<Self>();
-        // Dropping the job drops the task running this; it is cancelled only between polls, and
-        // this is its last.
         let views = pictures
             .jobs
             .iter()
@@ -356,7 +280,6 @@ impl Pictures {
     }
 
     fn insert(&mut self, key: RasterKey, image: Arc<RenderImage>, made: Made) {
-        // A frame that needed the raster before its background job landed made its own.
         if self.holds(key) {
             return;
         }
@@ -375,8 +298,6 @@ impl Pictures {
         );
     }
 
-    /// Retires the least recently drawn rasters while the cache is over [`MAX_RASTERS`] or
-    /// [`MAX_BYTES`], keeping every one this frame drew, then starts the next frame.
     fn end_frame(&mut self) {
         while self.rasters.len() > MAX_RASTERS || self.bytes() > MAX_BYTES {
             let idle = self
@@ -401,7 +322,6 @@ impl Pictures {
         self.drawing = false;
     }
 
-    /// The rasters' total size in bytes (BGRA).
     #[must_use]
     pub fn bytes(&self) -> usize {
         self.rasters
@@ -410,7 +330,6 @@ impl Pictures {
             .sum()
     }
 
-    /// How many rasters the cache holds.
     #[must_use]
     pub const fn len(&self) -> usize {
         self.rasters.len()
@@ -431,7 +350,6 @@ fn image_bytes(image: &RenderImage) -> usize {
         .saturating_mul(4)
 }
 
-/// Why a drawing could not be rasterised.
 type RasteriseError = Box<dyn std::error::Error + Send + Sync>;
 
 fn rasterise(
@@ -444,7 +362,6 @@ fn rasterise(
     Ok(renderer.render_parsed(&parsed, SvgSize::Size(size(side, side)))?)
 }
 
-/// The drawing for `art` in `dial-art`.
 fn art_file(art: Art) -> Option<&'static ArtFile> {
     let file = by_stem(art.stem());
     if file.is_none() {
@@ -453,9 +370,6 @@ fn art_file(art: Art) -> Option<&'static ArtFile> {
     file
 }
 
-/// `art` with its visible bounds, for `dial_kit::layout`.
-///
-/// Every [`Art`] has a drawing; were one missing, the whole canvas stands in as its bounds.
 #[must_use]
 pub fn drawing(art: Art) -> Drawing {
     let bounds = art_file(art).map_or([0., 0., VIEWBOX, VIEWBOX], |file| file.bounds);
@@ -465,22 +379,15 @@ pub fn drawing(art: Art) -> Drawing {
     }
 }
 
-/// The halo behind a playing or muted speaker (design.md 5.2), in viewBox units: the drawing's
-/// silhouette blurred by `HALO_BLUR`, its alpha lifted `HALO_GAIN` times so it reaches past the
-/// edge, and dropped `HALO_DROP` toward the floor. `HALO_MARGIN` holds the blur's tail.
 const HALO_BLUR: f32 = 12.;
 const HALO_GAIN: f32 = 2.;
 const HALO_DROP: f32 = 6.;
 const HALO_MARGIN: f32 = 48.;
-/// The halo raster's side in device pixels, whatever the picture's size: it is all blur, so it
-/// scales up without showing its pixels.
 const HALO_PX: u32 = 128;
-/// The muted pool's strength; it has no volume to follow.
 const MUTED_POOL: f32 = 0.7;
 const POOL_FADE: Duration = Duration::from_millis(200);
 const STEP_BACK: Duration = Duration::from_millis(150);
 
-/// Which pool a picture shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Pool {
     None,
@@ -488,7 +395,6 @@ enum Pool {
     Muted,
 }
 
-/// A speaker picture; see the module docs.
 #[derive(IntoElement)]
 pub struct Picture {
     id: ElementId,
@@ -499,7 +405,6 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// `art` drawn at `placement`, in the coordinates of the parent element.
     #[must_use]
     pub fn new(id: impl Into<ElementId>, art: Art, placement: Placement) -> Self {
         Self {
@@ -511,7 +416,6 @@ impl Picture {
         }
     }
 
-    /// `art`'s canvas drawn `square` wide with its visible top-left at `visible_at`.
     #[must_use]
     pub fn place(
         id: impl Into<ElementId>,
@@ -522,7 +426,6 @@ impl Picture {
         Self::new(id, art, place(drawing(art).bounds, square, visible_at))
     }
 
-    /// `art` as large as its visible drawing fits `area`, centred in it, its square capped.
     #[must_use]
     pub fn fit(
         id: impl Into<ElementId>,
@@ -533,29 +436,23 @@ impl Picture {
         Self::new(id, art, fit(drawing(art).bounds, area, cap))
     }
 
-    /// Draws the room's state around the picture: pool, step back or grey. Without a state the
-    /// picture is drawn plain.
     #[must_use]
     pub const fn state(mut self, state: PictureState) -> Self {
         self.state = Some(state);
         self
     }
 
-    /// Draws a grouped member's picture behind this one, at `0.52 S` up and to the right.
     #[must_use]
     pub const fn member(mut self, member: Option<Art>) -> Self {
         self.member = member;
         self
     }
 
-    /// Where the picture sits.
     #[must_use]
     pub const fn placement(&self) -> Placement {
         self.placement
     }
 
-    /// Rasterises what this picture draws, its art and a grouped member's, on the background
-    /// executor ahead of the frame that shows it ([`Pictures::prepare`]).
     pub fn prepare(&self, window: &Window, cx: &mut App) {
         Pictures::prepare(self.art, self.placement.square, window, cx);
         if let Some(member) = self.member {
@@ -639,7 +536,6 @@ impl RenderOnce for Picture {
     }
 }
 
-/// The image's opacity in `state` (design.md 5.2): paused steps back, offline nearly vanishes.
 const fn image_opacity(state: Option<PictureState>) -> f32 {
     match state {
         Some(PictureState::Paused) => 0.70,
@@ -648,8 +544,6 @@ const fn image_opacity(state: Option<PictureState>) -> f32 {
     }
 }
 
-/// How strongly `pool` shines: `0.35 + 0.65 v / 100` for a playing room, so it doubles as a
-/// quiet level meter.
 fn glow_strength(pool: Pool, volume: u8) -> f32 {
     match pool {
         Pool::None => 0.,
@@ -658,7 +552,6 @@ fn glow_strength(pool: Pool, volume: u8) -> f32 {
     }
 }
 
-/// The colour `pool` shines in, if any.
 const fn pool_colour(pool: Pool, theme: &Theme) -> Option<Hsla> {
     match pool {
         Pool::None => None,
@@ -667,7 +560,6 @@ const fn pool_colour(pool: Pool, theme: &Theme) -> Option<Hsla> {
     }
 }
 
-/// The halos, one per drawing and colour, each [`HALO_PX`] square (64 KB); a handful at most.
 #[derive(Default)]
 struct Halos(Vec<(HaloKey, Arc<RenderImage>)>);
 
@@ -676,12 +568,10 @@ impl Global for Halos {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct HaloKey {
     stem: &'static str,
-    /// The colour as `0xRRGGBBAA`.
     colour: u32,
 }
 
 impl Halos {
-    /// `file`'s halo in `colour`: cached, else rasterised now, which takes about a millisecond.
     fn halo(file: &'static ArtFile, colour: Hsla, cx: &mut App) -> Option<Arc<RenderImage>> {
         let key = HaloKey {
             stem: file.stem,
@@ -700,8 +590,6 @@ impl Halos {
     }
 }
 
-/// `svg` wrapped in a filter that keeps only its silhouette, blurred and filled with `colour`,
-/// on a canvas [`HALO_MARGIN`] wider on every side.
 fn halo_svg(svg: &[u8], colour: Hsla) -> Option<String> {
     let svg = std::str::from_utf8(svg).ok()?;
     let drawing = &svg[svg.find("<svg")?..];
@@ -726,23 +614,17 @@ fn halo_svg(svg: &[u8], colour: Hsla) -> Option<String> {
     Some(format!("{canvas}<defs>{filter}</defs>{body}"))
 }
 
-/// `colour` as `0xRRGGBBAA`.
 fn rgba_hex(colour: Hsla) -> u32 {
     let rgba = Rgba::from(colour);
     [rgba.r, rgba.g, rgba.b, rgba.a]
         .into_iter()
         .fold(0, |acc, channel| {
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "rounded and clamped to 0..=255 first"
-            )]
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let byte = (channel * 255.).round().clamp(0., 255.) as u32;
             (acc << 8) | byte
         })
 }
 
-/// The halo image laid behind the picture at `placement`, reaching [`HALO_MARGIN`] past it.
 fn halo_image(halo: Arc<RenderImage>, placement: &Placement) -> Img {
     let margin = px(HALO_MARGIN * f32::from(placement.square) / VIEWBOX);
     img(halo)
@@ -752,13 +634,11 @@ fn halo_image(halo: Arc<RenderImage>, placement: &Placement) -> Img {
         .size(placement.square + margin * 2.)
 }
 
-/// `at` on the device pixel grid, so a raster drawn at its own size stays sharp.
 fn snap(at: Point<Pixels>, scale: f32) -> Point<Pixels> {
     let snap = |v: Pixels| px((f32::from(v) * scale).round() / scale);
     point(snap(at.x), snap(at.y))
 }
 
-/// The image at `placement`, snapped to device pixels; re-renders when a stand-in settles.
 fn image(
     art: Art,
     placement: Placement,
@@ -799,7 +679,6 @@ mod tests {
         size(px(w), px(540.))
     }
 
-    /// Rasterises `key` into the cache, as the frame or a background job does.
     fn land(pictures: &mut Pictures, art: Art, key: RasterKey) -> Arc<RenderImage> {
         let renderer = SvgRenderer::new(Arc::new(()));
         let image = rasterise(&renderer, key.variant.svg(file(art)), key.px).expect("rasterised");
@@ -807,7 +686,6 @@ mod tests {
         image
     }
 
-    /// One frame drawing `pictures` at `width` and `now`; what it lacks lands before the next.
     fn frame(cache: &mut Pictures, width: f32, now: Instant, pictures: &[(Art, RasterKey)]) {
         for &(art, key) in pictures {
             match cache.lookup(key, viewport(width), now) {
@@ -846,7 +724,6 @@ mod tests {
         assert_eq!(raster.map(|key| (key.px, key.variant)), expected);
     }
 
-    /// A drawing's first raster is made in the frame that needs it, then drawn from the cache.
     #[test]
     fn rasterises_once_per_key() {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
@@ -862,8 +739,6 @@ mod tests {
         assert_eq!(pictures.bytes(), 368 * 368 * 4);
     }
 
-    /// With nothing of the drawing cached there is nothing to borrow: the frame rasterises it,
-    /// even mid-resize, so the picture is never missing.
     #[rstest]
     fn a_first_drawing_rasterises_in_the_frame(#[values(320., 330.)] width: f32) {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
@@ -877,8 +752,6 @@ mod tests {
         assert!(matches!(sub, Need::Rasterise));
     }
 
-    /// While the window is being resized a new size borrows the nearest raster; once the viewport
-    /// has held still for SETTLE it still borrows, while the right size rasterises off the frame.
     #[test]
     fn live_resize_borrows_then_settles() {
         let (mut pictures, start) = (Pictures::default(), Instant::now());
@@ -900,8 +773,6 @@ mod tests {
         assert_eq!(pictures.len(), 1, "the frame rasterises nothing");
     }
 
-    /// A page opening or a scale-factor change needs a new size of a cached drawing: the frame
-    /// borrows the nearest raster and the new size rasterises in the background.
     #[rstest]
     #[case::page(key(Art::Five, 120., 2.))]
     #[case::scale(key(Art::Five, 200., 1.))]
@@ -918,8 +789,6 @@ mod tests {
         assert_eq!(pictures.len(), 1);
     }
 
-    /// A prepared raster the frame needed before it landed was made by the frame too; the late
-    /// one is dropped, and the frame's stays the one drawn.
     #[test]
     fn a_late_background_raster_is_not_kept_twice() {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
@@ -938,7 +807,6 @@ mod tests {
         ));
     }
 
-    /// Draws the Play:1 at `count` sizes, each in a frame of its own or all in one.
     fn filled(count: u16, frames: bool) -> (Pictures, Vec<RasterKey>) {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
         let keys: Vec<RasterKey> = (1..=count)
@@ -964,16 +832,12 @@ mod tests {
         }
     }
 
-    /// Rasters one frame drew are all on screen; dropping one would re-rasterise it in the next
-    /// frame, so the caps give way.
     #[test]
     fn never_drops_a_raster_in_use() {
         let (pictures, _) = filled(20, false);
         assert_eq!(pictures.len(), 20);
     }
 
-    /// Display-sized rasters of four drawings, shown one after another: the fourth takes the
-    /// cache past `MAX_BYTES`, so the first, drawn longest ago, goes.
     #[test]
     fn keeps_within_the_byte_budget() {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
@@ -987,9 +851,6 @@ mod tests {
         assert!(pictures.bytes() <= MAX_BYTES, "{} bytes", pictures.bytes());
     }
 
-    /// A resize from 300 to 380 wide in settled steps, drawing the main screen's display and
-    /// three tray pictures (sizes from the shots at 2x): the sizes passed through come to 4.8 MB,
-    /// but the cache never holds more than `MAX_BYTES`, nor drops a picture on screen.
     #[test]
     fn a_resize_session_stays_within_the_byte_budget() {
         let (mut pictures, start) = (Pictures::default(), Instant::now());

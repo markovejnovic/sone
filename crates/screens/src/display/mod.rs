@@ -1,12 +1,3 @@
-//! The display (design.md sections 2.4, 5.1, 6.3 and 7): the face across the window's top and
-//! what it shows.
-//!
-//! The face runs the window's full width and up behind the title strip. Its title row, right of
-//! the traffic lights, holds the room's name and flags and the equalizer button; its body, under
-//! the strip, the picture, the volume numeral, the now-playing line and the ruler, or nothing
-//! while a page shows there. Before rooms: nothing for the first 400 ms, then the discovery
-//! message. The volume's pointer input covers the body.
-
 mod header;
 
 use std::time::Duration;
@@ -39,13 +30,10 @@ use crate::{
     text,
 };
 
-/// The radius of the face's bottom corners.
 const FACE_RADIUS: f32 = 18.;
-/// The room name's size and line height in the title row.
 const NAME_SIZE: f32 = 15.;
 const NAME_LINE: f32 = 18.;
 
-/// The display face with its content, in window coordinates.
 pub fn display(frame: &Frame, window: &Window) -> Div {
     let theme = &frame.theme;
     let face = place(
@@ -80,7 +68,6 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
     }
 }
 
-/// What `POLLING` means, for its tooltip.
 fn polling_tooltip() -> SharedString {
     format!(
         "Live updates are blocked, probably by the macOS firewall. {APP_NAME} checks every 2 s \
@@ -90,13 +77,10 @@ fn polling_tooltip() -> SharedString {
     .into()
 }
 
-/// The body's container: under the title strip, the keypad's width, in body coordinates.
 fn body(frame: &Frame) -> Div {
     place(div(), MARGIN, TITLE_STRIP, frame.m.dw, frame.at.display)
 }
 
-/// The room's name, its members and flags in the title row, and `POLLING` while events are
-/// blocked.
 fn room_header(frame: &Frame, current: &Current, row: &TitleRow, window: &Window) -> Div {
     let polling = frame.vm.polling.then(|| header::Status {
         word: "POLLING",
@@ -113,7 +97,6 @@ fn room_header(frame: &Frame, current: &Current, row: &TitleRow, window: &Window
     .draw(row.header, &frame.theme, window)
 }
 
-/// The body's readout: picture, numeral, line and ruler.
 fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement> {
     let theme = &frame.theme;
     let layout = display_layout(
@@ -165,8 +148,6 @@ fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement>
     ]
 }
 
-/// The mute button at `bounds`, right of the ruler: held down with the crossed speaker while
-/// muted. It acts on the group when grouped, and blocks the volume input under it.
 fn mute_button(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyElement {
     let muted = current.muted;
     let (glyph, tooltip) = if muted {
@@ -193,8 +174,6 @@ fn mute_button(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyE
     .into_any_element()
 }
 
-/// The equalizer button at `bounds`: it opens and closes the Sound page, and its caps light
-/// while the page shows. It blocks the window drag and the volume input under it.
 fn equalizer(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyElement {
     let open = frame.page() == Some(Page::Sound) && current.equalizer;
     let (w, h) = (bounds.size.width, bounds.size.height);
@@ -232,19 +211,15 @@ fn picture(current: &Current, placement: dial_kit::layout::Placement) -> Picture
         .member(current.behind)
 }
 
-/// The picture a display body `dw` wide and `height` tall draws for `current`.
 pub fn current_picture(dw: Pixels, height: Pixels, current: &Current) -> Picture {
     let layout = display_layout(dw, height, drawing(current.art), None, Content::Level);
     picture(current, layout.art)
 }
 
-/// The 4 pt track of a ruler laid out at `ruler`.
 fn track(ruler: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds::new(ruler.origin, size(ruler.size.width, px(4.)))
 }
 
-/// The volume's pointer layer over the whole body; inert while the room has no volume or its
-/// volume keys are off.
 fn volume_input(
     frame: &Frame,
     current: &Current,
@@ -266,12 +241,9 @@ fn volume_input(
         .into_any_element()
 }
 
-/// The caret's width and its gap after the typed digits (design.md 5.9).
 const CARET_W: f32 = 3.;
 const CARET_GAP: f32 = 3.;
 
-/// The numeral and its caption, right-aligned at `numeral.right`: the digits in a box `N` tall
-/// and the caption at `numeral.caption_top`, wherever the digits sit in their box.
 fn numeral_and_caption(
     dw: Pixels,
     level: &Level,
@@ -280,7 +252,6 @@ fn numeral_and_caption(
     theme: &Theme,
     window: &Window,
 ) -> Div {
-    /// CSS tracks after the last capital too, and the mock pads the caption 2 more.
     const CAPTION_INSET: f32 = 3.;
     let n = numeral.size;
     let ink = if muted && level.entry.is_none() {
@@ -321,10 +292,6 @@ fn numeral_text(text: impl Into<SharedString>, size: Pixels, colour: gpui::Hsla)
     numeral(text, size, FontWeight::LIGHT, colour)
 }
 
-/// The size three digits (`100`, or a third typed digit) are set at: `numeral.hundred`, or less
-/// if they and the caret would not fit the two-digit box the picture is sized around.
-///
-/// `100` and a typed `100` share it, so setting a typed `100` only takes the caret away.
 fn three_digits(numeral: &Numeral, window: &Window) -> Pixels {
     let room = numeral.width - px(CARET_GAP + CARET_W);
     let natural = text::width("100", numeral.hundred, FontWeight::LIGHT, window);
@@ -335,7 +302,6 @@ fn three_digits(numeral: &Numeral, window: &Window) -> Pixels {
     }
 }
 
-/// Digits at `size` in a box `n` tall, their baseline on the baseline of `n`-sized digits.
 fn seated(
     text: impl Into<SharedString>,
     size: Pixels,
@@ -348,9 +314,7 @@ fn seated(
     numeral_text(text, size, colour).mt(drop)
 }
 
-/// Typed digits and the caret after them (design.md 5.9); a third digit sets smaller, as `100`.
 fn typed_volume(typed: &SharedString, numeral: &Numeral, theme: &Theme, window: &Window) -> Div {
-    /// The mock sets the caret 0.72 em tall with its foot 0.08 em under the baseline.
     const CARET_H_EM: f32 = 0.72;
     const CARET_FOOT_EM: f32 = 0.08;
     let n = numeral.size;
@@ -379,8 +343,6 @@ fn typed_volume(typed: &SharedString, numeral: &Numeral, theme: &Theme, window: 
         )
 }
 
-/// The room's name with the other members after it in Medium `ink-2`, at most `width` wide; a
-/// long name is cut short with `…` before the members are, and the members follow its last letter.
 pub fn name(
     room: &SharedString,
     others: Option<&SharedString>,
@@ -418,23 +380,13 @@ pub fn name(
         }))
 }
 
-/// The members after the name, with the space that parts them: ` + Kitchen`.
 pub fn others_text(others: &SharedString) -> SharedString {
     format!(" {others}").into()
 }
 
-/// The now-playing line (design.md 6.3), `width` wide: the source's mark or tag, the title in
-/// Semibold `ink`, the rest in `ink-2`; a message in `ink`.
-///
-/// Each part is one weight, so GPUI ellipsises it by the font it is drawn in. The rest stands
-/// [`REST_GAP`] after the title, told apart by weight and colour rather than a separator. A title
-/// too long for the line takes all of it; the rest shows only where it fits after the title whole
-/// or cut to at least its first letter and `…`, so a cut never leaves a lone ellipsis that reads
-/// as the title's.
 fn now_playing(line: &Line, width: Pixels, theme: &Theme, window: &Window) -> Div {
     const SIZE: f32 = 13.;
     const TAG_GAP: f32 = 6.;
-    /// Spotify's mark, about the title's cap height and a half.
     const MARK: f32 = 14.;
     const AIRPLAY: &str = "AIRPLAY";
     let base = || {
@@ -462,7 +414,6 @@ fn now_playing(line: &Line, width: Pixels, theme: &Theme, window: &Window) -> Di
         SourceTag::AirPlay => text::caps_width(AIRPLAY, Caps::Tag, window).ceil() + px(TAG_GAP),
     });
     let title_w = text::prose_width(&[(title, FontWeight::SEMIBOLD)], px(SIZE), window);
-    // GPUI rounds a text element's width up to a whole point.
     let left = width - tag_w - title_w.ceil();
     let fits = left >= px(0.);
     let rest = rest.as_ref().filter(|rest| {
@@ -503,32 +454,23 @@ fn now_playing(line: &Line, width: Pixels, theme: &Theme, window: &Window) -> Di
         }))
 }
 
-/// The gap between the now-playing line's title and the rest: a little over two spaces at 13 pt.
 const REST_GAP: f32 = 7.;
 
-/// Discovery's breathing picture: one cycle, its dimmest, and frames enough for a smooth fade.
 const BREATH: Duration = Duration::from_millis(1600);
 const BREATH_LOW: f32 = 0.4;
 const BREATH_FPS: f32 = 30.;
 
-/// The breathing picture's opacity `t` of the way through a cycle: full, down to its dimmest,
-/// back.
 fn breath(t: f32) -> f32 {
     let wave = 0.5f32.mul_add((t * std::f32::consts::TAU).cos(), 0.5);
     (1. - BREATH_LOW).mul_add(wave, BREATH_LOW)
 }
 
-/// Which discovery message shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Search {
-    /// 400 ms to 10 s: still listening.
     Listening,
-    /// Nothing answered in 10 s.
     Gave,
 }
 
-/// The discovery message: its title and status in the title row, the generic speaker greyed out
-/// and two lines beside it in the body.
 fn searching(frame: &Frame, search: Search, row: &TitleRow, window: &Window) -> Vec<AnyElement> {
     let theme = &frame.theme;
     let layout = display_layout(
@@ -582,7 +524,6 @@ fn searching(frame: &Frame, search: Search, row: &TitleRow, window: &Window) -> 
     .child(div().text_size(px(11.)).line_height(px(15.)).child(second));
     let picture =
         Picture::new("display-picture", Art::Generic, layout.art).state(PictureState::Offline);
-    // While listening the grey speaker breathes, the one thing on screen that moves.
     let picture = match search {
         Search::Listening => div()
             .child(picture)

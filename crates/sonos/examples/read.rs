@@ -1,9 +1,4 @@
-//! A read-only dump of the live household: discover, snapshot, listen for 5 s, print, unsubscribe.
-//!
-//! `RUST_LOG=dial_sonos=debug cargo run -p dial-sonos --example read`; `DIAL_SEED=<ip>:1400` skips
-//! mDNS. It runs with `Writes::DryRun` and sends no command at all, so it never writes to a speaker.
-
-#![allow(clippy::print_stdout, reason = "the dump is the example's output")]
+#![allow(clippy::print_stdout)]
 
 use std::net::SocketAddrV4;
 use std::process::ExitCode;

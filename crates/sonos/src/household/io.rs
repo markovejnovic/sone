@@ -1,12 +1,3 @@
-//! The I/O pool: six workers, each running one blocking request (or a short sequence) at a time.
-//!
-//! Every response is `Connection: close`, so a worker connects, writes once and reads to the end;
-//! six in flight snapshot the household in about 250 ms. A free worker takes the oldest job of the
-//! most urgent [`Lane`], so a user's write never waits behind a snapshot, and the reads the first
-//! frame needs never wait behind the rest. In dry-run mode the pool refuses any SOAP action that
-//! is not a read, whatever the actor asks: the last line of defence for the speakers people are
-//! listening to.
-
 use std::collections::VecDeque;
 use std::net::SocketAddrV4;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -33,14 +24,10 @@ pub struct Job {
     pub lane: Lane,
 }
 
-/// How urgent a job is, most urgent first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Lane {
-    /// What the user just did, and the UNSUBSCRIBEs of a shutdown.
     Write,
-    /// Topology, the reads the screen draws from, subscriptions and probes.
     Read,
-    /// The rest of a snapshot, and UNSUBSCRIBEs nobody waits for.
     Background,
 }
 
@@ -58,21 +45,11 @@ impl Lane {
 
 #[derive(Debug)]
 pub enum Work {
-    /// Run in order, stopping at the first failure; the outcome is the last action's arguments.
     Soap(Vec<Action>),
     Describe,
-    Subscribe {
-        service: Service,
-        callback: String,
-    },
-    Renew {
-        service: Service,
-        sid: String,
-    },
-    Unsubscribe {
-        service: Service,
-        sid: String,
-    },
+    Subscribe { service: Service, callback: String },
+    Renew { service: Service, sid: String },
+    Unsubscribe { service: Service, sid: String },
 }
 
 #[derive(Debug)]
@@ -100,7 +77,6 @@ pub enum JobError {
 }
 
 impl JobError {
-    /// The transport-level failure behind this error, if that is what it was.
     pub const fn http(&self) -> Option<&HttpError> {
         match self {
             Self::Soap(SoapError::Http(err)) | Self::Http(err) => Some(err),
@@ -115,10 +91,8 @@ impl JobError {
     }
 }
 
-/// `TIMEOUT` asked of every subscription; renewed well before it runs out.
 pub const SUBSCRIPTION_TIMEOUT: &str = "Second-1800";
 
-/// The jobs not yet taken, one queue per [`Lane`], shared by the actor and the workers.
 #[derive(Debug, Default)]
 struct Queue {
     state: Mutex<Lanes>,
@@ -132,8 +106,6 @@ struct Lanes {
 }
 
 impl Queue {
-    /// The lanes; no thread panics while holding them, so a poisoned lock still holds whole
-    /// queues.
     fn lanes(&self) -> MutexGuard<'_, Lanes> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -149,7 +121,6 @@ impl Queue {
         Ok(())
     }
 
-    /// The next job by urgency, waiting for one; `None` once the queue is closed.
     fn pop(&self) -> Option<Job> {
         let mut lanes = self.lanes();
         loop {
@@ -221,15 +192,10 @@ impl Pool {
         }
     }
 
-    /// Drop every job no worker has taken yet; their answers never come.
     pub fn discard_queued(&self) -> usize {
         self.queue.discard()
     }
 
-    /// Drop the jobs not yet taken and join the workers that finish by `deadline`.
-    ///
-    /// A worker still blocked in a request to a dead player is left to its time-out: it holds
-    /// only channel ends and exits as soon as the request ends.
     pub fn shutdown(&mut self, deadline: Instant) {
         self.queue.close();
         while self.workers.iter().any(|worker| !worker.is_finished()) && Instant::now() < deadline {
@@ -392,7 +358,6 @@ mod tests {
         }
     }
 
-    /// A write queued behind a snapshot is taken first, and each lane keeps its order.
     #[test]
     fn workers_take_the_most_urgent_lane_first() {
         let queue = Queue::default();

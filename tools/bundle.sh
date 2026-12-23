@@ -1,14 +1,4 @@
 #!/bin/sh
-# Builds release and wraps it in target/Sone.app with its icon (docs/architecture.md section 11).
-#
-# usage: tools/bundle.sh
-#   DIAL_SIGN_IDENTITY="Developer ID Application"   sign with that identity, a secure timestamp
-#                                                   and the hardened runtime, which
-#                                                   tools/notarize.sh needs; default is ad hoc (-)
-#   DIAL_BUILD=42                                   CFBundleVersion; default the Cargo.toml version
-#   XCODE=/Applications/Xcode.app                        the Xcode whose actool compiles
-#                                                        assets/Sone.icon (Icon Composer); the
-#                                                        Command Line Tools have none
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,7 +15,6 @@ IDENTITY=${DIAL_SIGN_IDENTITY:--}
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/dial "$APP/Contents/MacOS/Sone"
-# Writes Assets.car (the layered icon macOS 26 draws) and Sone.icns (for older systems).
 DEVELOPER_DIR="$XCODE/Contents/Developer" xcrun actool assets/Sone.icon \
   --compile "$APP/Contents/Resources" --app-icon Sone --include-all-app-icons \
   --output-partial-info-plist target/sone-icon.plist --platform macosx --target-device mac \

@@ -3,7 +3,7 @@
 A light-weight Sonos remote for your Mac.
 
 <p align="center">
-  <img src="docs/screenshots/main.png" width="416" alt="Sone shows Harbour Lights playing in the Living Room at volume 40, with buttons for Bedroom and Kitchen.">
+  <img src="assets/screenshot.png" width="416" alt="Sone shows Harbour Lights playing in the Living Room at volume 40, with buttons for Bedroom and Kitchen.">
   <br>
 </p>
 

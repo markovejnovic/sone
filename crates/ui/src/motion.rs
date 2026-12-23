@@ -1,36 +1,15 @@
-//! Change over time without idle frames (design.md section 10).
-//!
-//! dial draws nothing while idle, so every moving thing asks for exactly the frames it needs. A
-//! [`Watch`] notices when a drawn value changes and reports how far its transition has run,
-//! requesting animation frames only until it ends. [`wake_at`] re-renders once at a given
-//! instant, for flashes that change a few times a second rather than every frame.
-//!
-//! Time is GPUI's clock ([`now`]): the system clock in the app, the test clock in tests, so
-//! transitions and flashes can be tested without waiting.
-//!
-//! Both keep their memory in `window.use_keyed_state` under the caller's element id, so the
-//! caller must draw them in every frame it wants them to live (GPUI drops keyed state an element
-//! skips for a frame). A watch starts only when its value changes after the first frame it was
-//! drawn in: nothing animates in on launch. Under `cx.reduce_motion()` transitions are over at
-//! once and flashes hold still.
-
 use std::time::{Duration, Instant};
 
 use gpui::{App, ElementId, SharedString, Task, Window};
 
-/// A drawn value and its latest change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Watch<T> {
-    /// The value before the latest change (the current one if it never changed).
     pub from: T,
     pub to: T,
-    /// When the latest change was seen, if it changed after its first frame.
     pub since: Option<Instant>,
 }
 
 impl<T> Watch<T> {
-    /// How far a `duration` transition from `from` to `to` has run, `0..=1`; asks for the next
-    /// frame while it runs.
     pub fn progress(&self, duration: Duration, window: &Window, cx: &App) -> f32 {
         let Some(since) = self.since else { return 1. };
         if cx.reduce_motion() || duration.is_zero() {
@@ -45,7 +24,6 @@ impl<T> Watch<T> {
     }
 }
 
-/// Watches `value` drawn by the element `id`, noting each change.
 pub fn watch<T: Clone + PartialEq + 'static>(
     id: impl Into<ElementId>,
     value: T,
@@ -67,15 +45,11 @@ pub fn watch<T: Clone + PartialEq + 'static>(
     state.read(cx).clone()
 }
 
-/// A scheduled re-render.
 struct Alarm {
     at: Instant,
     _wake: Task<()>,
 }
 
-/// Re-renders the current view at `at`, unless a re-render is already due by then.
-///
-/// The alarm lives in keyed state under `id`: call this in every frame that still needs one.
 pub fn wake_at(id: impl Into<ElementId>, at: Instant, window: &mut Window, cx: &mut App) {
     let slot = window.use_keyed_state(id, cx, |_, _| None::<Alarm>);
     let clock = cx.background_executor().clone();
@@ -89,7 +63,6 @@ pub fn wake_at(id: impl Into<ElementId>, at: Instant, window: &mut Window, cx: &
     }
     let view = window.current_view();
     let wake = window.spawn(cx, async move |cx| {
-        // A timer can fire early; a render before `at` would draw the same frame again.
         loop {
             let wait = at.saturating_duration_since(clock.now());
             if wait.is_zero() {
@@ -102,27 +75,22 @@ pub fn wake_at(id: impl Into<ElementId>, at: Instant, window: &mut Window, cx: &
     slot.update(cx, |slot, _| *slot = Some(Alarm { at, _wake: wake }));
 }
 
-/// The time now on GPUI's clock: the system clock in the app, the test clock in tests.
 #[must_use]
 pub fn now(cx: &App) -> Instant {
     cx.background_executor().now()
 }
 
-/// The id of `part` inside the element `id`, for keyed state that must not collide with the
-/// element's own.
 #[must_use]
 pub fn child_id(id: &ElementId, part: &'static str) -> ElementId {
     ElementId::NamedChild(id.clone().into(), SharedString::new_static(part))
 }
 
-/// Fast start, gentle stop: `1 - (1 - t)³`.
 #[must_use]
 pub fn ease_out(t: f32) -> f32 {
     let rest = 1. - t.clamp(0., 1.);
     rest.mul_add(-rest * rest, 1.)
 }
 
-/// `a` moved `t` of the way to `b`.
 #[must_use]
 pub fn mix(a: f32, b: f32, t: f32) -> f32 {
     (b - a).mul_add(t, a)

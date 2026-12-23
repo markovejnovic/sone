@@ -1,18 +1,4 @@
 #!/bin/sh
-# Builds release for an iPhone and wraps it in Sone.app with its icon (docs/architecture.md
-# section 11).
-#
-# usage: tools/bundle-ios.sh [simulator|device|appstore]
-#   simulator (default)  target/ios/Sone.app for Xcode's iPhone simulator, signed ad hoc
-#   device               target/ios-device/Sone.app for an iPhone in a development profile;
-#                        install it with `xcrun devicectl device install app`
-#   appstore             target/ios-appstore/Sone.ipa for TestFlight (tools/testflight.sh)
-#   DIAL_PROFILE=path.mobileprovision   device and appstore: the provisioning profile, which
-#                                       gives the entitlements and the certificate to sign with
-#   DIAL_BUILD=42                       CFBundleVersion, which each upload must raise; default
-#                                       the Cargo.toml version
-#   XCODE=/Applications/Xcode.app       the Xcode whose iOS SDK links the app and whose actool
-#                                       compiles assets/Sone.icon
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -30,15 +16,13 @@ APP=$OUT/Sone.app
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 BUILD=${DIAL_BUILD:-$VERSION}
 export DEVELOPER_DIR="$XCODE/Contents/Developer"
-# The oldest iOS that runs GPUI's iOS backend.
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
 mkdir -p "$OUT"
 
 if [ "$MODE" != simulator ]; then
-  : "${DIAL_PROFILE:?a .mobileprovision for $MODE (docs/architecture.md section 11)}"
+  : "${DIAL_PROFILE:?a .mobileprovision for $MODE}"
   PROFILE_PLIST=$OUT/profile.plist
   security cms -D -i "$DIAL_PROFILE" >"$PROFILE_PLIST"
-  # The first of the profile's certificates whose private key is in a keychain here.
   IDENTITY=
   IDENTITIES=$(security find-identity -v -p codesigning)
   i=0
@@ -60,10 +44,8 @@ rm -rf "$APP"
 mkdir -p "$APP"
 cp "target/$TARGET/release/dial" "$APP/Sone"
 cp assets/PrivacyInfo.xcprivacy "$APP/"
-# App Store Connect turns away a bundle that does not name the SDK and Xcode that built it.
 XCODE_VERSION=$(xcodebuild -version | sed -n 's/^Xcode //p')
 XCODE_BUILD=$(xcodebuild -version | sed -n 's/^Build version //p')
-# 26.1 is 2610, 16.4.1 is 1641.
 DT_XCODE=$(echo "$XCODE_VERSION.0.0" | awk -F. '{ printf "%d%d%d", $1, $2, $3 }')
 SDK_VERSION=$(xcrun --sdk "$SDK" --show-sdk-version)
 SDK_BUILD=$(xcrun --sdk "$SDK" --show-sdk-build-version)
@@ -117,7 +99,6 @@ cat >"$APP/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-# Writes Assets.car and the icon PNGs, and the CFBundleIcons entries to merge into Info.plist.
 xcrun actool assets/Sone.icon --compile "$APP" --app-icon Sone --include-all-app-icons \
   --output-partial-info-plist "$OUT/sone-icon.plist" --platform "$SDK" \
   --target-device iphone --minimum-deployment-target "$IPHONEOS_DEPLOYMENT_TARGET" \
@@ -138,7 +119,6 @@ if [ "$MODE" = device ]; then
   echo "$ROOT/$APP"
   exit 0
 fi
-# An .ipa is a zip of Payload/Sone.app.
 rm -rf "$OUT/Payload" "$OUT/Sone.ipa"
 mkdir "$OUT/Payload"
 ditto "$APP" "$OUT/Payload/Sone.app"

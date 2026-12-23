@@ -1,10 +1,3 @@
-//! The Sound page (design.md 6.2): tone, then whatever the room's hardware offers.
-//!
-//! Bass and treble first. A home-theatre room adds `LOUDNESS` `NIGHT`
-//! `SPEECH` under a printed `HOME THEATRE` bracket and the surround channel row; any other room
-//! gets a `LOUDNESS` key over two columns. A stereo pair adds balance, a room with a sub the sub
-//! channel row. Capability comes from the view model, never from the room's name.
-
 use dial_kit::{
     layout::{BALANCE_PAD, BRACKET_ROW_GAP, FADER, GUTTER, PageLayout},
     vm::{Art, Channel, Control, Current, HomeTheatre, Intent, SoundPage},
@@ -20,17 +13,13 @@ use gpui::{AnyElement, Bounds, ElementId, IntoElement, Pixels, Styled as _, poin
 
 use crate::frame::{Frame, place};
 
-/// Bass is this much short of its two columns on the right, treble as far in from the left.
 const TONE_INSET: f32 = 6.;
-/// A channel row's picture box, the fader's start after it, and the lamp key.
 const PICTURE_BOX: f32 = 44.;
 const FADER_LEFT: f32 = PICTURE_BOX + 4.;
 const LAMP_W: f32 = 44.;
 const LAMP_GAP: f32 = 12.;
-/// Balance is inset this far at both ends, so its printed `L` and `R` stay on the page.
 const BALANCE_INSET: f32 = 12.;
 
-/// The page, in page coordinates.
 pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyElement> {
     let m = &frame.m;
     let sound = &current.sound;
@@ -66,8 +55,6 @@ pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyEle
     out
 }
 
-/// `LOUDNESS` `NIGHT` `SPEECH` under the bracket, then the surround channel row; and the
-/// bottom of the surround row.
 fn home_theatre_rows(
     frame: &Frame,
     sound: &SoundPage,
@@ -151,7 +138,6 @@ fn home_theatre_rows(
     (out, row + FADER)
 }
 
-/// `LOUDNESS` over two columns, and its bottom.
 fn loudness_row(
     frame: &Frame,
     sound: &SoundPage,
@@ -174,8 +160,6 @@ fn loudness_row(
     (vec![row], y + latch_h)
 }
 
-/// Balance for a stereo pair and the sub channel row for a room with a sub, under whatever the
-/// room's other rows end at `top`; any room can have either (design.md 6.2).
 fn pair_and_sub_rows(
     frame: &Frame,
     sound: &SoundPage,
@@ -228,11 +212,7 @@ fn pair_and_sub_rows(
     out
 }
 
-/// A page latch key: an icon over its legend, lit while on.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one call per latch reads as a table; a struct would only rename the arguments"
-)]
+#[expect(clippy::too_many_arguments)]
 fn latch(
     frame: &Frame,
     id: &'static str,
@@ -252,7 +232,6 @@ fn latch(
         .on_press(frame.emit.press(intent))
 }
 
-/// What a channel row shows and sends.
 struct ChannelRow {
     id: &'static str,
     label: &'static str,
@@ -260,14 +239,11 @@ struct ChannelRow {
     level: Control,
     lamp: Control,
     icon: Icon,
-    /// The fader's and the lamp's tooltips.
     tooltips: [&'static str; 2],
-    /// What the lamp key sends: the switch flipped.
     switch: Intent,
     gesture: fn(dial_kit::vm::Gesture<i8>) -> Intent,
 }
 
-/// A channel row's fader and lamp key (design.md 5.7); the caller draws the picture box.
 fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
     let dw = frame.m.dw;
     let fader_w = dw - px(FADER_LEFT + LAMP_W + LAMP_GAP);
@@ -296,7 +272,6 @@ fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
     ]
 }
 
-/// The x of column `i` inside the page.
 fn page_col(frame: &Frame, i: usize) -> Pixels {
     frame.m.col_x(i) - frame.m.col_x(0)
 }

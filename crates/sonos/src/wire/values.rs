@@ -1,5 +1,3 @@
-//! The text forms of state variables, shared by SOAP responses and GENA events.
-
 use crate::model::{Actions, Level, PlayMode, Repeat, Tone, TransportState, ValidModes, Volume};
 
 pub fn flag(text: &str) -> Option<bool> {
@@ -32,7 +30,6 @@ pub fn transport_state(text: &str) -> Option<TransportState> {
     }
 }
 
-/// `Set, Stop, Play`: unknown tokens (`Set`, `X_DLNA_SeekTime`) are ignored.
 pub fn actions(text: &str) -> Actions {
     let mut actions = Actions::default();
     for token in text.split(',').map(str::trim) {
@@ -61,7 +58,6 @@ pub fn play_mode(text: &str) -> Option<PlayMode> {
     Some(PlayMode { shuffle, repeat })
 }
 
-/// `SHUFFLE,REPEAT,REPEATONE,CROSSFADE`; empty for TV, line-in and Spotify Connect.
 pub fn valid_modes(text: &str) -> ValidModes {
     let mut valid = ValidModes::NONE;
     for token in text.split(',').map(str::trim) {

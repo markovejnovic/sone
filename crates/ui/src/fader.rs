@@ -1,24 +1,3 @@
-//! The fader (design.md section 5.6): tone, levels and balance on the Sound page.
-//!
-//! Drawn 40 pt tall at the width the caller gives: label top-left, value top-right, a 6 pt groove
-//! at y 21, a fill from the centre to the value, ticks under the groove with a taller one at the
-//! centre, and an 18 x 22 cap whose centre travels `width - 18`.
-//!
-//! Faders never jump. A press starts a relative drag ([`crate::gesture::Drag`]) that waits for
-//! 3 pt of travel, then follows the pointer at the groove's scale (⌥: a quarter). A click without
-//! travel steps 1 toward the click (⇧: 5); scrolling steps 1 per wheel notch or per 8 pt of
-//! trackpad travel; a double-click resets the fader to 0. Keyboard focus reaches a fader
-//! only by Tab (a drag leaves the arrows on the volume); while it has focus the arrows step 1
-//! (⇧: 5) through the actions [`bind_keys`] binds in [`KEY_CONTEXT`], and the cap shows the
-//! focus ring. A disabled fader is drawn at 40 % and takes no input.
-//!
-//! The fader reports through [`Fader::on_change`]: `Begin` and `End` bracket a drag, `Set`
-//! carries every new value of a drag, click, scroll or key. The pointer is followed with
-//! window-level listeners registered while painting, and the drag lives in keyed state, so it
-//! survives the re-render each change causes and continues outside the fader and the window.
-//! Discrete changes (keys, clicks, the household's events) ease the cap over 100 ms; drags and
-//! scrolls move it at once.
-
 use std::{
     fmt,
     rc::Rc,
@@ -44,24 +23,10 @@ use crate::{
     tooltip::Tooltip,
 };
 
-actions!(
-    fader,
-    [
-        /// Steps the focused fader down by 1.
-        Decrease,
-        /// Steps the focused fader up by 1.
-        Increase,
-        /// Steps the focused fader down by 5.
-        DecreaseMore,
-        /// Steps the focused fader up by 5.
-        IncreaseMore,
-    ]
-);
+actions!(fader, [Decrease, Increase, DecreaseMore, IncreaseMore,]);
 
-/// The key context a fader sets while it has focus; its arrow bindings win over the screen's.
 pub const KEY_CONTEXT: &str = "Fader";
 
-/// Binds ← ↓ and → ↑ (⇧ for 5) to the focused fader.
 pub fn bind_keys(cx: &mut App) {
     let context = Some(KEY_CONTEXT);
     cx.bind_keys([
@@ -76,28 +41,20 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// A fader's height.
 pub const HEIGHT: Pixels = px(40.);
 pub(crate) const CAP_W: f32 = 18.;
 pub(crate) const CAP_H: f32 = 22.;
 const GROOVE_Y: f32 = 21.;
 const GROOVE_H: f32 = 6.;
 const TICK_Y: f32 = GROOVE_Y + 11.;
-/// The balance letters sit this far outside the fader's ends.
 const END_OUTSET: f32 = 11.;
 const EASE: Duration = Duration::from_millis(100);
-/// After a drag or scroll event, value changes are the pointer's and move the cap at once.
 const QUIET_AFTER_INPUT: Duration = Duration::from_millis(250);
 
-/// What a fader adjusts, which sets its range, ticks and value text; every scale is signed,
-/// with 0 at its centre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scale {
-    /// Bass and treble: -10..10, eleven ticks, signed.
     Tone,
-    /// Surround and sub level: -15..15, seven ticks, signed.
     Level,
-    /// -10..10, eleven ticks, `Centre` / `L 4` / `R 4`, with `L` and `R` printed at the ends.
     Balance,
 }
 
@@ -117,7 +74,6 @@ impl Scale {
         }
     }
 
-    /// How `value` reads in the fader's top-right corner.
     #[must_use]
     pub fn text(self, value: i16) -> SharedString {
         match self {
@@ -134,7 +90,6 @@ impl Scale {
         }
     }
 
-    /// Where `value` sits along the cap's travel, `0..=1`.
     fn fraction(self, value: i16) -> f32 {
         let (min, max) = self.range();
         f32::from(value.clamp(min, max) - min) / f32::from(max - min)
@@ -143,7 +98,6 @@ impl Scale {
 
 type OnChange = Rc<dyn Fn(Gesture<i16>, &mut Window, &mut App)>;
 
-/// A fader; see the module docs.
 #[derive(IntoElement)]
 pub struct Fader {
     id: ElementId,
@@ -159,7 +113,6 @@ pub struct Fader {
 }
 
 impl Fader {
-    /// A fader `width` wide over `scale`, showing `value` (clamped to the scale).
     #[must_use]
     pub fn new(id: impl Into<ElementId>, scale: Scale, width: Pixels, value: i16) -> Self {
         let (min, max) = scale.range();
@@ -177,54 +130,45 @@ impl Fader {
         }
     }
 
-    /// A -10..10 bass or treble fader.
     #[must_use]
     pub fn tone(id: impl Into<ElementId>, width: Pixels, value: i8) -> Self {
         Self::new(id, Scale::Tone, width, i16::from(value))
     }
 
-    /// A -15..15 surround or sub level fader.
     #[must_use]
     pub fn level(id: impl Into<ElementId>, width: Pixels, value: i8) -> Self {
         Self::new(id, Scale::Level, width, i16::from(value))
     }
 
-    /// The -10..10 balance fader of a stereo pair.
     #[must_use]
     pub fn balance(id: impl Into<ElementId>, width: Pixels, value: i8) -> Self {
         Self::new(id, Scale::Balance, width, i16::from(value))
     }
 
-    /// The label, in capitals (`BASS`, `SURROUND LEVEL`).
     #[must_use]
     pub fn label(mut self, text: impl Into<SharedString>) -> Self {
         self.label = Some(text.into());
         self
     }
 
-    /// Draws at 40 % and ignores input (a level whose channel is off).
     #[must_use]
     pub const fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    /// Flashes the cap twice from `since` (a failed write), if given.
     #[must_use]
     pub const fn flash(mut self, since: Option<Instant>) -> Self {
         self.flash = since;
         self
     }
 
-    /// The tooltip (`Bass`, `Surround level`).
     #[must_use]
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
         self
     }
 
-    /// Reports drags, clicks, scrolls and keys as gestures in the value type the caller holds
-    /// (`i8` for tone, levels and balance).
     #[must_use]
     pub fn on_change<T: TryFrom<i16> + 'static>(
         mut self,
@@ -264,21 +208,16 @@ impl Styled for Fader {
     }
 }
 
-/// A fader's input between frames.
 #[derive(Default)]
 struct Input {
     drag: Option<Drag>,
-    /// The second press of a double-click reset; its release is not a click.
     swallow_release: bool,
     scroll: ScrollSteps,
-    /// The last value sent and the value shown when it was sent.
     echo: Option<(i16, i16)>,
     quiet_until: Option<Instant>,
 }
 
 impl Input {
-    /// The value input builds on: the last one sent while the fader still shows the value it
-    /// showed then (several events can arrive within one frame), else the value shown.
     const fn base(&self, shown: i16) -> i16 {
         match self.echo {
             Some((sent, over)) if over == shown => sent,
@@ -291,7 +230,6 @@ impl Input {
     }
 }
 
-/// Everything a pointer or key handler needs to turn input into a value.
 #[derive(Clone)]
 struct Feel {
     scale: Scale,
@@ -301,7 +239,6 @@ struct Feel {
 }
 
 impl Feel {
-    /// Sends `value` if it differs from what input last built on.
     fn send(&self, value: i16, window: &mut Window, cx: &mut App) {
         let (min, max) = self.scale.range();
         let value = value.clamp(min, max);
@@ -420,13 +357,10 @@ impl RenderOnce for Fader {
     }
 }
 
-/// The fader's drawn parts at one moment.
 struct Face {
     scale: Scale,
     width: f32,
-    /// Where the cap stands, `0..=1` of its travel.
     fraction: f32,
-    /// The keyboard focus ring around the cap.
     ring: bool,
     flashing: bool,
     scale_factor: f32,
@@ -437,7 +371,6 @@ impl Face {
         (self.width - CAP_W).max(0.)
     }
 
-    /// The x of the cap's centre at `fraction`.
     fn centre(&self, fraction: f32) -> f32 {
         fraction.mul_add(self.travel(), CAP_W / 2.)
     }
@@ -478,7 +411,6 @@ impl Face {
     }
 
     fn fill(&self, theme: &Theme) -> Option<Div> {
-        // The fill starts at 0, the centre.
         let zero = self.centre(self.scale.fraction(0));
         let value = self.centre(self.fraction);
         let (left, right) = (zero.min(value), zero.max(value));
@@ -536,8 +468,6 @@ impl Face {
     }
 }
 
-/// A slider's cap, 18 x 22 and absolutely positioned: the fader's and the ruler's. It flashes
-/// vermilion after a failed write and shows the focus ring when asked.
 pub(crate) fn knob(theme: &Theme, flashing: bool, ring: bool) -> Div {
     let (top, bot) = if flashing {
         (theme.led_on, theme.led_on)
@@ -571,7 +501,6 @@ pub(crate) fn knob(theme: &Theme, flashing: bool, ring: bool) -> Div {
         )
 }
 
-/// The pointer layer over the whole fader: press, drag, click, double-click and scroll.
 fn pointer(feel: Feel, fraction: f32) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -584,8 +513,6 @@ fn pointer(feel: Feel, fraction: f32) -> impl IntoElement {
                         && event.button == MouseButton::Left
                         && hitbox.is_hovered(window)
                     {
-                        // Stopping here also keeps GPUI from focusing the fader: focus moves
-                        // by Tab only, so a drag leaves the arrows on the volume.
                         cx.stop_propagation();
                         feel.press(event, groove, window, cx);
                     }
@@ -620,12 +547,9 @@ fn pointer(feel: Feel, fraction: f32) -> impl IntoElement {
     .size_full()
 }
 
-/// The fader's scale in window coordinates, for one frame.
 #[derive(Clone, Copy, Debug)]
 struct Groove {
-    /// Value units per point of travel.
     rate: f32,
-    /// The x of the cap's centre, which a click steps toward.
     marker: f32,
 }
 
@@ -641,7 +565,6 @@ impl Groove {
 }
 
 impl Feel {
-    /// A press starts a relative drag; the second press of a double-click resets the fader to 0.
     fn press(&self, event: &MouseDownEvent, groove: Groove, window: &mut Window, cx: &mut App) {
         if event.click_count >= 2 {
             self.input.update(cx, |input, _| {
@@ -679,7 +602,6 @@ impl Feel {
         self.send(settle(value, min, max), window, cx);
     }
 
-    /// Ends a drag, or turns a press without travel into a step toward the click.
     fn release(&self, event: &MouseUpEvent, groove: Groove, window: &mut Window, cx: &mut App) {
         let (drag, swallowed) = self.input.update(cx, |input, _| {
             (
@@ -751,7 +673,6 @@ mod tests {
         assert!((scale.fraction(value) - expected).abs() < 1e-6);
     }
 
-    /// Several events inside one frame build on each other rather than on the stale frame.
     #[rstest]
     #[case::nothing_sent(None, 40, 40)]
     #[case::sent_not_shown_yet(Some((41, 40)), 40, 41)]

@@ -1,13 +1,4 @@
-//! Screens drawn offscreen as dial draws them (CoreText shaping, Metal) and judged by their
-//! pixels: where the digits, the caret, a caption, an LED or an ellipsis actually land.
-//!
-//! Regions come from `dial_kit::layout`, in window points; the test window draws 2 device
-//! pixels per point. `DIAL_TEST_SHOTS=<dir>` also writes every frame there as a PNG.
-
-#![expect(
-    clippy::panic,
-    reason = "a frame without what a test looks for fails it, naming what it found"
-)]
+#![expect(clippy::panic)]
 
 use std::sync::Arc;
 
@@ -28,7 +19,6 @@ use gpui::{
 };
 use rstest::rstest;
 
-/// Device pixels per point in the test window.
 const SCALE: f32 = 2.;
 const LONG_TITLE: &str = "An Extraordinarily Long Song Title That Goes On (Remastered 2011)";
 const LONG_ARTIST: &str = "The Long Named Orchestra and Friends of the Orchestra";
@@ -45,7 +35,6 @@ impl Render for Harness {
     }
 }
 
-/// A rectangle in window points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Area {
     left: f32,
@@ -55,7 +44,6 @@ struct Area {
 }
 
 impl Area {
-    /// `bounds` in window coordinates.
     fn in_window(bounds: Bounds<Pixels>) -> Self {
         let left = f32::from(bounds.origin.x);
         let top = f32::from(bounds.origin.y);
@@ -67,7 +55,6 @@ impl Area {
         }
     }
 
-    /// `bounds` in the display body's coordinates, in the window.
     fn in_display(bounds: Bounds<Pixels>) -> Self {
         let (x, y) = (f32::from(MARGIN), f32::from(TITLE_STRIP));
         let left = f32::from(bounds.origin.x) + x;
@@ -85,17 +72,13 @@ impl Area {
     }
 }
 
-/// One frame of a light window.
 struct Shot {
     rgba: Vec<u8>,
     width: usize,
 }
 
 impl Shot {
-    #[expect(
-        clippy::expect_used,
-        reason = "a frame that cannot be drawn fails the test"
-    )]
+    #[expect(clippy::expect_used)]
     fn take(name: &str, vm: Vm, (w, h): (f32, f32)) -> Self {
         let text: Arc<dyn PlatformTextSystem> =
             Arc::new(gpui_platform_apple::AppleTextSystem::new());
@@ -132,11 +115,7 @@ impl Shot {
         }
     }
 
-    /// The window points of every pixel in `area` that `is` picks.
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "frames are under a thousand points across, exact in f32"
-    )]
+    #[expect(clippy::cast_precision_loss)]
     fn find(&self, area: Area, is: impl Fn([f32; 3]) -> bool) -> Vec<(f32, f32)> {
         self.rgba
             .as_chunks::<4>()
@@ -154,7 +133,6 @@ impl Shot {
             .collect()
     }
 
-    /// The bounds of [`Self::find`], with each pixel's far edges.
     fn ink(&self, area: Area, is: impl Fn([f32; 3]) -> bool) -> Option<Area> {
         bounds_of(&self.find(area, is))
     }
@@ -185,8 +163,6 @@ fn luma([r, g, b]: [f32; 3]) -> f32 {
     0.0722f32.mul_add(b, 0.2126f32.mul_add(r, 0.7152 * g))
 }
 
-/// Grey past halfway from `paper` to `ink`: the body of text set in `ink`, dark on light or light
-/// on dark.
 fn inked(paper: Hsla, ink: Hsla) -> impl Fn([f32; 3]) -> bool {
     let (paper, ink) = (luma(rgb(paper)), luma(rgb(ink)));
     let mid = f32::midpoint(paper, ink);
@@ -197,13 +173,10 @@ fn inked(paper: Hsla, ink: Hsla) -> impl Fn([f32; 3]) -> bool {
     }
 }
 
-/// Within a few steps of `colour`: an LED's or the caret's lit core.
 fn near(colour: Hsla) -> impl Fn([f32; 3]) -> bool {
     within(colour, 40.)
 }
 
-/// The solid core of glyphs set in `colour`; the darkest grey of a speaker picture is about 70
-/// away from `ink`, so digits drawn over a picture are told from it.
 fn solid(colour: Hsla) -> impl Fn([f32; 3]) -> bool {
     within(colour, 16.)
 }
@@ -220,25 +193,23 @@ fn within(colour: Hsla, distance: f32) -> impl Fn([f32; 3]) -> bool {
     }
 }
 
-#[expect(clippy::expect_used, reason = "every name passed is a fixture")]
+#[expect(clippy::expect_used)]
 fn fixture(name: &str) -> Vm {
     fixtures::fixture(name).expect("a fixture by that name")
 }
 
-#[expect(clippy::expect_used, reason = "every fixture used here has a room")]
+#[expect(clippy::expect_used)]
 const fn current(vm: &mut Vm) -> &mut Current {
     vm.current.as_mut().expect("the fixture has a current room")
 }
 
-/// `main` (Living Room at 40) changed by `edit`.
 fn main_with(edit: impl FnOnce(&mut Current)) -> Vm {
     let mut vm = fixture("main");
     edit(current(&mut vm));
     vm
 }
 
-/// The display's numeral and now-playing line for `vm` on the keypad screen.
-#[expect(clippy::expect_used, reason = "every fixture used here has a room")]
+#[expect(clippy::expect_used)]
 fn full_readout(vm: &Vm, (w, h): (f32, f32)) -> (Numeral, Area) {
     let m = metrics(size(px(w), px(h)));
     let art = vm.current.as_ref().expect("a current room").art;
@@ -249,20 +220,13 @@ fn full_readout(vm: &Vm, (w, h): (f32, f32)) -> (Numeral, Area) {
     (numeral, Area::in_display(line))
 }
 
-/// The layout of the page `vm` has open, in a window `m` lays out.
-#[expect(
-    clippy::expect_used,
-    reason = "every fixture used here has a room and a page"
-)]
+#[expect(clippy::expect_used)]
 fn open_page(vm: &Vm, m: &Metrics) -> PageLayout {
     let current = vm.current.as_ref().expect("a current room");
     page_layout(m, PageShape::of(current, vm.page).expect("a page is open"))
 }
 
-/// Where the digits sit: the two-digit box and 12 pt left of it. The layout keeps the picture
-/// 14 pt clear of the box (design.md 2.4), so any ink there is the readout's.
 fn digits_area(numeral: &Numeral) -> Area {
-    /// How far left of the box a readout that overflows it shows.
     const OVERFLOW: f32 = 12.;
     let mut area = Area::in_display(Bounds::new(
         gpui::point(numeral.right - numeral.width, numeral.top),
@@ -273,7 +237,6 @@ fn digits_area(numeral: &Numeral) -> Area {
     area
 }
 
-/// Under the digits, down to the now-playing line: the caption's band.
 fn caption_area(numeral: &Numeral, line: Area) -> Area {
     let digits = digits_area(numeral);
     Area {
@@ -283,10 +246,7 @@ fn caption_area(numeral: &Numeral, line: Area) -> Area {
     }
 }
 
-/// Whether text ends in `…`: the last 3 pt of its ink are one dot on the baseline, not part of
-/// a letter.
 fn ends_in_an_ellipsis(ink: &[(f32, f32)]) -> bool {
-    /// A 13 pt dot is under 2 pt tall; the shortest letter is a 6 pt x-height.
     const DOT_MAX: f32 = 2.5;
     let Some(text) = bounds_of(ink) else {
         return false;
@@ -307,9 +267,6 @@ fn typed(digits: &'static str) -> Vm {
     vm
 }
 
-/// Typing a volume, the caret stands with its foot 0.08 em under the digits' baseline and its
-/// top a little under theirs, as the mock sets it (design.md 5.9). A baseline worked out with
-/// CoreText's negative descent hangs it a quarter em low.
 #[rstest]
 #[case::default_size((320., 540.))]
 #[case::smallest((300., 480.))]
@@ -340,9 +297,6 @@ fn caret_stands_on_the_digits_baseline(#[case] window: (f32, f32)) {
     );
 }
 
-/// The caption stays where it is under `40`, whatever the numeral shows (design.md 2.4):
-/// `GROUP VOLUME` under `100` where it is under `40`, and the `⏎` hint under a typed `100` where
-/// it is under a typed `3`.
 #[rstest]
 #[case::typed_hundred(typed("100"), typed("3"), (320., 540.))]
 #[case::typed_hundred_smallest(typed("100"), typed("3"), (300., 480.))]
@@ -369,7 +323,6 @@ fn caption_stays_put(#[case] vm: Vm, #[case] reference: Vm, #[case] window: (f32
     );
 }
 
-/// `main` grouped, so the numeral carries `GROUP VOLUME`, at `value`.
 fn grouped_at(value: u8) -> Vm {
     main_with(|room| {
         room.level.value = Some(value);
@@ -377,8 +330,6 @@ fn grouped_at(value: u8) -> Vm {
     })
 }
 
-/// `100`, set or typed, keeps the baseline of `40` and fits the two-digit box the picture is
-/// sized around, so it never runs into the picture (design.md 2.4).
 #[rstest]
 #[case::set((320., 540.), None)]
 #[case::set_smallest((300., 480.), None)]
@@ -396,9 +347,6 @@ fn hundred_fits_the_two_digit_box(#[case] window: (f32, f32), #[case] entry: Opt
     let theme = Theme::dark();
     let hundred = reading(100, entry);
     let (numeral, _) = full_readout(&hundred, window);
-    // The whole width, so a `1` set too large is seen even where it lands on the picture. The
-    // picture's light cap is near `ink` on the dark face, so `100` is what its shot has and
-    // the shot of `40` does not.
     let area = Area {
         left: f32::from(MARGIN),
         ..digits_area(&numeral)
@@ -430,9 +378,6 @@ fn hundred_fits_the_two_digit_box(#[case] window: (f32, f32), #[case] entry: Opt
     );
 }
 
-/// A title or artist too long for the now-playing line ends in a whole ellipsis, never in a
-/// letter cut at the line's edge. The title is Semibold and the rest Regular; ellipsising both
-/// as one run measures the title too narrow.
 #[rstest]
 #[case::tag_smallest(Some(SourceTag::Spotify), LONG_TITLE, (300., 480.))]
 #[case::tag_wide_short(Some(SourceTag::AirPlay), LONG_TITLE, (380., 480.))]
@@ -465,18 +410,13 @@ fn long_line_ends_in_an_ellipsis(
     );
 }
 
-/// A title that fits the line with too little room after it for the rest's first letter and `…`
-/// shows alone: what follows it is at least that, or nothing, never a lone or clipped `…` that
-/// reads as a cut title.
 #[rstest]
 #[case::ever("Wide Wonderful Wanderings Ever")]
 #[case::eve("Wide Wonderful Wanderings Eve")]
 #[case::ev("Wide Wonderful Wanderings Ev")]
 #[case::e("Wide Wonderful Wanderings E")]
 fn a_fitting_title_keeps_the_rest_only_with_a_letter_of_it(#[case] title: &'static str) {
-    /// Past the title's solid ink: its last letter's soft edge, short of the rest's leading space.
     const EDGE: f32 = 1.5;
-    /// `M…` inked at 13 pt, with room to spare.
     const LETTER_AND_ELLIPSIS: f32 = 14.;
     let window = (320., 540.);
     let theme = Theme::dark();
@@ -506,8 +446,6 @@ fn a_fitting_title_keeps_the_rest_only_with_a_letter_of_it(#[case] title: &'stat
     );
 }
 
-/// A grouped room's name in the title row gives up its own letters before `+ Kitchen`, which
-/// follows the cut name a space after it: `Downstairs Li… + Kitchen`.
 #[rstest]
 #[case::smallest((300., 480.))]
 #[case::default_size((320., 540.))]
@@ -519,14 +457,11 @@ fn header_name_keeps_the_members(#[case] window: (f32, f32)) {
     name_then_members(&shot, name_row, 7.5);
 }
 
-/// A grouped room's header drops its flags before its name goes under 96 pt (design.md 5.1): the
-/// members beside the name never count toward those 96.
 #[rstest]
 #[case::default_size(&["MUTE", "NIGHT", "SPEECH"], (320., 540.))]
 #[case::smallest(&["MUTE", "NIGHT", "SPEECH"], (300., 480.))]
 #[case::smallest_night(&["NIGHT"], (300., 480.))]
 fn header_flags_give_way_to_the_name(#[case] flags: &[&'static str], #[case] window: (f32, f32)) {
-    /// `Living Room` in Semibold at the header's size is about 85 pt; `Living R…` is under 70.
     const WHOLE_NAME: f32 = 80.;
     let theme = Theme::dark();
     let mut vm = fixture("grouped");
@@ -543,10 +478,7 @@ fn header_flags_give_way_to_the_name(#[case] flags: &[&'static str], #[case] win
     );
 }
 
-/// The name in `row` ends in the members, Medium `ink-2`, no further after the name's last letter
-/// than `space`: a space and the side bearings around it, at the name's size.
 fn name_then_members(shot: &Shot, row: Area, space: f32) {
-    /// The members' last few points.
     const MEMBERS: f32 = 8.;
     let theme = Theme::dark();
     let ink = shot.find(row, inked(theme.display, theme.ink_2));
@@ -567,7 +499,6 @@ fn name_then_members(shot: &Shot, row: Area, space: f32) {
     assert!(widest <= space, "a {widest} pt gap in the name row");
 }
 
-/// The widest run of columns without ink between the first and the last inked column.
 fn widest_gap(ink: &[(f32, f32)]) -> f32 {
     let mut columns: Vec<f32> = ink.iter().map(|(x, _)| *x).collect();
     columns.sort_by(f32::total_cmp);
@@ -577,14 +508,11 @@ fn widest_gap(ink: &[(f32, f32)]) -> f32 {
         .fold(0., f32::max)
 }
 
-/// A home-theatre room with a sub draws its sub channel row in the last row the layout reserves
-/// for the Sound page: the sub's lamp key lit at the right edge (design.md 6.2).
 #[rstest]
 #[case::default_size((320., 540.))]
 #[case::smallest((300., 480.))]
 #[case::largest((380., 660.))]
 fn sub_row_shows_on_a_home_theatre_sound_page(#[case] window: (f32, f32)) {
-    /// A channel row's lamp key, at the right edge of the page.
     const LAMP_W: f32 = 44.;
     let theme = Theme::dark();
     let mut vm = fixture("sound");

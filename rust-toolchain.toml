@@ -1,7 +1,5 @@
 [toolchain]
-# The default nightly cannot build gpui-macros (E0658, `trim_prefix`).
 channel = "1.100.0"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
-# The iPhone simulator and device builds (tools/bundle-ios.sh).
 targets = ["aarch64-apple-ios-sim", "aarch64-apple-ios"]

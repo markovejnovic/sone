@@ -1,24 +1,10 @@
-//! Write coalescing for one control of one player.
-//!
-//! A slot holds at most one pending write and at most one request in flight. Pushes merge into the
-//! pending write ([`Coalesce`]: the latest value wins, steps add up, a set replaces queued steps),
-//! and a send needs both the previous request answered and [`FLOOR`] since the previous send. So
-//! a drag costs at most one request per 50 ms, nothing waits on a timer once the gesture stops,
-//! and the final value always goes out.
-//!
-//! Laws, checked by the property test below: at most one request in flight; sends at least
-//! [`FLOOR`] apart; the last value pushed is the last value sent; pushes spanning `d` cost at most
-//! `1 + ceil(d / FLOOR)` sends.
-
 use std::time::{Duration, Instant};
 
 use crate::command::Change;
 use crate::model::Volume;
 
-/// The shortest gap between two sends from one slot (at most 20 a second).
 pub const FLOOR: Duration = Duration::from_millis(50);
 
-/// How a later write folds into a pending one.
 pub trait Coalesce: Sized {
     #[must_use]
     fn coalesce(self, later: Self) -> Self;
@@ -36,11 +22,8 @@ impl Coalesce for Change<Volume> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ready<W> {
-    /// Send this now; the slot is in flight until [`Slot::complete`].
     Send(W),
-    /// A write is pending but the floor holds it until then.
     Wait(Instant),
-    /// Nothing to send, or a request is in flight and its completion will wake the slot.
     Idle,
 }
 
@@ -90,7 +73,6 @@ impl<W: Coalesce> Slot<W> {
         self.in_flight = false;
     }
 
-    /// A write is pending or in flight.
     pub const fn is_busy(&self) -> bool {
         self.in_flight || self.pending.is_some()
     }
@@ -139,9 +121,6 @@ mod tests {
         assert_eq!(slot.ready(start + FLOOR), Ready::Send(set(2)));
     }
 
-    /// A burst of pushes `(at_ms, value)` against a player answering each request after `rtt_ms`.
-    /// Returns every send as `(at_ms, value)`. At one instant pushes land first, then completions,
-    /// then the slot is asked for a send, as the actor drains its channel before pumping slots.
     fn simulate(pushes: &[(u64, u8)], rtt_ms: &[u64]) -> Vec<(u64, u8)> {
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);

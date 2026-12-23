@@ -1,14 +1,7 @@
-// The Metal floor: the peak footprint of a process that does nothing but clear one render target
-// the size of dial's largest window, once. Any Metal draw on this Mac costs about this much
-// (the driver's own pool), so tools/budgets.sh holds dial's peak to a share above it.
-//
-// usage: swiftc -O tools/metal-floor.swift -o metal-floor && ./metal-floor
-// prints: `floor <peak MB> MB, <current MB> MB 2 s later`
 import Darwin
 import Foundation
 import Metal
 
-/// The footprint now and its peak, in MB, as `footprint` reports phys_footprint.
 func footprint() -> (now: Double, peak: Double) {
     var info = rusage_info_v4()
     _ = withUnsafeMutablePointer(to: &info) { pointer in
@@ -23,7 +16,6 @@ guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeComman
     FileHandle.standardError.write("metal-floor: no Metal device\n".data(using: .utf8)!)
     exit(1)
 }
-// 380 x 660 points at 2x, dial's largest window.
 let target = MTLTextureDescriptor.texture2DDescriptor(
     pixelFormat: .bgra8Unorm, width: 760, height: 1320, mipmapped: false)
 target.usage = [.renderTarget]

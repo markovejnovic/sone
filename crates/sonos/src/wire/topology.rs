@@ -1,14 +1,3 @@
-//! `ZoneGroupState`: players, rooms, groups and bonds, by the rules of sonos.md section 4.2.
-//!
-//! Every `ZoneGroupMember` and every `Satellite` nested in one is a player. A member without
-//! `Invisible="1"` is a room, named for its visible player. A pair is a `ChannelMapSet` with
-//! `LF,LF` and `RF,RF`; a sub is `:SW` in either map; surrounds are the `Satellite` elements
-//! whose own `HTSatChanMapSet` entry is `LR` or `RR` (a soundbar's bonded sub can be a satellite
-//! too, at `SW`).
-//! Player addresses come from `Location`, host and port, so tests can point them at 127.0.0.1.
-//! Players list members in their own order, so everything is sorted by id: two players describing
-//! the same household produce equal values.
-
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 use log::warn;
@@ -20,7 +9,6 @@ const UPNP_PORT: u16 = 1400;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Topology {
-    /// Every player, hidden ones included.
     pub players: Vec<Player>,
     pub rooms: Vec<RoomTopology>,
     pub groups: Vec<GroupTopology>,
@@ -39,10 +27,8 @@ pub struct RoomTopology {
     pub id: RoomId,
     pub name: String,
     pub group: GroupId,
-    /// The visible player's address.
     pub addr: SocketAddrV4,
     pub pair: bool,
-    /// Home-theatre surrounds; a satellite at `SW` is the sub, not one of these.
     pub satellites: Vec<PlayerId>,
     pub sub: bool,
 }
@@ -51,7 +37,6 @@ pub struct RoomTopology {
 pub struct GroupTopology {
     pub id: GroupId,
     pub coordinator: RoomId,
-    /// Visible members, by id.
     pub members: Vec<RoomId>,
 }
 
@@ -63,8 +48,6 @@ pub enum TopologyError {
     NoZoneGroups,
 }
 
-/// Parse the (unescaped) `ZoneGroupState` document; a member or group that breaks the rules is
-/// skipped with a warning.
 pub fn parse(xml: &str) -> Result<Topology, TopologyError> {
     let doc = roxmltree::Document::parse(xml)?;
     let zone_groups =
@@ -171,8 +154,6 @@ fn player(node: Node<'_, '_>, satellite: bool) -> Option<Player> {
     })
 }
 
-/// A satellite is a surround unless an `HTSatChanMapSet` (its own or its primary's) puts it at
-/// `SW`; one no map lists counts as a surround.
 fn is_surround<'a, 'input: 'a>(
     satellite: &PlayerId,
     nodes: impl IntoIterator<Item = Node<'a, 'input>>,
@@ -217,7 +198,6 @@ fn room(
     }
 }
 
-/// `http://192.0.2.13:1400/xml/device_description.xml` → `192.0.2.13:1400`.
 pub fn location_addr(location: &str) -> Option<SocketAddrV4> {
     let authority = location.strip_prefix("http://")?.split('/').next()?;
     match authority.split_once(':') {
@@ -310,8 +290,6 @@ mod tests {
         );
     }
 
-    /// A soundbar's bonded sub listed as a satellite at `SW` is the sub, not a third surround:
-    /// counting it labelled the room `Playbar + 3 Play:1`.
     #[rstest]
     #[case::sub_as_satellite("RINCON_S1:SW", true, 2)]
     #[case::three_surrounds("RINCON_S1:LR", false, 3)]
@@ -356,7 +334,6 @@ mod tests {
 
     #[test]
     fn the_soap_envelope_unescapes_to_the_same_topology() {
-        // The capture ends with curl's `[HTTP 200 0.031851s]` line.
         let raw = fixture_text("zgs_raw.xml");
         let envelope = raw.lines().next().unwrap();
         let args = soap::parse_response(200, envelope, "GetZoneGroupState").unwrap();
@@ -367,8 +344,6 @@ mod tests {
         );
     }
 
-    /// Each player lists the members of a group in its own order; the household must not see a
-    /// change (and re-read everything) when the same topology arrives from another player.
     #[test]
     fn member_order_does_not_matter() {
         let member = |id: &str, invisible: &str| {
@@ -390,9 +365,6 @@ mod tests {
         assert_eq!(parse(&document([right, left])).unwrap(), from_left);
     }
 
-    /// The same goes for a soundbar's surrounds, which a satellite lists itself first: the
-    /// topology read from it must equal the host's, or the host's first event looks like a change
-    /// and moves the room's first surround (the one described for its makeup).
     #[test]
     fn satellite_order_does_not_matter() {
         let satellite = |id: &str, channel: &str| {

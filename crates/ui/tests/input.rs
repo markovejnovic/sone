@@ -1,9 +1,3 @@
-//! The controls under real GPUI input: presses, drags, clicks, scrolls, keys and the hold
-//! repeat's timer, dispatched through a test window on GPUI's test clock.
-//!
-//! The pure maths behind them is tested in `gesture`; these tests prove the wiring: that a
-//! control turns window events into the right gestures, and nothing else.
-
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use dial_kit::{theme::Theme, vm::Gesture};
@@ -22,7 +16,6 @@ use gpui::{
 
 actions!(harness, [FocusNext]);
 
-/// What a control reported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Report {
     Pressed,
@@ -48,7 +41,6 @@ impl Log {
 
 type Build = Box<dyn Fn(&Log) -> AnyElement>;
 
-/// One control in a window that holds focus and moves it with Tab.
 struct Harness {
     build: Build,
     log: Log,
@@ -65,7 +57,6 @@ impl Render for Harness {
     }
 }
 
-/// Opens a window drawing `build`'s control, focused on its root.
 fn open(
     cx: &mut TestAppContext,
     build: impl Fn(&Log) -> AnyElement + 'static,
@@ -102,8 +93,6 @@ fn shift() -> Modifiers {
 
 const LEFT: MouseButton = MouseButton::Left;
 
-/// A tone fader at (20, 20), 200 wide: its cap travels 182 pt, so 9.1 pt per step, and at 0
-/// its centre is at (120, 44).
 fn tone_fader(value: i8, disabled: bool) -> impl Fn(&Log) -> AnyElement {
     move |log| {
         let log = log.clone();
@@ -124,7 +113,6 @@ fn fader_drags_only_after_three_points(cx: &mut TestAppContext) {
     cx.simulate_mouse_down(at(120., 44.), LEFT, Modifiers::default());
     cx.simulate_mouse_move(at(122.9, 44.), LEFT, Modifiers::default());
     assert_eq!(log.take(), []);
-    // 30 pt of travel, less the 3 pt threshold: 27 / 9.1 = 2.97 steps.
     cx.simulate_mouse_move(at(150., 44.), LEFT, Modifiers::default());
     cx.simulate_mouse_up(at(150., 44.), LEFT, Modifiers::default());
     assert_eq!(
@@ -137,7 +125,6 @@ fn fader_drags_only_after_three_points(cx: &mut TestAppContext) {
     );
 }
 
-/// The drag follows the pointer outside the fader and the window, and is clamped to the range.
 #[gpui::test]
 fn fader_drag_continues_outside_and_clamps(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, tone_fader(0, false));
@@ -194,7 +181,6 @@ fn fader_scrolls_a_step_per_notch(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Tone(Gesture::Set(1))]);
 }
 
-/// A trackpad scroll up by `points` at `position`, in `phase`.
 fn trackpad(cx: &mut VisualTestContext, position: Point<Pixels>, points: f32, phase: TouchPhase) {
     cx.simulate_event(ScrollEvent {
         position,
@@ -204,8 +190,6 @@ fn trackpad(cx: &mut VisualTestContext, position: Point<Pixels>, points: f32, ph
     });
 }
 
-/// A flick at `position`: 34 pt under the fingers, then the momentum macOS sends after they
-/// lift, which GPUI reports as plain moves, one frame apart.
 fn flick(cx: &mut VisualTestContext, position: Point<Pixels>) {
     const FRAME: Duration = Duration::from_millis(16);
     cx.simulate_mouse_move(position, None, Modifiers::default());
@@ -243,7 +227,6 @@ fn disabled_fader_ignores_input(cx: &mut TestAppContext) {
     assert_eq!(log.take(), []);
 }
 
-/// Several steps within one frame build on each other, not on the stale value drawn.
 #[gpui::test]
 fn tabbed_fader_steps_with_the_arrows(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, tone_fader(0, false));
@@ -264,7 +247,6 @@ fn tabbed_fader_steps_with_the_arrows(cx: &mut TestAppContext) {
     );
 }
 
-/// A click never takes keyboard focus, so the arrows stay with the screen after a drag.
 #[gpui::test]
 fn clicking_a_fader_leaves_the_arrows_alone(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, tone_fader(0, false));
@@ -273,7 +255,6 @@ fn clicking_a_fader_leaves_the_arrows_alone(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Tone(Gesture::Set(-1))]);
 }
 
-/// A raised key at (20, 20), 68 x 57, logging presses; or a hold key logging steps.
 fn key(hold: bool, disabled: bool) -> impl Fn(&Log) -> AnyElement {
     move |log| {
         let log = log.clone();
@@ -312,7 +293,6 @@ fn dragging_off_a_key_cancels_it(cx: &mut TestAppContext) {
     assert_eq!(log.take(), []);
 }
 
-/// A click never takes keyboard focus: Return after it goes to the screen, not the key.
 #[gpui::test]
 fn clicking_a_key_leaves_focus_alone(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, key(false, false));
@@ -331,7 +311,6 @@ fn disabled_key_ignores_presses(cx: &mut TestAppContext) {
     assert_eq!(log.take(), []);
 }
 
-/// Return activates a key only once Tab has given it focus; GPUI clicks on the key-up.
 #[gpui::test]
 fn return_activates_the_tabbed_key(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, key(false, false));
@@ -341,8 +320,6 @@ fn return_activates_the_tabbed_key(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Pressed]);
 }
 
-/// `-` and `+`: a step on the press, the first repeat after 400 ms, then one every 80 ms, two
-/// per step from 1.5 s, and nothing after the release.
 #[gpui::test]
 fn held_key_repeats_and_speeds_up(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, key(true, false));
@@ -355,7 +332,6 @@ fn held_key_repeats_and_speeds_up(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Held(1)]);
     clock.advance_clock(Duration::from_millis(80));
     assert_eq!(log.take(), [Report::Held(1)]);
-    // Repeats 3 to 14 fire at 560..1440 ms, then 1520 ms is past 1.5 s.
     clock.advance_clock(Duration::from_millis(1040));
     let reports = log.take();
     assert_eq!(reports.len(), 13, "{reports:?}");
@@ -374,8 +350,6 @@ fn held_shift_steps_five(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Held(5), Report::Held(5)]);
 }
 
-/// A display face 300 x 110 at (0, 0) showing volume 40: the numeral box at (200, 10) 80 x 60,
-/// the track at (14, 84) 272 wide (fill end at x 122.8), the ruler zone y 80..110.
 fn display() -> impl Fn(&Log) -> AnyElement {
     move |log| {
         let (volume, step, entry) = (log.clone(), log.clone(), log.clone());
@@ -401,7 +375,6 @@ fn display() -> impl Fn(&Log) -> AnyElement {
 fn numeral_drags_one_step_per_four_points_up(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, display());
     cx.simulate_mouse_down(at(240., 40.), LEFT, Modifiers::default());
-    // 23 pt up, less the 3 pt threshold: 20 / 4 = 5 steps.
     cx.simulate_mouse_move(at(240., 17.), LEFT, Modifiers::default());
     cx.simulate_mouse_up(at(240., 17.), LEFT, Modifiers::default());
     assert_eq!(
@@ -432,7 +405,6 @@ fn numeral_double_click_starts_typing(cx: &mut TestAppContext) {
 fn ruler_drag_follows_the_ruler_scale(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, display());
     cx.simulate_mouse_down(at(122., 95.), LEFT, Modifiers::default());
-    // 57.4 pt right, less 3: 54.4 pt at 100 / 272 per pt = 20 steps.
     cx.simulate_mouse_move(at(179.4, 95.), LEFT, Modifiers::default());
     cx.simulate_mouse_up(at(179.4, 95.), LEFT, Modifiers::default());
     assert_eq!(
@@ -453,8 +425,6 @@ fn ruler_click_steps_toward_the_pointer(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Step(-1), Report::Step(5)]);
 }
 
-/// Only the fingers' travel steps the volume; the momentum after they lift does not, until it
-/// has been quiet for `MOMENTUM_GAP`.
 #[gpui::test]
 fn display_ignores_momentum(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, display());
@@ -465,7 +435,6 @@ fn display_ignores_momentum(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Step(2)]);
 }
 
-/// Above the ruler zone and off the numeral, a press does nothing; a scroll anywhere steps.
 #[gpui::test]
 fn display_scrolls_anywhere(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, display());

@@ -1,16 +1,3 @@
-//! What each [`Intent`] does: overlay entries, household [`Command`]s and window state
-//! (docs/architecture.md sections 3.2 and 4.5, design.md sections 6-9).
-//!
-//! Pure like [`crate::present`]: [`dispatch`] mutates only the overlay and the [`UiState`] it is
-//! handed and returns the commands for `Root` to send, so every intent's exact commands are
-//! unit tests. [`on_fault`] and [`on_notice`] are the way back: a failed write drops its
-//! optimistic value, flashes its control and says so.
-//!
-//! Every user change to a value the household confirms (volume, mute, tone, EQ) goes into the
-//! overlay first, so the next frame shows it without a round trip. Transport is never
-//! optimistic. dial sends no grouping, play-mode or sleep-timer commands: groups are made in
-//! another app, and dial only shows them.
-
 use std::time::Instant;
 
 use dial_kit::vm::{Control, Direction, Gesture, Intent, Page};
@@ -25,7 +12,6 @@ use crate::{
     ui_state::{Burst, ENTRY_DIGITS, Entry, UiState},
 };
 
-/// Applies `intent` to the overlay and `ui`, and returns the commands for the household.
 pub fn dispatch(
     intent: Intent,
     state: &HouseholdState,
@@ -87,7 +73,6 @@ pub fn dispatch(
     }
 }
 
-/// Drops the optimistic value of a failed write, flashes its control and says what failed.
 pub fn on_fault(
     control: &ControlKey,
     room: &RoomId,
@@ -98,7 +83,6 @@ pub fn on_fault(
 ) {
     overlay.clear(control);
     if matches!(control, ControlKey::GroupVolume(_)) {
-        // The failed write may have carried the burst's snapshot; the next one takes it again.
         ui.burst = None;
     }
     let name = state
@@ -110,17 +94,14 @@ pub fn on_fault(
     ui.say(format!("{name} didn’t respond"), now.instant);
 }
 
-/// Puts a household notice on the message line.
 pub fn on_notice(notice: &Notice, state: &HouseholdState, ui: &mut UiState, now: &Now) {
     let message = match notice {
         Notice::PausedAll { paused, skipped } => paused_all(paused, skipped, state),
-        // Only GROUP ALL and UNGROUP ALL bring these, and dial sends neither.
         Notice::Grouped { .. } | Notice::Ungrouped => return,
     };
     ui.say(message, now.instant);
 }
 
-/// `Paused 2 rooms`, `Paused 2 rooms, TV can’t be paused`, `Nothing is playing`.
 fn paused_all(paused: &[String], skipped: &[String], state: &HouseholdState) -> String {
     let tv = skipped.iter().any(|name| {
         state
@@ -143,10 +124,6 @@ fn paused_all(paused: &[String], skipped: &[String], state: &HouseholdState) -> 
     }
 }
 
-/// The LED or fader cap that shows `control`, for the flash (design.md section 10), if any.
-///
-/// The display's numeral, ruler and mute button have neither, nor has the play key, so a failed
-/// volume, mute or transport write only snaps back and says so.
 const fn flashed(control: &ControlKey) -> Option<Control> {
     Some(match control {
         ControlKey::Bass(_) => Control::Bass,
@@ -159,8 +136,6 @@ const fn flashed(control: &ControlKey) -> Option<Control> {
         ControlKey::SurroundLevel(_) => Control::SurroundLevel,
         ControlKey::Sub(_) => Control::Sub,
         ControlKey::SubGain(_) => Control::SubLevel,
-        // The volume, the mute button and the play key have no LED; dial sends none of the
-        // others.
         ControlKey::Volume(_)
         | ControlKey::GroupVolume(_)
         | ControlKey::Mute(_)
@@ -180,7 +155,6 @@ fn select(ui: &mut UiState, room: &RoomId) {
     ui.selected = Some(room.clone());
 }
 
-/// The previous or next room in tray order, wrapping.
 fn step_room(state: &HouseholdState, ui: &mut UiState, direction: Direction) {
     let count = state.rooms.len();
     if count == 0 {
@@ -198,7 +172,6 @@ fn step_room(state: &HouseholdState, ui: &mut UiState, direction: Direction) {
     }
 }
 
-/// Types one more digit of a volume; a fourth is ignored.
 fn type_digit(ui: &mut UiState, digit: u8, now: Instant) {
     let Some(digit) = char::from_digit(u32::from(digit), 10) else {
         return;
@@ -213,7 +186,6 @@ fn type_digit(ui: &mut UiState, digit: u8, now: Instant) {
     entry.last_key = now;
 }
 
-/// Removes the last typed digit; removing the only one cancels typing.
 fn delete_digit(ui: &mut UiState, now: Instant) {
     let Some(entry) = &mut ui.entry else {
         return;
@@ -225,7 +197,6 @@ fn delete_digit(ui: &mut UiState, now: Instant) {
     }
 }
 
-/// Esc: cancel typing, else close the page.
 fn back(ui: &mut UiState) {
     if ui.entry.take().is_some() {
         return;
@@ -233,7 +204,6 @@ fn back(ui: &mut UiState) {
     ui.page = Page::Keypad;
 }
 
-/// One intent applied to the current room.
 struct Edit<'a, 'b> {
     here: &'b Here<'a>,
     state: &'b HouseholdState,
@@ -317,13 +287,11 @@ impl Edit<'_, '_> {
         self.overlay.set(key, value, self.now.instant);
     }
 
-    /// `key`'s value as drawn, for a change to start from.
     fn shown<T: Into<Shown> + TryFrom<Shown>>(&self, key: &ControlKey, confirmed: T) -> T {
         self.overlay
             .shown(key, confirmed, &self.state.busy, self.now.instant)
     }
 
-    /// Bass, treble or balance: shown at once, written with `command`.
     fn tone(
         &mut self,
         key: ControlKey,
@@ -343,8 +311,6 @@ impl Edit<'_, '_> {
         }]
     }
 
-    /// Play or pause the group, as the centre key would; a source that offers neither pause nor
-    /// stop says so instead.
     fn play_pause(&mut self) -> Vec<Command> {
         let Some(transport) = self.here.transport() else {
             return Vec::new();
@@ -377,7 +343,6 @@ impl Edit<'_, '_> {
         }]
     }
 
-    /// The volume as drawn, for steps to add to.
     fn shown_volume(&self) -> Option<Volume> {
         let confirmed = self.here.confirmed_volume()?;
         Some(self.shown(&self.here.volume_key(), confirmed))
@@ -392,8 +357,6 @@ impl Edit<'_, '_> {
 
     fn volume(&mut self, gesture: Gesture<u8>) -> Vec<Command> {
         match gesture {
-            // A new gesture snapshots the members again, with its first move: a press that
-            // never moves writes nothing.
             Gesture::Begin => {
                 self.ui.entry = None;
                 self.ui.burst = None;
@@ -409,12 +372,6 @@ impl Edit<'_, '_> {
         self.write_volume(from, volume, Change::Set(volume))
     }
 
-    /// Shows `to` at once and sends `change` to the room, or to the group when grouped; any
-    /// change to the volume ends a typed one.
-    ///
-    /// The group scales its members by the ratios of the last `SnapshotGroupVolume`, so each
-    /// burst of group writes snapshots them first, unless the group is at 0 and has no ratios
-    /// left to record (the snapshot from before it went down still holds them).
     fn write_volume(
         &mut self,
         from: Option<Volume>,
@@ -440,8 +397,6 @@ impl Edit<'_, '_> {
         if !snapshot {
             return vec![write(change)];
         }
-        // dial-sonos sends the snapshot only in front of a `SetGroupVolume`, so the burst's
-        // first write sets the volume its step would reach.
         vec![
             Command::GroupVolumeDragStart {
                 room: self.here.id(),
@@ -450,7 +405,6 @@ impl Edit<'_, '_> {
         ]
     }
 
-    /// Return: one `Set` of the typed volume, clamped to 100.
     fn commit_entry(&mut self) -> Vec<Command> {
         let Some(entry) = self.ui.entry.take() else {
             return Vec::new();
@@ -477,7 +431,7 @@ impl Edit<'_, '_> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "hand-made states and their assertions")]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use std::time::Duration;
 
@@ -561,9 +515,6 @@ mod tests {
         assert_eq!(run(&grouped(), LIVING_ROOM, vec![intent]), expected);
     }
 
-    /// Sonos scales a group's members by the ratios of the last `SnapshotGroupVolume`; a group
-    /// write that skips it after a member moved on its own jumps that member back. Every way of
-    /// changing the group volume therefore snapshots once per burst, with a set it can carry.
     #[rstest]
     #[case::key_steps(vec![Intent::VolumeStep(-5), Intent::VolumeStep(-5)], vec![snapshot(), group_volume(Change::Set(volume(27))), group_volume(Change::Step(-5))])]
     #[case::ruler_drag(vec![Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(50)), Intent::Volume(Gesture::Set(52)), Intent::Volume(Gesture::End)], vec![snapshot(), group_volume(Change::Set(volume(50))), group_volume(Change::Set(volume(52)))])]
@@ -623,8 +574,6 @@ mod tests {
         assert_eq!(commands.first(), Some(&snapshot()));
     }
 
-    /// A typed volume hides the numeral and the ruler fill; any other change to the volume
-    /// would then happen unseen.
     #[rstest]
     #[case::step(Intent::VolumeStep(1))]
     #[case::drag_begin(Intent::Volume(Gesture::Begin))]
@@ -675,8 +624,6 @@ mod tests {
         );
     }
 
-    /// The key a write puts in the overlay is the key the next frame reads, grouped or not, so
-    /// the change shows before any echo arrives.
     #[rstest]
     #[case::room_volume(household(), Intent::VolumeStep(3), Some(43), false)]
     #[case::group_volume(grouped(), Intent::VolumeStep(3), Some(35), false)]

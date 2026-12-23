@@ -1,72 +1,31 @@
-//! The feel of every pointer control, as pure maths over plain values (design.md sections 5.6
-//! and 9).
-//!
-//! Faders, the display ruler and the volume numeral are relative: a press changes nothing until
-//! the pointer has travelled [`DRAG_THRESHOLD`] along the control's axis, then the value follows
-//! the travel at the control's rate (a quarter of it while ⌥ is held). A press released without
-//! travel is a click, which steps toward the pointer ([`click_step`]). Scrolling steps once per
-//! wheel notch and once per [`SCROLL_POINTS_PER_STEP`] of trackpad travel ([`ScrollSteps`]); the
-//! momentum macOS keeps sending after the fingers lift is not travel.
-//! The `-` and `+` keys fire on press and repeat while held ([`repeat_at`], [`hold_step`]).
-//!
-//! The laws the tests hold these to:
-//! - a drag reports nothing until it passes the threshold, and is continuous after it: no jump
-//!   at the threshold, none when ⌥ is pressed or released mid-drag;
-//! - travelling back to the press point returns the value to where it started (without ⌥ changes);
-//! - fine travel moves the value [`FINE`] as far as plain travel;
-//! - scroll steps never lose or invent travel: what is not yet a step is carried, and is always
-//!   less than one step;
-//! - trackpad travel after a gesture ends steps nothing until the next gesture starts or the
-//!   momentum has been quiet for [`MOMENTUM_GAP`].
-
 use std::time::{Duration, Instant};
 
 use gpui::{ScrollDelta, TouchPhase};
 
-/// Pointer travel, in points along the control's axis, before a press becomes a drag.
 pub const DRAG_THRESHOLD: f32 = 3.;
-/// The share of the travel that counts while ⌥ is held.
 pub const FINE: f32 = 0.25;
-/// Trackpad travel, in points, per scroll step.
 pub const SCROLL_POINTS_PER_STEP: f32 = 8.;
-/// How long trackpad travel after a gesture ends must pause before it counts again.
-///
-/// macOS sends momentum every display frame (8-17 ms), so this covers a stalled main thread; a
-/// precise scroller without gesture phases is ignored for at most this long after a flick.
 pub const MOMENTUM_GAP: Duration = Duration::from_millis(250);
 
-/// A press on a relative control, turning into a drag once it passes [`DRAG_THRESHOLD`].
-///
-/// Positions are along the control's axis, growing toward larger values: x for faders and the
-/// ruler, -y for the numeral (up is louder).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drag {
-    /// Where the press landed.
     press: f32,
-    /// Value units per point of plain travel.
     rate: f32,
-    /// The effective travel and the value they were last re-anchored at (press, or a ⌥ change).
     anchor_travel: f32,
     anchor_value: f32,
-    /// The effective travel at the previous move: where a ⌥ change took effect.
     last_travel: f32,
     fine: bool,
     began: bool,
 }
 
-/// What a pointer move does to a [`Drag`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Motion {
-    /// Still inside the threshold: nothing changes.
     Still,
-    /// The press just became a drag; the value is where it now stands.
     Begin(f32),
-    /// The drag moved the value here.
     Move(f32),
 }
 
 impl Drag {
-    /// A press at `at` on a control showing `value`, moving `rate` units per point; `fine` is ⌥.
     #[must_use]
     pub const fn press(at: f32, value: f32, rate: f32, fine: bool) -> Self {
         Self {
@@ -80,17 +39,14 @@ impl Drag {
         }
     }
 
-    /// Whether the press has become a drag; a press released before that is a click.
     #[must_use]
     pub const fn began(&self) -> bool {
         self.began
     }
 
-    /// Moves the pointer to `at`, with ⌥ held or not; the value is unrounded and unclamped.
     pub fn motion(&mut self, at: f32, fine: bool) -> Motion {
         let travel = dead_zone(at - self.press);
         if fine != self.fine {
-            // ⌥ changed somewhere between the last move and this one; count it from the last.
             self.anchor_value = self.value_at(self.last_travel);
             self.anchor_travel = self.last_travel;
             self.fine = fine;
@@ -113,13 +69,10 @@ impl Drag {
     }
 }
 
-/// Travel beyond the threshold, signed; zero inside it.
 fn dead_zone(offset: f32) -> f32 {
     offset - offset.clamp(-DRAG_THRESHOLD, DRAG_THRESHOLD)
 }
 
-/// The step a click makes on a control whose value sits at `marker`: toward the click at `at`,
-/// 5 with ⇧ (`big`), else 1; 0 for a click right on the marker.
 #[must_use]
 pub fn click_step(marker: f32, at: f32, big: bool) -> i16 {
     let size = if big { 5 } else { 1 };
@@ -130,12 +83,8 @@ pub fn click_step(marker: f32, at: f32, big: bool) -> i16 {
     }
 }
 
-/// The value nearest `raw` within `min..=max`.
 #[must_use]
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "clamped to an i16 range before the cast"
-)]
+#[allow(clippy::cast_possible_truncation)]
 pub fn settle(raw: f32, min: i16, max: i16) -> i16 {
     if raw.is_nan() {
         return min;
@@ -143,20 +92,13 @@ pub fn settle(raw: f32, min: i16, max: i16) -> i16 {
     raw.round().clamp(f32::from(min), f32::from(max)) as i16
 }
 
-/// One scroll event, in the control's direction: positive is louder.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scroll {
-    /// A wheel, in notches (lines).
     Notches(f32),
-    /// A trackpad or a precise mouse, in points.
     Points(f32),
 }
 
 impl Scroll {
-    /// The scroll a GPUI event makes, along its dominant axis.
-    ///
-    /// macOS scrolls naturally by default: fingers or wheel moving up report a negative y, moving
-    /// right a positive x. Up and right are louder.
     #[must_use]
     pub fn from_delta(delta: ScrollDelta) -> Self {
         let dominant = |x: f32, y: f32| if x.abs() > y.abs() { x } else { -y };
@@ -169,36 +111,22 @@ impl Scroll {
     }
 }
 
-/// Scroll travel turned into whole steps, carrying what is not yet a step.
-///
-/// GPUI reports the momentum after a trackpad gesture as plain moves (macOS phase `None` maps to
-/// [`TouchPhase::Moved`]), so trackpad travel after a gesture ends is ignored as momentum.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ScrollSteps {
-    /// Trackpad travel not yet spent, always under one step.
     carried: f32,
-    /// Set when a gesture ends, while its momentum may still be arriving.
     coast: Option<Coast>,
 }
 
-/// The momentum after a gesture ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Coast {
-    /// The latest event of the tail, if the caller has a clock.
     last: Option<Instant>,
 }
 
 impl ScrollSteps {
-    /// The steps one event makes; a gesture that starts (`phase`) drops the old carry.
-    ///
-    /// Equivalent to [`Self::feed_at`] without a clock: trackpad travel after a gesture ends
-    /// counts again only when the next one starts.
     pub fn feed(&mut self, scroll: Scroll, phase: TouchPhase) -> i16 {
         self.step(scroll, phase, None)
     }
 
-    /// The steps one event at `now` makes; travel after a gesture ends is momentum until the next
-    /// gesture starts or the events pause for [`MOMENTUM_GAP`].
     pub fn feed_at(&mut self, scroll: Scroll, phase: TouchPhase, now: Instant) -> i16 {
         self.step(scroll, phase, Some(now))
     }
@@ -228,7 +156,6 @@ impl ScrollSteps {
         steps
     }
 
-    /// Whether a move at `now` belongs to the momentum of a gesture that ended.
     fn coasting(&mut self, now: Option<Instant>) -> bool {
         let Some(coast) = &mut self.coast else {
             return false;
@@ -252,14 +179,12 @@ impl ScrollSteps {
         settle(steps, i16::MIN, i16::MAX)
     }
 
-    /// Travel carried toward the next step, in points.
     #[must_use]
     pub const fn carried(&self) -> f32 {
         self.carried
     }
 }
 
-/// A wheel event steps at least once, and more when macOS accelerates it.
 fn notch_steps(notches: f32) -> i16 {
     if notches == 0. || notches.is_nan() {
         return 0;
@@ -268,21 +193,15 @@ fn notch_steps(notches: f32) -> i16 {
     if notches < 0. { -steps } else { steps }
 }
 
-/// The first repeat of a held `-` or `+`, after the press.
 pub const REPEAT_AFTER: Duration = Duration::from_millis(400);
-/// The time between repeats.
 pub const REPEAT_EVERY: Duration = Duration::from_millis(80);
-/// Held this long, each repeat steps twice as far.
 pub const REPEAT_FASTER_AFTER: Duration = Duration::from_millis(1500);
 
-/// When repeat `n` (from 0) of a held key fires, measured from the press.
 #[must_use]
 pub const fn repeat_at(n: u32) -> Duration {
     REPEAT_AFTER.saturating_add(REPEAT_EVERY.saturating_mul(n))
 }
 
-/// The step of a press or repeat fired `held` after the press: 5 with ⇧ (`big`), else 1, and 2
-/// once held [`REPEAT_FASTER_AFTER`].
 #[must_use]
 pub fn hold_step(held: Duration, big: bool) -> i16 {
     match (big, held >= REPEAT_FASTER_AFTER) {
@@ -296,8 +215,7 @@ pub fn hold_step(held: Duration, big: bool) -> i16 {
 #[allow(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "test arithmetic on small, positive step counts"
+    clippy::cast_sign_loss
 )]
 mod tests {
     use super::*;
@@ -305,7 +223,6 @@ mod tests {
     use proptest::prelude::*;
     use rstest::rstest;
 
-    /// Moves a fresh drag through `path`, returning what each move reported.
     fn drag_through(rate: f32, path: &[(f32, bool)]) -> Vec<Motion> {
         let mut drag = Drag::press(100., 40., rate, false);
         path.iter()
@@ -386,15 +303,12 @@ mod tests {
         assert_eq!(total, expected);
     }
 
-    /// The momentum macOS sends once the fingers lift, as GPUI delivers it: plain moves.
     const MOMENTUM: [f32; 14] = [
         40., 34., 28., 23., 19., 15., 12., 9., 7., 5., 4., 3., 2., 1.,
     ];
-    /// The time between two events of a gesture: a 60 Hz frame.
     const FRAME: Duration = Duration::from_millis(16);
     const MS: Duration = Duration::from_millis(1);
 
-    /// Scroll events a frame apart, fed with a clock or without one.
     struct Trackpad {
         steps: ScrollSteps,
         clock: Option<Instant>,
@@ -408,7 +322,6 @@ mod tests {
             }
         }
 
-        /// Delays the next event to `gap` after the last one.
         fn wait(&mut self, gap: Duration) {
             self.clock = self.clock.map(|now| now + gap.saturating_sub(FRAME));
         }
@@ -421,7 +334,6 @@ mod tests {
             self.steps.feed_at(scroll, phase, *now)
         }
 
-        /// 34 pt of finger travel, then the momentum tail: the steps each made.
         fn flick(&mut self) -> (i16, i16) {
             let fingers = self.feed(Scroll::Points(10.), TouchPhase::Started)
                 + (0..3)
@@ -441,8 +353,6 @@ mod tests {
         assert_eq!(Trackpad::new(clocked).flick(), (4, 0));
     }
 
-    /// After a flick, travel steps again once a new gesture starts or, with a clock, once the
-    /// momentum has been quiet for `MOMENTUM_GAP`; a wheel always steps.
     #[rstest]
     #[case::next_gesture(true, FRAME, Scroll::Points(17.), TouchPhase::Started, 2)]
     #[case::next_gesture_unclocked(false, FRAME, Scroll::Points(17.), TouchPhase::Started, 2)]
@@ -463,7 +373,6 @@ mod tests {
         assert_eq!(trackpad.feed(scroll, phase), expected);
     }
 
-    /// Fingers that lift mid-step leave nothing behind for the next gesture or a later scroller.
     #[test]
     fn an_ended_gesture_drops_the_carry() {
         let mut trackpad = Trackpad::new(true);
@@ -503,27 +412,22 @@ mod tests {
         assert_eq!(hold_step(Duration::from_millis(ms), big), expected);
     }
 
-    /// A pointer path: positions with ⌥ held or not.
     fn path() -> impl Strategy<Value = Vec<(f32, bool)>> {
         prop::collection::vec((-400f32..400., any::<bool>()), 1..40)
     }
 
     proptest! {
-        /// Nothing happens until the pointer leaves the threshold band around the press.
         #[test]
         fn still_inside_the_threshold(at in -3f32..=3., fine: bool, rate in 0.01f32..10.) {
             let mut drag = Drag::press(0., 50., rate, fine);
             prop_assert_eq!(drag.motion(at, fine), Motion::Still);
         }
 
-        /// No jump anywhere: a small pointer step moves the value at most the step times the rate,
-        /// including steps across the threshold and ⌥ changes.
         #[test]
         fn drag_is_continuous(path in path(), rate in 0.01f32..4.) {
             let mut drag = Drag::press(0., 50., rate, false);
             let mut last = (0f32, 50f32);
             for (at, fine) in path {
-                // Walk to `at` in 0.5 pt steps so continuity is checked at fine grain.
                 let from = last.0;
                 let steps = ((at - from).abs() / 0.5).ceil().max(1.);
                 for i in 1..=steps as u32 {
@@ -540,7 +444,6 @@ mod tests {
             }
         }
 
-        /// Coming back to the press point restores the starting value.
         #[test]
         fn returning_to_the_press_restores_the_value(to in -400f32..400., fine: bool, rate in 0.01f32..4.) {
             let mut drag = Drag::press(0., 50., rate, fine);
@@ -552,7 +455,6 @@ mod tests {
             prop_assert!((back - 50.).abs() < 1e-3, "came back to {}", back);
         }
 
-        /// ⌥ travel moves a quarter as far as plain travel.
         #[test]
         fn fine_is_a_quarter(to in 3.5f32..400., rate in 0.01f32..4.) {
             let plain = Drag::press(0., 0., rate, false).motion(to, false);
@@ -563,8 +465,6 @@ mod tests {
             prop_assert!(plain.mul_add(-FINE, fine).abs() < 1e-3);
         }
 
-        /// Steps times the step size plus the carry is the whole travel, and the carry stays
-        /// under a step.
         #[test]
         fn scroll_keeps_all_travel(deltas in prop::collection::vec(-40f32..40., 1..60)) {
             let mut steps = ScrollSteps::default();

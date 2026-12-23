@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The privacy manifest App Store Connect reads from the iPhone bundle. The binary calls stat,
-     fstat and fstatat (std::fs, on its own state file and the bundle), Apple's file timestamp
-     category; it reads no boot time, disk space, user defaults or keyboards, and collects and
-     tracks nothing. -->
 <plist version="1.0">
 <dict>
   <key>NSPrivacyTracking</key><false/>
@@ -13,7 +9,6 @@
   <array>
     <dict>
       <key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
-      <!-- Files inside the app's own container. -->
       <key>NSPrivacyAccessedAPITypeReasons</key><array><string>C617.1</string></array>
     </dict>
   </array>

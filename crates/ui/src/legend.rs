@@ -1,13 +1,3 @@
-//! Printed type: tracked capitals and tabular numerals (design.md section 3).
-//!
-//! GPUI 0.3's `TextStyle` has no letter spacing, so a [`Tracked`] legend shapes its text once
-//! (keeping the font's kerning) and places each glyph at its shaped x plus `size × em` for every
-//! glyph before it. Laying glyphs out as flex children instead drifts wide: GPUI rounds each
-//! text element's width up to a whole point, about 13 device px over `CROSSFADE`. Capitals are
-//! written in the source; mixed-case text is never tracked. [`Caps`] names every tracked role of
-//! the type table so size, tracking, weight and line height travel together. Every number uses
-//! [`tnum`].
-
 use std::{fmt, sync::Arc};
 
 use gpui::{
@@ -15,7 +5,6 @@ use gpui::{
     SharedString, StyleRefinement, Styled, TextRun, Window, div, font, px,
 };
 
-/// A row of capitals with `size × em` tracking after each glyph but the last.
 pub fn tracked(
     text: impl Into<SharedString>,
     size: Pixels,
@@ -34,7 +23,6 @@ pub fn tracked(
     }
 }
 
-/// A tracked legend; see the module docs. Position it with [`Styled`] methods.
 #[derive(IntoElement)]
 pub struct Tracked {
     text: SharedString,
@@ -47,7 +35,6 @@ pub struct Tracked {
 }
 
 impl Tracked {
-    /// The line height the legend occupies (`size × 1.2` unless set).
     #[must_use]
     pub const fn leading(mut self, leading: Pixels) -> Self {
         self.leading = leading;
@@ -119,29 +106,19 @@ impl RenderOnce for Tracked {
     }
 }
 
-/// A tracked role from the type table (design.md section 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Caps {
-    /// Key legend: 10.5 / 12 Semibold, 0.08 em.
     Key,
-    /// Key legend of eight or more characters (`LOUDNESS`): 9.5 / 12 Semibold, 0.04 em.
     KeyLong,
-    /// Annunciator flag and `POLLING`: 9 / 12 Bold, 0.09 em.
     Flag,
-    /// Numeral caption (`VOLUME`, `GROUP VOLUME`): 9 / 12 Bold, 0.12 em.
     Caption,
-    /// Source tag (`SPOTIFY`): 9 / 12 Bold, 0.10 em.
     Tag,
-    /// Section and bracket labels: 8.5 / 10 Bold, 0.14 em.
     Print,
-    /// Fader label: 10 / 12 Semibold, 0.08 em.
     Fader,
-    /// Balance end letters `L` `R`: 8.5 / 10 Bold, 0.10 em.
     End,
 }
 
 impl Caps {
-    /// [`Caps::KeyLong`] for legends of eight or more characters, else [`Caps::Key`].
     #[must_use]
     pub fn key_for(text: &str) -> Self {
         if text.chars().count() >= 8 {
@@ -162,7 +139,6 @@ impl Caps {
         })
     }
 
-    /// Tracking, in em.
     #[must_use]
     pub const fn em(self) -> f32 {
         match self {
@@ -192,18 +168,15 @@ impl Caps {
     }
 }
 
-/// `text` tracked in the `role`'s size, weight and line height.
 pub fn caps(role: Caps, text: impl Into<SharedString>, colour: Hsla) -> Tracked {
     tracked(text, role.size(), role.em(), role.weight(), colour).leading(role.line_height())
 }
 
-/// Tabular figures, so numbers keep their width as they change.
 #[must_use]
 pub fn tnum() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
-/// A number set in tabular figures, `size` tall with a line height of `size`.
 pub fn numeral(
     text: impl Into<SharedString>,
     size: Pixels,

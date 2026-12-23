@@ -1,12 +1,10 @@
 [package]
 name = "dial-ui"
-description = "dial's controls: keys, LEDs, legends, icons, speaker pictures, faders, the ruler, printing."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [features]
-# Dev only: DIAL_SHOT screenshots of the gallery (offscreen renders through dial-kit).
 shot = ["dial-kit/shot"]
 
 [dependencies]
@@ -16,11 +14,8 @@ gpui.workspace = true
 log.workspace = true
 
 [dev-dependencies]
-# The interaction tests drive controls through GPUI's test window and clock.
 gpui = { workspace = true, features = ["test-support"] }
-# The gallery's logger, so the raster cache's byte total and DIAL_TRACE lines reach the terminal.
 env_logger.workspace = true
-# The gallery opens its window with it; the library itself never touches the platform.
 gpui_platform.workspace = true
 proptest.workspace = true
 rstest.workspace = true

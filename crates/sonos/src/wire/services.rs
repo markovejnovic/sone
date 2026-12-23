@@ -1,5 +1,3 @@
-//! The four UPnP services dial talks to: control and event URLs, URNs and callback names.
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Service {
     RenderingControl,
@@ -43,7 +41,6 @@ impl Service {
         }
     }
 
-    /// The last segment of the GENA callback path, `/<uuid>/<name>`.
     pub const fn name(self) -> &'static str {
         match self {
             Self::RenderingControl => "RenderingControl",

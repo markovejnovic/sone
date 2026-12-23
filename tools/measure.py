@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""Measures a dial binary against the budgets of docs/architecture.md section 10.
-
-Every mode prints one JSON object on stdout; tools/budgets.sh reads them.
-
-  measure.py --launch BINARY [--runs 8]     process start -> first frame (DIAL_TRACE=1,
-                                            DIAL_QUIT_AFTER_MS=0), median of the runs
-  measure.py --ready BINARY [--runs 3]      process start -> `household ready after N ms`
-  measure.py --idle BINARY [--settle 10] [--seconds 60]
-                                            one live read-only run: idle CPU, idle wakeups,
-                                            footprint (idle and peak), threads, and every
-                                            request the household logs while idle
-  measure.py --metal-floor                  the peak footprint of one empty Metal pass
-                                            (tools/metal-floor.swift), the part of any peak
-                                            that is the driver's and not dial's
-
-Every live result also records the screen: whether the display slept or the session was locked
-(GPUI draws nothing then, so peak memory and visible-idle numbers would flatter dial), and the
-window's last activity as dial logged it (key, visible, hidden).
-
-Live modes run with DIAL_READ_ONLY=1, so the household reads and subscribes but never writes:
-people are listening to these speakers.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -46,7 +23,6 @@ EVENTS_POLLING = re.compile(r"polling|Polling")
 REQUEST = re.compile(r"dial_sonos::household::io\] (POST|GET|SUBSCRIBE|UNSUBSCRIBE|RENEW)\b")
 FOOTPRINT = re.compile(r"(phys_footprint(?:_peak)?): ([\d.]+) (B|KB|MB|GB)")
 UNITS = {"B": 1 / 1e6, "KB": 1e3 / 1e6, "MB": 1.0, "GB": 1e3}
-# How long a live run may take to find the household before the idle window starts anyway.
 FIND_WITHIN_S = 15.0
 
 
@@ -55,7 +31,6 @@ def env(extra: dict[str, str]) -> dict[str, str]:
 
 
 def screen() -> dict[str, bool | None]:
-    """Whether the main display sleeps and whether the session is locked; `None` if unknown."""
     asleep = subprocess.run(
         ["swift", "-"],
         input="import CoreGraphics; print(CGDisplayIsAsleep(CGMainDisplayID()) != 0)",
@@ -73,7 +48,6 @@ def screen() -> dict[str, bool | None]:
 
 
 def metal_floor() -> dict:
-    """The peak footprint of tools/metal-floor.swift, in MB."""
     source = Path(__file__).with_name("metal-floor.swift")
     with tempfile.TemporaryDirectory(prefix="dial-metal-") as scratch:
         binary = Path(scratch) / "metal-floor"
@@ -86,7 +60,6 @@ def metal_floor() -> dict:
 
 
 def launch(binary: str, *, runs: int) -> dict:
-    """Process start to the first frame, in ms, as dial logs it."""
     firsts, walls = [], []
     for _ in range(runs):
         started = time.perf_counter()
@@ -112,7 +85,6 @@ def launch(binary: str, *, runs: int) -> dict:
 
 
 def ready(binary: str, *, runs: int) -> dict:
-    """Process start to the first `Phase::Ready`, in ms."""
     times, rooms = [], []
     for _ in range(runs):
         done = subprocess.run(
@@ -132,7 +104,6 @@ def ready(binary: str, *, runs: int) -> dict:
 
 
 def cpu_seconds(pid: int) -> float:
-    """The process's CPU time, from `ps -o time` (`[[dd-]hh:]mm:ss.ss`)."""
     raw = subprocess.run(
         ["ps", "-o", "time=", "-p", str(pid)], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -144,7 +115,6 @@ def cpu_seconds(pid: int) -> float:
 
 
 def footprint(pid: int) -> dict[str, float]:
-    """`phys_footprint` and its peak, in MB."""
     text = subprocess.run(
         ["footprint", "-p", str(pid)], capture_output=True, text=True, check=False
     ).stdout
@@ -157,7 +127,6 @@ def threads(pid: int) -> int:
 
 
 def wakeups_per_second(pid: int, *, seconds: int) -> float:
-    """Idle wakeups per second over `seconds`, from `top`'s running IDLEW total (`11+`)."""
     out = subprocess.run(
         ["top", "-l", str(seconds + 1), "-s", "1", "-pid", str(pid), "-stats", "pid,idlew"],
         capture_output=True,
@@ -175,7 +144,6 @@ def wakeups_per_second(pid: int, *, seconds: int) -> float:
 
 
 def idle(binary: str, *, settle: float, seconds: int) -> dict:
-    """One live read-only run: settle, then watch it do nothing."""
     log = Path(tempfile.mkstemp(prefix="dial-idle-", suffix=".log")[1])
     with log.open("w") as sink:
         process = subprocess.Popen(
@@ -230,7 +198,7 @@ def idle(binary: str, *, settle: float, seconds: int) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--launch", metavar="BINARY")
     mode.add_argument("--ready", metavar="BINARY")

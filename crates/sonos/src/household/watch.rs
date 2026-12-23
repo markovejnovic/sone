@@ -1,42 +1,20 @@
-//! Noticing, without sending anything, that the Mac slept or its network changed.
-//!
-//! Two cheap signals, both pure decisions over values the actor hands in:
-//!
-//! - **Sleep.** [`Instant`] is `CLOCK_UPTIME_RAW` on macOS and stops while the Mac sleeps; the
-//!   wall clock does not, and neither do the players, which expire subscriptions on it. Every
-//!   actor turn compares the two; wall time running ahead by [`SLEEP_GAP`] or more means a sleep.
-//! - **Route.** Every [`ROUTE_EVERY`] (and whenever the window comes forward) the actor asks the
-//!   routing table which local address reaches the household (a UDP `connect`, which sends no
-//!   packet). A different address, or none, means another network or a new lease.
-//!
-//! Either makes the actor look for the household again. The route check is the only idle cost:
-//! one wakeup and four system calls every 30 s, no traffic.
-
 use std::io;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant, SystemTime};
 
-/// Wall time this far ahead of uptime since the last turn: the Mac slept. Far above scheduling
-/// jitter and NTP slewing, far below the 25 minutes a subscription has left at worst.
 const SLEEP_GAP: Duration = Duration::from_secs(10);
-/// How often the route towards the household is looked up while nothing else wakes the actor.
 pub const ROUTE_EVERY: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Default)]
 pub struct Watch {
-    /// Both clocks at the last turn.
     last_turn: Option<(Instant, SystemTime)>,
-    /// The last route looked up: the target and the local address towards it, `None` for none.
     route: Option<(SocketAddrV4, Option<Ipv4Addr>)>,
     next_route_check: Option<Instant>,
 }
 
-/// What the route lookup found against the last one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// The same address, or the first lookup towards this target.
     Same,
-    /// The local address towards the household changed, or appeared or vanished.
     Changed {
         from: Option<Ipv4Addr>,
         to: Option<Ipv4Addr>,
@@ -44,7 +22,6 @@ pub enum Route {
 }
 
 impl Watch {
-    /// Note this turn's clocks; how long the Mac slept since the last turn, if it did.
     pub fn slept(&mut self, now: Instant, wall: SystemTime) -> Option<Duration> {
         let last = self.last_turn.replace((now, wall));
         let (then, then_wall) = last?;
@@ -54,7 +31,6 @@ impl Watch {
         (gap >= SLEEP_GAP).then_some(gap)
     }
 
-    /// Record the local address `found` towards `target` and compare it with the last lookup.
     pub fn route(&mut self, target: SocketAddrV4, found: &io::Result<Ipv4Addr>) -> Route {
         let to = found.as_ref().ok().copied();
         let last = self.route.replace((target, to));
@@ -64,13 +40,10 @@ impl Watch {
         }
     }
 
-    /// Forget the last route, so the next lookup sets a new baseline (a new household, a new
-    /// target).
     pub const fn forget_route(&mut self) {
         self.route = None;
     }
 
-    /// A route check is due by `now`; the next is scheduled.
     pub fn route_due(&mut self, now: Instant) -> bool {
         let due = self.next_route_check.is_none_or(|at| at <= now);
         if due {
@@ -119,12 +92,9 @@ mod tests {
         SocketAddrV4::new([192, 0, 2, last].into(), 1400)
     }
 
-    /// Household A's address on its own network.
     const ON_A: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 20);
-    /// The Mac's address on household B's network.
     const ON_B: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 23);
 
-    /// Household A's host looked up from network B routes out of B's address (or not at all).
     #[rstest]
     #[case::same_network(Ok(ON_A), Route::Same)]
     #[case::other_network(Ok(ON_B), Route::Changed { from: Some(ON_A), to: Some(ON_B) })]

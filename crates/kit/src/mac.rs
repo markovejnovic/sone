@@ -1,12 +1,4 @@
-//! AppKit access for what GPUI 0.3 does not expose: a maximum content size, turning full
-//! screen off, and hearing that the Mac woke.
-//!
-//! `unsafe` here reaches the NSView behind a GPUI window (docs/architecture.md
-//! section 7, docs/research/gpui.md section 2), and adds and removes the wake observer.
-#![allow(
-    unsafe_code,
-    reason = "the pointer cast from GPUI's raw window handle to its NSView, and the observer calls"
-)]
+#![allow(unsafe_code)]
 
 use std::{fmt, ptr::NonNull};
 
@@ -19,28 +11,20 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSSize};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-/// The NSView GPUI draws a window into, if GPUI has one for it.
 fn ns_view(window: &Window) -> Option<Retained<NSView>> {
     let handle = HasWindowHandle::window_handle(window).ok()?;
     let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
         return None;
     };
-    // SAFETY: `ns_view` is the window's live GPUIView (an NSView subclass); GPUI keeps it alive
-    // while `window` is borrowed, and GPUI callbacks run on the main thread.
     let view: &NSView = unsafe { &*appkit.ns_view.as_ptr().cast::<NSView>() };
     Some(view.retain())
 }
 
-/// The NSWindow behind a GPUI window, if GPUI has one for it.
 #[must_use]
 pub fn ns_window(window: &Window) -> Option<Retained<NSWindow>> {
     ns_view(window)?.window()
 }
 
-/// Caps user resizing and zoom at `max` points of content, and turns the green button into a
-/// zoom instead of full screen (which ignores the maximum).
-///
-/// AppKit applies the limit only to the user: programmatic resizes must clamp themselves.
 pub fn limit_window(window: &Window, max: Size<Pixels>) {
     let Some(ns) = ns_window(window) else {
         log::warn!("no NSWindow behind the window; its maximum size stays unset");
@@ -53,17 +37,14 @@ pub fn limit_window(window: &Window, max: Size<Pixels>) {
     ns.setCollectionBehavior(behavior);
 }
 
-/// The window's limits as AppKit reports them, for `DIAL_TRACE`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Report {
     pub content_min: Size<Pixels>,
     pub content_max: Size<Pixels>,
-    /// `NSWindowCollectionBehavior` bits.
     pub collection_behavior: usize,
 }
 
 impl Report {
-    /// Whether full screen is off, so the green button zooms to the maximum.
     #[must_use]
     pub const fn full_screen_none(&self) -> bool {
         self.collection_behavior & NSWindowCollectionBehavior::FullScreenNone.0 != 0
@@ -89,7 +70,6 @@ impl fmt::Display for Report {
     }
 }
 
-/// Reads the window's limits back from AppKit.
 #[must_use]
 pub fn report(window: &Window) -> Option<Report> {
     let ns = ns_window(window)?;
@@ -100,24 +80,14 @@ pub fn report(window: &Window) -> Option<Report> {
     })
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "content sizes are a few hundred points; Pixels is f32"
-)]
+#[allow(clippy::cast_possible_truncation)]
 const fn points(ns: NSSize) -> Size<Pixels> {
     size(px(ns.width as f32), px(ns.height as f32))
 }
 
-/// Calls `woke` each time the Mac wakes from sleep, until the observer is dropped.
-///
-/// `woke` runs on the main thread, outside any GPUI update: hand the news on (a channel) rather
-/// than touching the app from it.
 pub fn on_wake(woke: impl Fn() + Send + 'static) -> WakeObserver {
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
     let block = RcBlock::new(move |_: NonNull<NSNotification>| woke());
-    // SAFETY: the name is AppKit's own constant, no object or queue narrows it, and the block
-    // captures only what is `Send`; without a queue it runs where NSWorkspace posts, the main
-    // thread.
     let token = unsafe {
         center.addObserverForName_object_queue_usingBlock(
             Some(NSWorkspaceDidWakeNotification),
@@ -129,7 +99,6 @@ pub fn on_wake(woke: impl Fn() + Send + 'static) -> WakeObserver {
     WakeObserver { center, token }
 }
 
-/// The registration [`on_wake`] made; dropping it removes it.
 #[must_use = "dropping the observer stops the wake calls"]
 pub struct WakeObserver {
     center: Retained<NSNotificationCenter>,
@@ -144,7 +113,6 @@ impl fmt::Debug for WakeObserver {
 
 impl Drop for WakeObserver {
     fn drop(&mut self) {
-        // SAFETY: `token` is the observer `addObserverForName:` returned for this centre.
         unsafe { self.center.removeObserver(self.token.as_ref()) };
     }
 }

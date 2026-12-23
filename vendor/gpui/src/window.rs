@@ -1225,8 +1225,7 @@ impl Frame {
     }
 }
 
-// sone: 1 MB in place of 64 MB. Images kept alive but not drawn (an app's own raster cache)
-// leave the atlas soon after; drawing one again uploads it again from its CPU copy.
+// Modified by Sone.
 const MAX_INACTIVE_IMAGE_ATLAS_BYTES: usize = 1024 * 1024;
 
 struct ResidentImageTile {

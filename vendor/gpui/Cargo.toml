@@ -22,7 +22,7 @@ autotests = false
 autobenches = false
 description = "Zed's GPU-accelerated UI framework"
 homepage = "https://gpui.rs"
-readme = "README.md"
+readme = false
 keywords = [
     "desktop",
     "gui",

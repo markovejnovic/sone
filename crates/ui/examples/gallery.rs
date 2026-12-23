@@ -1,23 +1,4 @@
-//! Every dial-ui component in every state on one sheet: the unit's screenshot target.
-//!
-//! Keys in every variant and pose, LEDs, legends, icons, the seven pictures at display and tray
-//! sizes with their treatments, faders, the ruler and the printing. Poses such as hover and
-//! pressed are drawn with a static flag; the blocks marked LIVE take real input:
-//!
-//! `DIAL_SHOT=gallery.png cargo run -p dial-ui --example gallery --features shot`
-//!
-//! Where `DIAL_POINTER` finds the live blocks, in window points:
-//! - keys: previous (50, 820) with a tooltip, pause (164, 820), hold-to-repeat `+` (278, 820);
-//! - the `LIVE TONE` fader's cap at +2: (1104, 599);
-//! - the live display: numeral (1175, 666), ruler zone y 706-736 with the fill end at x 1049.
-//!
-//! The sheet is larger than dial's window limits, so the gallery resizes its window past them:
-//! it is a sheet, not the app. `RUST_LOG=dial_ui=debug` logs the raster cache's byte total.
-
-#![allow(
-    clippy::suboptimal_flops,
-    reason = "a sheet of hand-placed coordinates reads better as plain arithmetic"
-)]
+#![allow(clippy::suboptimal_flops)]
 
 use std::time::Instant;
 
@@ -42,28 +23,21 @@ use gpui::{
     ParentElement as _, Render, SharedString, Styled as _, Window, div, point, px, size,
 };
 
-/// The sheet's size in points.
 const CANVAS: (f32, f32) = (1500., 940.);
-/// The sheet's columns: keys, pictures, faders and printing, the small parts.
 const KEYS_X: f32 = 16.;
 const PICTURES_X: f32 = 336.;
 const FADERS_X: f32 = 928.;
 const PARTS_X: f32 = 1244.;
 const PARTS_W: f32 = 240.;
-/// The default window's sizes (320 x 540): column, operating key, gutter.
 const COL: f32 = 68.;
 const KEY: f32 = 57.;
 const G: f32 = 8.;
-/// The display's equalizer button and its glyph.
 const GLYPH_W: f32 = 30.;
 const GLYPH_H: f32 = 24.;
 const GLYPH: f32 = 18.;
-/// The page width at 320 x 540.
 const PAGE_W: f32 = 296.;
-/// A tray key at the minimum window, 300 x 480: three rooms across 276 pt, 67 tall.
 const TRAY_W: f32 = (276. - 2. * G) / 3.;
 const TRAY_H: f32 = 67.;
-/// The tops of the live blocks, fixed so `DIAL_POINTER` scripts stay valid.
 const LIVE_KEYS_Y: f32 = 792.;
 const LIVE_DISPLAY_Y: f32 = 626.;
 const LIVE_DISPLAY_H: f32 = 110.;
@@ -75,7 +49,6 @@ struct Gallery {
     launched: Instant,
 }
 
-/// What the live blocks show and where their input goes.
 struct Live {
     this: Entity<Gallery>,
     tone: i8,
@@ -155,7 +128,6 @@ impl Render for Gallery {
     }
 }
 
-/// A column being filled top to bottom.
 struct Column {
     x: f32,
     y: f32,
@@ -175,7 +147,6 @@ impl Column {
         self.out.push(element.into_any_element());
     }
 
-    /// A caption over the next block, leaving room for it.
     fn caption(&mut self, text: &str, theme: &Theme) {
         self.y += 10.;
         self.push(note(self.x, self.y - 14., text.to_owned(), theme));
@@ -200,7 +171,6 @@ fn note(x: f32, y: f32, text: impl Into<SharedString>, theme: &Theme) -> AnyElem
         .into_any_element()
 }
 
-/// A key at (x, y), w x h.
 fn key(id: impl Into<SharedString>, kind: Kind, x: f32, y: f32, w: f32, h: f32) -> Key {
     Key::new(id.into(), kind)
         .absolute()
@@ -210,7 +180,6 @@ fn key(id: impl Into<SharedString>, kind: Kind, x: f32, y: f32, w: f32, h: f32) 
         .h(px(h))
 }
 
-/// Accepts a press and does nothing, so a key is live (hover, press, focus).
 const fn nop(_: &mut Window, _: &mut App) {}
 
 const fn span(n: f32) -> f32 {
@@ -221,7 +190,6 @@ const fn col(x0: f32, i: f32) -> f32 {
     x0 + i * (COL + G)
 }
 
-/// The display face, for pictures and rulers to sit on.
 fn face(x: f32, y: f32, w: f32, h: f32, theme: &Theme) -> Div {
     at(x, y)
         .w(px(w))
@@ -252,7 +220,6 @@ fn keys(theme: &Theme, live: &Live) -> Vec<AnyElement> {
     column.out
 }
 
-/// The transport and volume rows of the default window.
 fn operating_rows(sheet: &mut Column) {
     let (x, y) = (sheet.x, sheet.y);
     let raised = |id: &'static str, i: f32, glyph: Icon| {
@@ -277,7 +244,6 @@ fn operating_rows(sheet: &mut Column) {
     sheet.y = y + KEY + G;
 }
 
-/// The `MUTE` latch: legend `ink` even when off, its icon lit vermilion while muted.
 fn mute(id: &'static str, muted: bool, disabled: bool, x: f32, y: f32) -> Key {
     let (glyph, legend) = if muted {
         (Icon::SpeakerMute, "MUTED")
@@ -336,7 +302,6 @@ fn disabled(sheet: &mut Column) {
     sheet.y = y + KEY + G;
 }
 
-/// The equalizer glyph on a strip of display: at rest, hovered, open, and disabled.
 fn equalizers(sheet: &mut Column, theme: &Theme) {
     let (x, y) = (sheet.x, sheet.y);
     sheet.push(
@@ -377,7 +342,6 @@ fn equalizers(sheet: &mut Column, theme: &Theme) {
     sheet.y += GLYPH_H + 12. + 30.;
 }
 
-/// Loudness, Night and Speech under the printed `HOME THEATRE` bracket.
 fn home_theatre(sheet: &mut Column) {
     let w = (span(4.) - 2. * G) / 3.;
     let (x, y, h) = (sheet.x, sheet.y, 53.);
@@ -441,7 +405,6 @@ fn pictures(theme: &Theme) -> Vec<AnyElement> {
     column.out
 }
 
-/// Each drawing where the full display at 320 x 540 puts it, on a display-coloured cell.
 fn display_sizes(sheet: &mut Column, theme: &Theme) {
     const PAD: f32 = 10.;
     let m = metrics(size(px(320.), px(540.)));
@@ -473,7 +436,6 @@ fn display_sizes(sheet: &mut Column, theme: &Theme) {
     }
 }
 
-/// The Living Room's Playbar at its display size in every state.
 fn treatments(sheet: &mut Column, theme: &Theme) {
     let m = metrics(size(px(320.), px(540.)));
     let playbar = display_layout(m.dw, m.display, drawing(Art::Playbar), None, Content::Level).art;
@@ -505,7 +467,6 @@ fn treatments(sheet: &mut Column, theme: &Theme) {
     sheet.y += 2. * (h + 12.) + 6.;
 }
 
-/// One room in the tray.
 struct Room {
     id: &'static str,
     art: Art,
@@ -514,8 +475,6 @@ struct Room {
     picture: PictureState,
 }
 
-/// Every drawing in a tray key at the minimum window, playing (glowing), stepped back, muted
-/// and offline, with selection, a ghost, a long name and the group bracket.
 fn tray(sheet: &mut Column, theme: &Theme) {
     let room = |id, art, name, kind, picture| Room {
         id,
@@ -590,8 +549,6 @@ fn tray(sheet: &mut Column, theme: &Theme) {
     ));
 }
 
-/// A room key as design.md 5.4 lays it out: the picture fitted to `(w - 18) x (h - 32)` at
-/// (9, 9) with its square capped at 128, the name 11 / 13 at bottom 8.
 fn room_key(room: &Room, x: f32, y: f32, theme: &Theme) -> AnyElement {
     if room.kind == Kind::Ghost {
         return key(room.id, room.kind, x, y, TRAY_W, TRAY_H).into_any_element();
@@ -643,12 +600,10 @@ fn faders(theme: &Theme, live: &Live) -> Vec<AnyElement> {
     column.out
 }
 
-/// A page row at (x, y): sections and faders are positioned like any other element.
 fn row<E: gpui::Styled>(element: E, x: f32, y: f32) -> E {
     element.absolute().left(px(x)).top(px(y))
 }
 
-/// Tone, the surround and sub channel rows, and balance, as on the Sound page.
 fn sound_page(sheet: &mut Column, live: &Live) {
     let (x, half) = (sheet.x, span(2.) - 6.);
     let bass = Fader::tone("bass", px(half), live.tone)
@@ -676,8 +631,6 @@ enum Channel {
     Sub,
 }
 
-/// A satellite's picture box, its level and its lamp key (design.md 5.7); the sub is off and
-/// its lamp flashes for a failed write.
 fn channel_row(sheet: &mut Column, channel: Channel, live: &Live) {
     let (x, y) = (sheet.x, sheet.y);
     let fader_w = px(PAGE_W - 48. - 44. - 12.);
@@ -710,7 +663,6 @@ fn channel_row(sheet: &mut Column, channel: Channel, live: &Live) {
     }
 }
 
-/// A live fader, and a small display whose numeral, ruler and scroll drive the volume.
 fn live_display(sheet: &mut Column, theme: &Theme, live: &Live) {
     let x = sheet.x;
     let fader = Fader::tone("live-tone", px(PAGE_W), live.tone)
@@ -758,7 +710,6 @@ fn parts(theme: &Theme) -> Vec<AnyElement> {
     column.out
 }
 
-/// One line per tracked role, then the Light numerals.
 fn legends(sheet: &mut Column, theme: &Theme) {
     let roles: [(&str, Caps, Hsla); 6] = [
         ("LOUDNESS", Caps::KeyLong, theme.ink_2),
@@ -780,7 +731,6 @@ fn legends(sheet: &mut Column, theme: &Theme) {
     sheet.y += 92.;
 }
 
-/// The ruler playing 40, muted, and while typing (no fill, no knob).
 fn rulers(sheet: &mut Column, theme: &Theme) {
     let w = px(PARTS_W - 46.);
     let ruler = |id: &'static str, value: u8, top: f32| {
@@ -798,7 +748,6 @@ fn rulers(sheet: &mut Column, theme: &Theme) {
     sheet.y += 114.;
 }
 
-/// Every icon at 22 pt in `ink`.
 fn icons(sheet: &mut Column, theme: &Theme) {
     let mut slot = (0., 0.);
     for glyph in Icon::ALL {
@@ -816,10 +765,8 @@ fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     gpui_platform::application().run(|cx: &mut App| {
         fader::bind_keys(cx);
-        // The sheet reaches no speaker, so its `DIAL_POINTER` scripts may press its keys.
         cx.set_global(ShotPolicy::FIXTURE);
         shell::open(cx, shell::Options::from_env(), |window, cx| {
-            // A sheet, not the app: grow past dial's window limits so everything fits.
             window.resize(size(px(CANVAS.0), px(CANVAS.1)));
             cx.new(|_| Gallery {
                 tone: 2,

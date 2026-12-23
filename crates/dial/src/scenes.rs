@@ -1,11 +1,3 @@
-//! Hand-made households drawn through [`present`], for the presenter's tests and for shots of
-//! what the live app would show (`DIAL_STATE=bSound`, with the `shot` feature).
-//!
-//! dial-kit's fixtures are view models written by hand; these are household states, so a shot
-//! of one checks the presenter people actually run. Household A is the docs household: Bedroom
-//! a stereo pair of Five + Sub, Kitchen a One SL, Living Room a Playbar + 2 Play:1. Household B
-//! is one room, Living Room, a stereo pair of One SL.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::{Duration, Instant, SystemTime},
@@ -29,10 +21,8 @@ pub const KITCHEN: &str = "RINCON_KITCHEN01400";
 pub const BEDROOM: &str = "RINCON_BEDROOM01400";
 pub const LIVING_ROOM_B: &str = "RINCON_B0LIVINGROOM01400";
 
-/// The scenes `DIAL_STATE` names, beside dial-kit's fixtures.
 pub const NAMES: &[&str] = &["b", "bSound", "offlineSound", "kitchenTrack"];
 
-/// The view model of the scene called `name` (one of [`NAMES`]), as of now.
 #[must_use]
 pub fn scene(name: &str) -> Option<Vm> {
     let at = Now {
@@ -61,22 +51,18 @@ pub fn scene(name: &str) -> Option<Vm> {
     Some(present(&state, &Overlay::default(), &ui, &at))
 }
 
-/// The room id `raw`, one of the constants above.
 #[must_use]
-#[expect(clippy::expect_used, reason = "only this module's constants come in")]
+#[expect(clippy::expect_used)]
 pub fn id(raw: &str) -> RoomId {
     RoomId::new(PlayerId::new(raw).expect("the scenes' ids are RINCON_ ids"))
 }
 
-/// A window that picked `selected` and launched long enough ago that the blank phase is over.
 #[must_use]
 pub fn ui(selected: &str, at: &Now) -> UiState {
     let launched = at.instant.checked_sub(BLANK_FOR * 2).unwrap_or(at.instant);
     UiState::new(Some(id(selected)), launched)
 }
 
-/// Household A: Living Room on TV at 40 with night sound on, Bedroom paused on line-in at 41,
-/// Kitchen paused on Spotify at 25.
 #[must_use]
 pub fn household() -> HouseholdState {
     let living_room = Rendering {
@@ -156,7 +142,6 @@ pub fn household() -> HouseholdState {
     }
 }
 
-/// [`household`] with Kitchen joined to Living Room's group, group volume 32.
 #[cfg(test)]
 #[must_use]
 pub fn grouped() -> HouseholdState {
@@ -172,12 +157,10 @@ pub fn grouped() -> HouseholdState {
         living_room.members.push(id(KITCHEN));
         living_room.volume = Volume::new(32);
     }
-    // Tray order: groups by coordinator name, members after their coordinator.
     state.rooms.swap(1, 2);
     state
 }
 
-/// [`household`] with Kitchen on a Spotify track whose title just fits a 320 pt window's line.
 fn kitchen_track() -> HouseholdState {
     let mut state = household();
     let transport = state
@@ -195,7 +178,6 @@ fn kitchen_track() -> HouseholdState {
     state
 }
 
-/// Household B: one room, Living Room, a stereo pair of One SL (S38) paused on Spotify at 22.
 #[must_use]
 pub fn household_b() -> HouseholdState {
     let pair = Makeup {
@@ -227,7 +209,6 @@ pub fn household_b() -> HouseholdState {
     }
 }
 
-/// A room at `volume`, unmuted, flat, loudness on.
 #[must_use]
 pub fn rendering(volume: u8) -> Rendering {
     Rendering {
@@ -242,7 +223,6 @@ pub fn rendering(volume: u8) -> Rendering {
     }
 }
 
-/// A room that answers, called `name`.
 #[must_use]
 pub fn room(raw: &str, name: &str, makeup: Makeup, rendering: Rendering) -> Room {
     Room {
@@ -254,7 +234,6 @@ pub fn room(raw: &str, name: &str, makeup: Makeup, rendering: Rendering) -> Room
     }
 }
 
-/// A transport with no track, play modes off and unavailable, no crossfade or sleep timer.
 #[must_use]
 pub fn transport(state: TransportState, source: Source, actions: Actions) -> Transport {
     Transport {
@@ -269,7 +248,6 @@ pub fn transport(state: TransportState, source: Source, actions: Actions) -> Tra
     }
 }
 
-/// A group of `members`, the first leading, at `volume`.
 #[must_use]
 pub fn group(members: &[&str], volume: u8, transport: Transport) -> Group {
     let coordinator = members.first().copied().unwrap_or(LIVING_ROOM);
@@ -283,7 +261,6 @@ pub fn group(members: &[&str], volume: u8, transport: Transport) -> Group {
     }
 }
 
-/// The transport actions named in `offered` (`play`, `pause`, `stop`, `skip`).
 #[must_use]
 pub fn actions(offered: &[&str]) -> Actions {
     let has = |action| offered.contains(&action);
@@ -302,7 +279,6 @@ mod tests {
 
     use super::*;
 
-    /// A shot of a scene that presents nothing would pass for the presenter's output.
     #[test]
     fn every_scene_shows_its_room() {
         for name in NAMES {

@@ -1,9 +1,3 @@
-//! The tooltip every key, fader and lamp carries (design.md sections 3 and 5.3).
-//!
-//! System look: 11 / 14 Regular `ink` on `display`, a 1 pt `key-edge` hairline, radius 6. Text
-//! is sentence case and names the action and its shortcut (`Mute (M)`). GPUI shows it after its
-//! default delay.
-
 use dial_kit::theme::Theme;
 use gpui::{
     AnyView, App, AppContext as _, Context, IntoElement, ParentElement as _, Render, SharedString,
@@ -12,17 +6,14 @@ use gpui::{
 
 use crate::shadow;
 
-/// Wider text wraps, as the `POLLING` explanation does.
 const MAX_WIDTH: f32 = 260.;
 
-/// A tooltip's view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tooltip {
     text: SharedString,
 }
 
 impl Tooltip {
-    /// A builder for `.tooltip(..)` that shows `text`.
     pub fn text(
         text: impl Into<SharedString>,
     ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {

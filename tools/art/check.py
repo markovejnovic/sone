@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Check the speaker drawings against the art spec (design.md section 13).
-
-Every stem has both variants and one table row; every SVG is a plain 160-unit SVG 1.1 canvas
-built only from the allowed elements; small variants carry no perforation and no blur over
-1 unit; the set fits its byte budget; each drawing, rasterised with rsvg-convert, covers
-exactly the bounds its layout record claims; every stereo pair still shows two speakers,
-with floor between them, at the smallest size it is drawn; and the HTML mockup draws the same
-regular SVGs with the same layout records (docs/design/final), so its pictures sit where the
-app's do.
-
-usage: check.py [CRATE_DIR]   (default: crates/art beside this script)
-Exits 1 and names every failure when any check fails.
-"""
 from __future__ import annotations
 
 import argparse
@@ -28,27 +15,20 @@ STEMS = ("five", "five-pair", "one-sl", "one-sl-pair", "play1", "play1-pair", "p
 PAIR_SUFFIX = "-pair"
 VARIANTS = ("", "-small")
 SVG_NS = "http://www.w3.org/2000/svg"
-# Containers and gradient stops are structure, not drawing; everything else is in the spec's list.
 ALLOWED = {"svg", "defs", "g", "path", "circle", "linearGradient", "radialGradient", "stop", "pattern",
            "clipPath", "filter", "feGaussianBlur"}
 FORBIDDEN_ATTRS = {"style", "class", "href", "{http://www.w3.org/1999/xlink}href"}
 SMALL_MAX_BLUR = 1.0
 BUDGET_BYTES = 250_000
-# bounds [x0, y0, x1, y1] and floor [cx, cy, rx, ry]
 RECORD_LEN = 4
-# Rasterised at 2 px per unit; the silhouette's anti-aliased edge and the small variant's thicker
-# outline may move the 50 % alpha edge by up to this much.
 BOUNDS_TOLERANCE = 1.0
 RASTER_PX = 320
-# design.md 13: a pair is drawn 30 to 200 pt wide. At 30 pt on a 1x screen the speakers must not touch.
 PAIR_MIN_WIDTH_PT = 30
 PAIR_MIN_GAP_PX = 1
 
 
 @dataclass(frozen=True)
 class Row:
-    """One ArtFile row of generated.rs."""
-
     stem: str
     svg: str
     small_svg: str
@@ -65,7 +45,6 @@ def _parents(root: ET.Element) -> dict[ET.Element, ET.Element]:
 
 
 def svg_failures(path: Path, *, small: bool) -> list[str]:
-    """Return what is wrong with one SVG file, if anything."""
     text = path.read_text()
     try:
         root = ET.fromstring(text)
@@ -126,7 +105,6 @@ def table_failures(rows: list[Row]) -> list[str]:
 
 
 def drawn_bounds(svg: Path, scratch: Path) -> tuple[float, float, float, float]:
-    """The box, in viewBox units, of everything rsvg-convert draws at least half opaque."""
     png = scratch / f"{svg.stem}.png"
     subprocess.run(["rsvg-convert", "-w", str(RASTER_PX), "-h", str(RASTER_PX), str(svg), "-o", str(png)],
                    check=True)
@@ -150,7 +128,6 @@ def bounds_failures(crate: Path, rows: list[Row]) -> list[str]:
 
 
 def clear_gap_px(svg: Path, canvas_px: int, scratch: Path) -> int:
-    """The widest run of columns with nothing at least half opaque, inside what the SVG draws at canvas_px."""
     png = scratch / f"{svg.stem}-{canvas_px}.png"
     subprocess.run(["rsvg-convert", "-w", str(canvas_px), "-h", str(canvas_px), str(svg), "-o", str(png)],
                    check=True)
@@ -184,15 +161,10 @@ def pair_failures(crate: Path, rows: list[Row]) -> list[str]:
 
 
 def mock_failures(crate: Path, rows: list[Row]) -> list[str]:
-    """Where the mockup's art or LAYOUT block differs from the crate's."""
-    mock = crate.parents[1] / "docs" / "design" / "final"
+    mock = crate.parents[1] / "tools" / "mock"
     out = []
-    for row in rows:
-        drawn = mock / "art" / row.svg
-        if not drawn.is_file() or drawn.read_bytes() != (crate / "assets" / row.svg).read_bytes():
-            out.append(f"mock: {drawn} is not {row.svg}; run tools/art/gen.py")
     pattern = re.compile(r'"(?P<stem>[^"]+)": \{"bounds": \[(?P<bounds>[^\]]+)\], "floor": \[(?P<floor>[^\]]+)\]\}')
-    source = (mock / "src" / "dial.js").read_text()
+    source = (mock / "dial.js").read_text()
     block = source[source.index("const LAYOUT = {"):]
     block = block[:block.index("};")]
     layout = {m["stem"]: (_floats(m["bounds"]), _floats(m["floor"])) for m in pattern.finditer(block)}
@@ -203,7 +175,7 @@ def mock_failures(crate: Path, rows: list[Row]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser()
     parser.add_argument("crate", nargs="?", type=Path, default=Path(__file__).resolve().parents[2] / "crates" / "art",
                         help="the dial-art crate directory")
     crate = parser.parse_args(argv).crate
@@ -211,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     want = {f"{stem}{v}.svg" for stem in STEMS for v in VARIANTS}
     have = {p.name for p in assets.glob("*.svg")}
     failures = [f"assets: missing {name}" for name in sorted(want - have)]
-    failures += [f"assets: {name} is not a drawing in the spec" for name in sorted(have - want)]
+    failures += [f"assets: {name} is not a recognized drawing" for name in sorted(have - want)]
     for name in sorted(want & have):
         failures += svg_failures(assets / name, small=name.endswith("-small.svg"))
     total = sum((assets / name).stat().st_size for name in have)

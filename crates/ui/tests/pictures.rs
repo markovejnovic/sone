@@ -1,6 +1,3 @@
-//! The raster cache inside a real (test) window: live resizes, scale changes and pictures
-//! prepared ahead, on GPUI's test clock.
-
 use std::{
     sync::{Mutex, PoisonError},
     thread::{self, ThreadId},
@@ -14,8 +11,6 @@ use gpui::{
     VisualTestContext, Window, div, point, px, size,
 };
 
-/// The raster cache's log lines, with the thread that logged them: a GPUI test runs its app,
-/// background executor included, on its own thread.
 struct Recorder(Mutex<Vec<(ThreadId, String)>>);
 
 static RECORDER: Recorder = Recorder(Mutex::new(Vec::new()));
@@ -39,7 +34,6 @@ impl log::Log for Recorder {
     fn flush(&self) {}
 }
 
-/// This thread's `rasterised` lines since the last call, which a test makes first.
 fn rasterised() -> Vec<String> {
     if log::set_logger(&RECORDER).is_ok() {
         log::set_max_level(log::LevelFilter::Debug);
@@ -57,7 +51,6 @@ fn rasterised() -> Vec<String> {
         .collect()
 }
 
-/// A picture whose square is a share of the window's width, so a resize changes its size.
 struct Stage {
     share: f32,
 }
@@ -96,7 +89,6 @@ fn width(cx: &mut VisualTestContext) -> f32 {
     cx.update(|window, _| f32::from(window.viewport_size().width))
 }
 
-/// A One SL with a Sub behind it, drawn once `shown`.
 struct Shelf {
     shown: bool,
 }
@@ -114,8 +106,6 @@ impl Render for Shelf {
     }
 }
 
-/// A picture prepared ahead of the frame that shows it is rasterised in the background, art and
-/// member, and that frame rasterises nothing.
 #[gpui::test]
 fn a_prepared_picture_costs_its_frame_nothing(cx: &mut TestAppContext) {
     rasterised();
@@ -140,9 +130,6 @@ fn a_prepared_picture_costs_its_frame_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// While the window is being resized the picture borrows the raster it has, scaled; once the
-/// size has held still for SETTLE it re-renders by itself, and the new size is rasterised once,
-/// in the background, and drawn when it lands.
 #[gpui::test]
 fn a_live_resize_rasterises_once_it_settles(cx: &mut TestAppContext) {
     rasterised();
@@ -175,7 +162,6 @@ fn a_live_resize_rasterises_once_it_settles(cx: &mut TestAppContext) {
     );
 }
 
-/// A scale-factor change needs new device sizes: the new one is rasterised beside the old.
 #[gpui::test]
 fn a_scale_change_rasterises_the_new_size(cx: &mut TestAppContext) {
     let share = 1. / 32.;
@@ -190,8 +176,6 @@ fn a_scale_change_rasterises_the_new_size(cx: &mut TestAppContext) {
     assert!(bytes(cx) > 4 * usize::try_from(side).unwrap().pow(2));
 }
 
-/// Resizing through several settled sizes of a large picture keeps the cache within `MAX_BYTES`,
-/// though the sizes it passes through come to more.
 #[gpui::test]
 fn a_resize_session_stays_within_the_byte_budget(cx: &mut TestAppContext) {
     let share = 0.5;

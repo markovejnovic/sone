@@ -1,19 +1,3 @@
-//! Named view models for every mockup state, so any screen renders without a network.
-//!
-//! One [`Vm`] per `SCREENS` entry of `docs/design/final/src/dial.js`, carrying the data the
-//! mock shows: the same three rooms (Bedroom, a Five pair with a Sub on line-in; Kitchen, a One
-//! SL on Spotify; Living Room, a Playbar with two Play:1 surrounds), names, volumes, flags,
-//! lines and LEDs. Where the mock does not show the Sound page, the page carries what that room
-//! would show.
-//!
-//! Before rooms are known (`blank`, `discovering`, `none`) the tray is empty and there is no
-//! current room; the screen draws the ghost tray and the phase's message itself.
-//!
-//! They are written by hand, since dial-kit sits below the binary's presenter, so their texts
-//! copy what it prints. The tests here hold every fixture to design.md section 7's state rules;
-//! the binary's `fixtures_match` test draws each again from the household it stands for and
-//! fails when the two differ.
-
 use gpui::SharedString;
 
 use crate::vm::{
@@ -21,7 +5,6 @@ use crate::vm::{
     RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, With,
 };
 
-/// Every fixture, in the order of dial.js `SCREENS`, less the Group, Mode and Sleep pages.
 pub const NAMES: &[&str] = &[
     "main",
     "paused",
@@ -41,7 +24,6 @@ pub const NAMES: &[&str] = &[
     "none",
 ];
 
-/// The fixture called `name` (one of [`NAMES`]), if there is one.
 #[must_use]
 pub fn fixture(name: &str) -> Option<Vm> {
     Some(match name {
@@ -61,7 +43,6 @@ pub fn fixture(name: &str) -> Option<Vm> {
             polling: true,
             ..ready(Selected::LivingRoom, living_room(), Page::Keypad)
         },
-        // The Living Room is on TV, which pause-all skips: it keeps playing.
         "pauseAll" => ready(Selected::LivingRoom, paused_all(), Page::Keypad),
         "fault" => ready(Selected::Kitchen, kitchen_fault(), Page::Keypad),
         "offline" => offline(),
@@ -87,7 +68,6 @@ const fn text(s: &'static str) -> SharedString {
     SharedString::new_static(s)
 }
 
-/// Which tray key is selected; the tray is always Bedroom, Kitchen, Living Room.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Selected {
     Bedroom,
@@ -95,7 +75,6 @@ enum Selected {
     LivingRoom,
 }
 
-/// The tray with Living Room's group playing, in name order (rooms play alone).
 fn tray(selected: Selected) -> Vec<TrayKey> {
     let room = |id, name, art, picture, which| TrayKey {
         room: key(id),
@@ -130,7 +109,6 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
     ]
 }
 
-/// The tray with the room at `i` drawn in `picture`.
 fn tray_with(selected: Selected, i: usize, picture: PictureState) -> Vec<TrayKey> {
     let mut tray = tray(selected);
     tray[i].picture = picture;
@@ -176,7 +154,6 @@ const fn living_room_sound(night: bool) -> SoundPage {
     }
 }
 
-/// `main`: Living Room playing a track at 40.
 const fn living_room() -> Current {
     Current {
         room: key(LIVING_ROOM),
@@ -208,7 +185,6 @@ const fn living_room() -> Current {
     }
 }
 
-/// `tv`, `sound`: Living Room on TV, Night on.
 fn living_room_tv() -> Current {
     Current {
         flags: vec![text("NIGHT")],
@@ -242,7 +218,6 @@ fn muted() -> Current {
     }
 }
 
-/// `entry`: `3` typed, waiting for Return.
 fn entry() -> Current {
     Current {
         level: Level {
@@ -261,7 +236,6 @@ fn paused_all() -> Current {
     }
 }
 
-/// `paused`, `soundBedroom`: Bedroom paused on line-in at 41.
 const fn bedroom() -> Current {
     Current {
         room: key(BEDROOM),
@@ -303,7 +277,6 @@ const fn bedroom() -> Current {
     }
 }
 
-/// `soundKitchen`: Kitchen paused on Spotify at 25.
 const fn kitchen() -> Current {
     Current {
         room: key(KITCHEN),
@@ -342,7 +315,6 @@ const fn kitchen() -> Current {
     }
 }
 
-/// `fault`: a write to Kitchen timed out; its MUTE LED flashes.
 fn kitchen_fault() -> Current {
     Current {
         line: Line::Message(text("Kitchen didn’t respond")),
@@ -350,7 +322,6 @@ fn kitchen_fault() -> Current {
     }
 }
 
-/// `offline`: Kitchen stopped answering while selected.
 fn offline() -> Vm {
     let mut tray = tray(Selected::Kitchen);
     tray[1].offline = true;
@@ -379,7 +350,6 @@ fn offline() -> Vm {
     }
 }
 
-/// `grouped`: Living Room leads Kitchen; group volume 32.
 fn grouped() -> Vm {
     let current = Current {
         with: Some(With {
@@ -395,7 +365,6 @@ fn grouped() -> Vm {
         },
         ..living_room()
     };
-    // Groups sort by their coordinator's name and members follow it: Living Room, then Kitchen.
     let mut tray = tray(Selected::LivingRoom);
     tray.swap(1, 2);
     tray[2].picture = PictureState::Playing { volume: 25 };
@@ -410,7 +379,6 @@ fn grouped() -> Vm {
 mod tests {
     use super::*;
 
-    /// A named rule and whether a fixture keeps it.
     type Rule = (&'static str, bool);
 
     #[test]
@@ -422,8 +390,6 @@ mod tests {
         assert!(fixture("Main").is_none());
     }
 
-    /// design.md section 7's states, as the presenter builds them: a fixture that breaks one
-    /// shoots a screen the live app never draws.
     #[test]
     fn every_fixture_keeps_the_state_rules() {
         let broken: Vec<(&str, &str)> = NAMES
@@ -436,7 +402,6 @@ mod tests {
         assert!(broken.is_empty(), "{broken:#?}");
     }
 
-    /// The rules `vm` breaks, by name.
     fn broken_rules(vm: &Vm) -> Vec<&'static str> {
         let Some(current) = &vm.current else {
             return broken(vec![
@@ -469,7 +434,6 @@ mod tests {
         current.with.as_ref().map_or(0, |with| with.count)
     }
 
-    /// Selection and the offline state (design.md section 7, `Room offline`).
     fn room_rules(vm: &Vm, current: &Current) -> Vec<Rule> {
         let offline = is_offline(current);
         let selected: Vec<&TrayKey> = vm.tray.iter().filter(|key| key.selected).collect();
@@ -501,7 +465,6 @@ mod tests {
         ]
     }
 
-    /// The numeral, picture and flags (`Muted`, `Paused / stopped`, `Grouped`).
     fn display_rules(vm: &Vm, current: &Current) -> Vec<Rule> {
         let grouped = members(current) > 0;
         vec![

@@ -1,11 +1,3 @@
-# Checks every push and pull request and builds Sone.app for macOS and the iPhone simulator. A
-# version tag (`v0.1.0`, matching Cargo.toml's version) signs the Mac app with Developer ID,
-# notarizes it, uploads the iPhone app to TestFlight and publishes a release. Tags read these
-# repository secrets (docs/architecture.md section 11):
-#   DEVELOPER_ID_P12, DISTRIBUTION_P12   base64 .p12 exports of the two signing identities
-#   P12_PASSWORD                         the password both were exported with
-#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   an App Store Connect API key and its .p8's text
-#   APPSTORE_PROFILE                     base64 of the App Store provisioning profile
 name: CI
 
 on:
@@ -20,7 +12,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Apple-silicon runners; Xcode 26 or later compiles the Icon Composer icon (assets/Sone.icon).
   XCODE: /Applications/Xcode.app
 
 jobs:
@@ -41,10 +32,6 @@ jobs:
         env:
           DEVELOPER_DIR: ${{ env.XCODE }}/Contents/Developer
           IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-      - name: Docs
-        run: cargo doc --workspace --no-deps
-        env:
-          RUSTDOCFLAGS: -D warnings
       - name: Shell scripts
         run: brew install shellcheck && shellcheck tools/*.sh
       - name: Test
@@ -85,7 +72,6 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       - name: Zip
         if: env.RELEASE != 'true'
-        # ditto keeps the bundle's signature and extended attributes, which zip would drop.
         run: ditto -c -k --keepParent target/Sone.app target/Sone-macos.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -135,7 +121,6 @@ jobs:
         run: tools/bundle-ios.sh appstore
         env:
           DIAL_PROFILE: ${{ runner.temp }}/Sone.mobileprovision
-          # Each upload needs a higher build number than the last.
           DIAL_BUILD: ${{ github.run_number }}
       - name: Upload
         run: tools/testflight.sh

@@ -1,20 +1,3 @@
-//! The display's volume readout and its pointer input (design.md sections 5.1 and 9).
-//!
-//! [`Ruler`] draws the display's printed 0-100 ruler: a 4 pt track, the fill to the volume, the
-//! fader's knob at the fill's end, and eleven ticks. The fill and the knob ease over 100 ms for
-//! discrete changes and follow at once while the display is being dragged or scrolled.
-//!
-//! [`VolumeInput`] is an invisible layer over the whole display that turns the pointer into
-//! volume:
-//! - scrolling anywhere steps the volume, 1 per wheel notch or 8 pt of trackpad travel;
-//! - in the bottom [`RULER_ZONE`] a press becomes a relative horizontal drag after 3 pt, at the
-//!   ruler's scale (⌥: a quarter); a click without travel steps 1 toward the pointer (⇧: 5);
-//! - on the numeral a press becomes a vertical drag, 1 per 4 pt, up louder (⌥: 1 per 16 pt), and
-//!   a double-click starts typing a volume.
-//!
-//! Steps go to [`VolumeInput::on_step`], so the household sums them; drags go to
-//! [`VolumeInput::on_volume`] as `Begin`, `Set`, `End`, the cue to snapshot a group's volume.
-
 use std::{
     fmt,
     rc::Rc,
@@ -34,17 +17,12 @@ use crate::{
     motion::{self, child_id},
 };
 
-/// The bottom of the display that drags and clicks the volume: the ruler and its knob, which
-/// reaches 35 up from the display's bottom.
 pub const RULER_ZONE: Pixels = px(38.);
-/// The full ruler's height: track, gap, ticks.
 pub const RULER_HEIGHT: Pixels = px(14.);
-/// Points of vertical travel per volume step on the numeral.
 const NUMERAL_POINTS_PER_STEP: f32 = 4.;
 const EASE: Duration = Duration::from_millis(100);
 const QUIET_AFTER_INPUT: Duration = Duration::from_millis(250);
 
-/// When the display's volume last moved under the pointer; the ruler eases only after that.
 #[derive(Clone, Copy, Debug, Default)]
 struct Activity {
     quiet_until: Option<Instant>,
@@ -65,12 +43,10 @@ impl Activity {
     }
 }
 
-/// The track's height and corner radius, and the narrowest fill.
 const TRACK_H: f32 = 4.;
 const TRACK_RADIUS: f32 = 2.;
 const MIN_FILL: f32 = 4.;
 
-/// The display's ruler; see the module docs.
 #[derive(IntoElement)]
 pub struct Ruler {
     id: ElementId,
@@ -82,7 +58,6 @@ pub struct Ruler {
 }
 
 impl Ruler {
-    /// A ruler `width` wide showing `value`; no fill when the room has no volume.
     #[must_use]
     pub fn new(id: impl Into<ElementId>, width: Pixels, value: Option<u8>) -> Self {
         Self {
@@ -95,14 +70,12 @@ impl Ruler {
         }
     }
 
-    /// Fills in `ink-3`, as while muted.
     #[must_use]
     pub const fn muted(mut self, muted: bool) -> Self {
         self.muted = muted;
         self
     }
 
-    /// Hides the fill and the knob, as while a volume is being typed.
     #[must_use]
     pub const fn hide_fill(mut self, hide: bool) -> Self {
         self.hide_fill = hide;
@@ -152,7 +125,6 @@ impl RenderOnce for Ruler {
                 .rounded(px(TRACK_RADIUS))
                 .bg(colour)
         });
-        // Centred on the fill's end and on the track, over the ticks.
         let cap = shown.map(|_| {
             knob(&theme, false, false)
                 .left(px(width.mul_add(fraction, -CAP_W / 2.)))
@@ -178,7 +150,6 @@ impl RenderOnce for Ruler {
     }
 }
 
-/// Eleven 1 x 3 ticks every 10 % at y 8; those at 0, 50 and 100 are 5 high from y 7.
 fn ticks(width: f32, theme: &Theme) -> Vec<Div> {
     (0..=10u8)
         .map(|i| {
@@ -199,8 +170,6 @@ type OnVolume = Rc<dyn Fn(Gesture<u8>, &mut Window, &mut App)>;
 type OnStep = Rc<dyn Fn(i16, &mut Window, &mut App)>;
 type OnStartEntry = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// The display's pointer layer; see the module docs. Make it the display's last child, covering
-/// it (`absolute`, full size); the bounds it takes are in the display's coordinates.
 #[derive(IntoElement)]
 pub struct VolumeInput {
     id: ElementId,
@@ -213,7 +182,6 @@ pub struct VolumeInput {
 }
 
 impl VolumeInput {
-    /// Input for a display showing `value`; without a value (offline) it takes nothing.
     #[must_use]
     pub fn new(id: impl Into<ElementId>, value: Option<u8>) -> Self {
         Self {
@@ -227,22 +195,18 @@ impl VolumeInput {
         }
     }
 
-    /// The ruler's or level line's track: its width is 0-100 of drag, its fill end the click's
-    /// reference.
     #[must_use]
     pub const fn track(mut self, track: Bounds<Pixels>) -> Self {
         self.track = Some(track);
         self
     }
 
-    /// The numeral's box, which drags vertically and starts typing on a double-click.
     #[must_use]
     pub const fn numeral(mut self, numeral: Bounds<Pixels>) -> Self {
         self.numeral = Some(numeral);
         self
     }
 
-    /// Receives drags of the ruler and the numeral.
     #[must_use]
     pub fn on_volume(
         mut self,
@@ -252,14 +216,12 @@ impl VolumeInput {
         self
     }
 
-    /// Receives scroll steps and ruler clicks, signed.
     #[must_use]
     pub fn on_step(mut self, on_step: impl Fn(i16, &mut Window, &mut App) + 'static) -> Self {
         self.on_step = Some(Rc::new(on_step));
         self
     }
 
-    /// Runs on a double-click on the numeral.
     #[must_use]
     pub fn on_start_entry(
         mut self,
@@ -281,23 +243,19 @@ impl fmt::Debug for VolumeInput {
     }
 }
 
-/// Which part of the display a press landed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Zone {
     Ruler,
     Numeral,
 }
 
-/// The display's input between frames.
 #[derive(Default)]
 struct Input {
     drag: Option<(Zone, Drag)>,
     scroll: ScrollSteps,
-    /// The last value a drag sent.
     sent: Option<u8>,
 }
 
-/// The handlers and what they need, shared by the listeners.
 #[derive(Clone)]
 struct Wiring {
     value: Option<u8>,
@@ -334,12 +292,10 @@ impl RenderOnce for VolumeInput {
     }
 }
 
-/// The display's input zones in window coordinates, for one frame.
 struct Zones {
     whole: Hitbox,
     ruler: Hitbox,
     numeral: Option<Hitbox>,
-    /// The ruler track: its width is 0-100, its fill end the click's reference.
     track: Bounds<Pixels>,
 }
 
@@ -364,7 +320,6 @@ impl Zones {
         }
     }
 
-    /// Sets the zones' cursors and registers the window-level listeners for one frame.
     fn listen(self, wiring: &Wiring, window: &mut Window) {
         window.set_cursor_style(CursorStyle::ResizeLeftRight, &self.ruler);
         if let Some(numeral) = &self.numeral {
@@ -405,8 +360,6 @@ impl Zones {
 }
 
 impl Wiring {
-    /// A press on the numeral or the ruler zone starts a drag; a double-click on the numeral
-    /// starts typing.
     fn press(&self, event: &MouseDownEvent, zones: &Zones, window: &mut Window, cx: &mut App) {
         let Some(value) = self.value else { return };
         let (start, fine) = (f32::from(value), event.modifiers.alt);
@@ -476,7 +429,6 @@ impl Wiring {
         }
     }
 
-    /// Ends a drag, or turns a ruler press without travel into a step toward the pointer.
     fn release(
         &self,
         event: &MouseUpEvent,

@@ -1,7 +1,3 @@
-//! The keyboard of design.md section 8 under real GPUI key dispatch: every binding reaches the
-//! screen's root in key context `Dial` and becomes its intent, through a test window that opens
-//! and closes the Sound page as dial does.
-
 use std::{cell::RefCell, rc::Rc};
 
 use dial_kit::{
@@ -31,8 +27,6 @@ struct Harness {
 }
 
 impl Harness {
-    /// Opens and closes the page as dial's dispatch does; every other intent only goes to the
-    /// log.
     fn follow(&mut self, intent: &Intent) {
         match intent {
             Intent::TogglePage(page) if self.vm.page == *page => self.vm.page = Page::Keypad,
@@ -57,13 +51,11 @@ impl Render for Harness {
     }
 }
 
-/// A window showing the fixture `name`, its screen focused.
 fn open<'a>(cx: &'a mut TestAppContext, name: &str) -> (Log, &'a mut VisualTestContext) {
     let (log, _, window) = open_vm(cx, fixture(name));
     (log, window)
 }
 
-/// A window showing `vm`, its screen focused.
 fn open_vm(cx: &mut TestAppContext, vm: Vm) -> (Log, Entity<Harness>, &mut VisualTestContext) {
     cx.update(|cx| {
         cx.set_global(Theme::dark());
@@ -84,16 +76,12 @@ fn open_vm(cx: &mut TestAppContext, vm: Vm) -> (Log, Entity<Harness>, &mut Visua
     (log, view, window)
 }
 
-#[expect(
-    clippy::expect_used,
-    reason = "test setup: every name passed is a fixture"
-)]
+#[expect(clippy::expect_used)]
 fn fixture(name: &str) -> Vm {
     fixtures::fixture(name).expect("a fixture by that name")
 }
 
-/// Presses and releases `key`, as a key that acts on release needs.
-#[expect(clippy::expect_used, reason = "every key passed is a valid keystroke")]
+#[expect(clippy::expect_used)]
 fn tap(cx: &mut VisualTestContext, key: &'static str) {
     cx.simulate_keystrokes(key);
     cx.simulate_event(KeyUpEvent {
@@ -145,8 +133,6 @@ fn room_keys_step_and_jump(cx: &mut TestAppContext) {
     );
 }
 
-/// Digits type a volume and Return sets it; with nothing typed Return is left to the focused
-/// key, so it sends nothing here.
 #[gpui::test]
 fn digits_then_return_set_the_volume(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, "entry");
@@ -169,9 +155,6 @@ fn return_without_typing_sends_nothing(cx: &mut TestAppContext) {
     assert_eq!(log.take(), []);
 }
 
-/// Opens the Sound page, Tabs `tabs` times onto one of its controls, closes it with `close`, then
-/// checks that the screen's own keys still work. Once the focused control leaves the tree, GPUI
-/// would dispatch from outside the `Dial` context, where nothing is bound.
 fn keys_work_after_focus_leaves_with(cx: &mut TestAppContext, tabs: usize, close: &str) {
     let (log, cx) = open(cx, "main");
     cx.simulate_keystrokes("s");
@@ -188,8 +171,6 @@ fn keys_work_after_focus_leaves_with(cx: &mut TestAppContext, tabs: usize, close
     );
 }
 
-/// Tab stops: the equalizer, three room keys, then the page's bass and treble faders and
-/// `LOUDNESS`.
 #[gpui::test]
 fn keys_work_after_esc_closes_the_page_a_focused_key_was_on(cx: &mut TestAppContext) {
     keys_work_after_focus_leaves_with(cx, 7, "escape");
@@ -200,11 +181,8 @@ fn keys_work_after_s_closes_the_page_a_focused_fader_was_on(cx: &mut TestAppCont
     keys_work_after_focus_leaves_with(cx, 5, "s");
 }
 
-/// The keys keep working once the key that had Tab focus turns disabled under it.
 #[gpui::test]
 fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
-    /// Tab order from the root reaches the next-track key at its eighth stop: the mute button
-    /// in the display's body, the equalizer, three room keys, previous, play and next.
     const TO_NEXT: usize = 8;
     let (log, view, cx) = open_vm(cx, fixture("main"));
     for _ in 0..TO_NEXT {
@@ -223,12 +201,8 @@ fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Intent::PlayPause, Intent::VolumeStep(1)]);
 }
 
-/// A home-theatre room with a sub has its sub's switch on the Sound page, reachable with Tab and
-/// Return like every other control there (design.md 6.2 and 11).
 #[gpui::test]
 fn sub_switch_is_on_a_home_theatre_sound_page(cx: &mut TestAppContext) {
-    /// More stops than the screen has: the tray, the function row, tone, three latches and two
-    /// channel rows.
     const STOPS: usize = 24;
     let mut vm = fixture("sound");
     if let Some(room) = vm.current.as_mut() {
@@ -237,7 +211,6 @@ fn sub_switch_is_on_a_home_theatre_sound_page(cx: &mut TestAppContext) {
             level: -3,
         });
     }
-    // A fresh window per stop: Return on a function key would close the page.
     let switches_sub = |stops| {
         let (log, _, window) = open_vm(cx, vm.clone());
         for _ in 0..stops {
@@ -252,7 +225,6 @@ fn sub_switch_is_on_a_home_theatre_sound_page(cx: &mut TestAppContext) {
     );
 }
 
-/// ⌘Q is the app's to bind and handle, outside any context; the screen leaves it alone.
 #[gpui::test]
 fn screen_leaves_quit_to_the_app(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, "main");

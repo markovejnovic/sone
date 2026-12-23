@@ -1,14 +1,3 @@
-//! dial-kit's fixtures against the presenter.
-//!
-//! The fixtures are view models written by hand, and every fixture shot draws one; nothing else
-//! would notice them drifting from what [`present`] makes of the same household. Each is drawn
-//! again here from the household it stands for, through [`present`] and, for the feedback
-//! fixtures, through [`on_notice`] and [`on_fault`].
-//!
-//! The fixtures' household is the mockup's: Bedroom a Five pair with a Sub, paused on line-in at
-//! 41; Kitchen a One SL, paused on Spotify at 25; Living Room a Playbar with two Play:1
-//! surrounds at 40, playing a queue track, or the TV.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::{Duration, Instant, SystemTime},
@@ -35,7 +24,6 @@ const BEDROOM: &str = "RINCON_BEDROOM";
 const KITCHEN: &str = "RINCON_KITCHEN";
 const LIVING_ROOM: &str = "RINCON_LIVING_ROOM";
 
-/// Now, in UTC, so `since 18:02` prints as the fixture has it.
 fn now() -> Now {
     Now {
         instant: Instant::now(),
@@ -43,12 +31,10 @@ fn now() -> Now {
     }
 }
 
-/// 2026-12-20 18:02 UTC, as `Not responding since 18:02` prints it.
 fn since_18_02() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_hours(499_386) + Duration::from_mins(2)
 }
 
-/// What Living Room plays: a queue track, or the TV with night sound on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LivingRoom {
     Queue,
@@ -144,8 +130,6 @@ fn household(living_room: LivingRoom) -> HouseholdState {
     }
 }
 
-/// [`household`] with Kitchen joined to Living Room's queue at group volume 32, in the order the
-/// household publishes: groups by their coordinator's name, members after it.
 fn grouped() -> HouseholdState {
     let mut state = household(LivingRoom::Queue);
     state
@@ -161,7 +145,6 @@ fn grouped() -> HouseholdState {
     state
 }
 
-/// The household, window and moment fixture `name` shows, if it is one of dial-kit's.
 fn scene(name: &str, at: &Now) -> Option<(HouseholdState, UiState)> {
     match name {
         "main" | "entry" | "polling" => Some(main(name, at)),
@@ -178,7 +161,6 @@ fn scene(name: &str, at: &Now) -> Option<(HouseholdState, UiState)> {
     }
 }
 
-/// `main` and the fixtures that change only the window or the events: Living Room playing.
 fn main(name: &str, at: &Now) -> (HouseholdState, UiState) {
     let mut state = household(LivingRoom::Queue);
     if name == "polling" {
@@ -192,7 +174,6 @@ fn main(name: &str, at: &Now) -> (HouseholdState, UiState) {
     (state, ui)
 }
 
-/// The fixtures with a message on the line, through the handlers that put it there.
 fn feedback(name: &str, at: &Now) -> (HouseholdState, UiState) {
     let state = household(LivingRoom::Tv);
     if name == "pauseAll" {
@@ -217,7 +198,6 @@ fn feedback(name: &str, at: &Now) -> (HouseholdState, UiState) {
     (state, ui)
 }
 
-/// `blank`, `discovering` and `none`: before any room is known.
 fn searching(name: &str, at: &Now) -> (HouseholdState, UiState) {
     match name {
         "blank" => (
@@ -239,7 +219,6 @@ fn searching(name: &str, at: &Now) -> (HouseholdState, UiState) {
     }
 }
 
-/// The household, the selected room and the page of the fixtures that differ by those alone.
 fn page_scene(name: &str) -> Option<(HouseholdState, &'static str, Page)> {
     Some(match name {
         "paused" => (household(LivingRoom::Tv), BEDROOM, Page::Keypad),
@@ -264,7 +243,6 @@ fn page_scene(name: &str) -> Option<(HouseholdState, &'static str, Page)> {
     })
 }
 
-/// Living Room playing, muted.
 fn muted() -> HouseholdState {
     let mut state = household(LivingRoom::Queue);
     for room in &mut state.rooms {
@@ -277,7 +255,6 @@ fn muted() -> HouseholdState {
     state
 }
 
-/// Where `presented` and `fixture` differ, field by field, with both values.
 fn differences(presented: &Vm, fixture: &Vm) -> Vec<String> {
     let mut found = Vec::new();
     let mut compare = |field: &str, a: String, b: String| {
@@ -356,8 +333,6 @@ fn current_differences(a: &Current, b: &Current, compare: &mut impl FnMut(&str, 
     );
 }
 
-/// A fixture shot shows what the app draws for the same household, or it is a picture of a
-/// screen nobody sees.
 #[test]
 fn every_fixture_is_what_the_presenter_draws() {
     let at = now();

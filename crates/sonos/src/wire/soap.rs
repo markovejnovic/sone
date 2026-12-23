@@ -1,12 +1,9 @@
-//! SOAP envelopes, calls, responses and UPnP faults.
-
 use std::net::SocketAddrV4;
 
 use super::actions::Action;
 use super::http::{self, HttpError, Timeouts};
 use super::xml;
 
-/// The response arguments of one action, by element name, in document order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Args(Vec<(String, String)>);
 
@@ -51,7 +48,6 @@ pub fn envelope(action: &Action) -> String {
     )
 }
 
-/// Send `action` to the player at `addr` and return its response arguments.
 pub fn call(addr: SocketAddrV4, action: &Action, timeouts: Timeouts) -> Result<Args, SoapError> {
     let soap_action = format!("\"{}#{}\"", action.service.urn(), action.name);
     let response = http::send(
@@ -68,7 +64,6 @@ pub fn call(addr: SocketAddrV4, action: &Action, timeouts: Timeouts) -> Result<A
     parse_response(response.status, &response.body, action.name)
 }
 
-/// The arguments of `<{action}Response>`, or the fault a non-200 answer carries.
 pub fn parse_response(status: u16, body: &str, action: &'static str) -> Result<Args, SoapError> {
     if status != 200 {
         return Err(SoapError::Fault {
@@ -96,7 +91,6 @@ pub fn parse_response(status: u16, body: &str, action: &'static str) -> Result<A
     ))
 }
 
-/// The UPnP `errorCode` of a fault body; `None` for an empty or foreign body.
 fn fault_code(body: &str) -> Option<u16> {
     let doc = roxmltree::Document::parse(body).ok()?;
     xml::descendant(doc.root(), "errorCode")
@@ -113,7 +107,6 @@ mod tests {
     use crate::wire::actions::{self, Channel};
     use crate::wire::tests::read_json_response;
 
-    /// The envelope sonos.md section 1.1 shows, byte for byte.
     #[test]
     fn get_volume_envelope_matches_the_capture() {
         assert_eq!(

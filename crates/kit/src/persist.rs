@@ -1,13 +1,3 @@
-//! What dial remembers between launches: the window size and the selected room.
-//!
-//! One small JSON file, `~/Library/Application Support/dial/state.json`. It is a sidecar:
-//! [`load`] and [`update`] log a warning and fall back on any error, so a missing or corrupt
-//! file never stops the app. [`load_from`], [`save_to`] and [`update_at`] take the path and
-//! return typed errors, for tests and for callers that care why.
-//!
-//! The shell writes the size, the binary writes the room; both go through [`update`], a
-//! read-modify-write on the main thread, so neither clobbers the other's field.
-
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -16,26 +6,17 @@ use std::{
 use gpui::{Pixels, Size, px, size};
 use serde::{Deserialize, Serialize};
 
-/// The only version this build reads and writes.
 pub const VERSION: u32 = 1;
 
-/// The contents of `state.json`.
-///
-/// Be very careful changing this: it is on disk on every Mac that ran dial. Add a field with
-/// `#[serde(default)]`, or bump [`VERSION`] and read the old shape too.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
     pub version: u32,
-    /// The window's content width, in points.
     pub width: f32,
-    /// The window's content height, in points.
     pub height: f32,
-    /// The selected room's key (its visible player's id), if any.
     pub room: Option<String>,
 }
 
 impl Saved {
-    /// A record of `size` and no room.
     #[must_use]
     pub fn new(size: Size<Pixels>) -> Self {
         Self {
@@ -46,14 +27,12 @@ impl Saved {
         }
     }
 
-    /// The remembered content size, unclamped.
     #[must_use]
     pub const fn size(&self) -> Size<Pixels> {
         size(px(self.width), px(self.height))
     }
 }
 
-/// Errors returned by [`load_from`].
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
     #[error("failed to read {}: {source}", path.display())]
@@ -67,7 +46,6 @@ pub enum LoadError {
     Version { path: PathBuf, found: u32 },
 }
 
-/// Errors returned by [`save_to`].
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {
     #[error("failed to create {}: {source}", path.display())]
@@ -78,7 +56,6 @@ pub enum SaveError {
     Encode(#[source] serde_json::Error),
 }
 
-/// Errors returned by [`update_at`].
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
     #[error(transparent)]
@@ -87,17 +64,11 @@ pub enum UpdateError {
     Save(#[from] SaveError),
 }
 
-/// `~/Library/Application Support/dial/state.json`, if the platform has a data directory.
 #[must_use]
 pub fn path() -> Option<PathBuf> {
     dirs::data_dir().map(|dir| dir.join("dial").join("state.json"))
 }
 
-/// Reads the saved state; `Ok(None)` when nothing was saved yet.
-///
-/// # Errors
-///
-/// The file exists but cannot be read, is not a state file, or has another version.
 pub fn load_from(path: &Path) -> Result<Option<Saved>, LoadError> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -122,11 +93,6 @@ pub fn load_from(path: &Path) -> Result<Option<Saved>, LoadError> {
     Ok(Some(saved))
 }
 
-/// Writes `saved` to `path` through a temporary file, so a crash never leaves half a file.
-///
-/// # Errors
-///
-/// The directory cannot be created or the file cannot be written.
 pub fn save_to(path: &Path, saved: &Saved) -> Result<(), SaveError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|source| SaveError::CreateDir {
@@ -144,11 +110,6 @@ pub fn save_to(path: &Path, saved: &Saved) -> Result<(), SaveError> {
     fs::rename(&partial, path).map_err(write)
 }
 
-/// Loads the saved state at `path` (or a fresh record of `fallback`), changes it, and saves it.
-///
-/// # Errors
-///
-/// As [`load_from`] and [`save_to`]; a file that fails to load is left as it is.
 pub fn update_at(
     path: &Path,
     fallback: Size<Pixels>,
@@ -160,7 +121,6 @@ pub fn update_at(
     Ok(())
 }
 
-/// The saved state; `None` when nothing was saved or it cannot be read (with a warning).
 #[must_use]
 pub fn load() -> Option<Saved> {
     let path = path()?;
@@ -170,8 +130,6 @@ pub fn load() -> Option<Saved> {
         .flatten()
 }
 
-/// Changes the saved state, starting from the default window size when nothing was saved, or
-/// warns. A file that fails to load is not overwritten.
 pub fn update(change: impl FnOnce(&mut Saved)) {
     let Some(path) = path() else {
         log::warn!("no data directory; the window size and room are not remembered");
@@ -187,7 +145,6 @@ mod tests {
     use super::*;
     use rstest::{fixture, rstest};
 
-    /// A fresh directory under the system temp dir, removed on drop.
     struct TempDir(PathBuf);
 
     impl TempDir {
@@ -263,7 +220,6 @@ mod tests {
         ));
     }
 
-    /// The shell saves the size and the binary saves the room; neither may drop the other's.
     #[rstest]
     fn update_keeps_the_other_fields(dir: TempDir) {
         save_to(&dir.file(), &saved()).unwrap();

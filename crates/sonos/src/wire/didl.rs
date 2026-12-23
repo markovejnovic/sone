@@ -1,16 +1,12 @@
-//! DIDL-Lite track metadata, read by local tag name since it mixes `dc:`, `upnp:` and `r:`.
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Didl {
     pub title: Option<String>,
     pub creator: Option<String>,
     pub album: Option<String>,
     pub class: Option<String>,
-    /// `r:streamContent`: what a radio station is playing.
     pub stream_content: Option<String>,
 }
 
-/// Parse a DIDL-Lite document. `NOT_IMPLEMENTED` and the empty string carry no metadata.
 pub fn parse(xml: &str) -> Result<Option<Didl>, roxmltree::Error> {
     let xml = xml.trim();
     if xml.is_empty() || xml == "NOT_IMPLEMENTED" {
@@ -39,7 +35,6 @@ mod tests {
     use crate::wire::lastchange;
     use crate::wire::tests::{notify_body, read_json_response};
 
-    /// The third level of decoding: the DIDL inside an attribute inside `LastChange`.
     #[rstest]
     #[case::gallery_track(
         "010",

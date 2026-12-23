@@ -1,5 +1,3 @@
-//! The drawing table: every stem resolves, sits inside its canvas, and embeds two plain SVGs.
-
 use dial_art::{ART, ArtFile, VIEWBOX, by_stem};
 use rstest::rstest;
 
@@ -16,7 +14,6 @@ const STEMS: [&str; 10] = [
     "generic-pair",
 ];
 
-/// Every embedded SVG together, both variants (architecture.md 8 plans about 110 KB regular).
 const ART_BUDGET_BYTES: usize = 250_000;
 
 #[derive(Clone, Copy, Debug)]
@@ -35,19 +32,13 @@ impl Variant {
 }
 
 #[track_caller]
-#[expect(
-    clippy::panic,
-    reason = "a test helper: a missing drawing fails the test"
-)]
+#[expect(clippy::panic)]
 fn drawing(stem: &str) -> &'static ArtFile {
     by_stem(stem).unwrap_or_else(|| panic!("no drawing for {stem:?}"))
 }
 
 #[track_caller]
-#[expect(
-    clippy::expect_used,
-    reason = "a test helper: an SVG that is not UTF-8 fails the test"
-)]
+#[expect(clippy::expect_used)]
 fn text(variant: Variant, stem: &str) -> &'static str {
     std::str::from_utf8(variant.of(drawing(stem))).expect("an SVG is UTF-8")
 }
@@ -71,13 +62,10 @@ fn every_stem_resolves_to_its_drawing(
     assert_eq!(drawing(stem).stem, stem);
 }
 
-/// A stereo pair is `<single>-pair`, two of the single side by side, for every model that pairs;
-/// a pair drawn as one speaker hides that the room is two.
 #[rstest]
 fn pair_is_wider_for_its_height_than_its_single(
     #[values("five", "one-sl", "play1", "generic")] single: &str,
 ) {
-    // Two speakers and a gap: at least half again as wide for its height as one speaker.
     const WIDER_AT_LEAST: f32 = 1.5;
     let aspect = |art: &ArtFile| {
         let [x0, y0, x1, y1] = art.bounds;

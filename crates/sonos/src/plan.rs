@@ -1,6 +1,3 @@
-//! Pure household decisions over plain values: tray order, makeup labels, which transport action
-//! a key sends, the pause-all plan, sources from URIs, and the sleep timer's `H:MM:SS`.
-
 use std::cmp::Ordering;
 use std::time::Duration;
 
@@ -9,17 +6,13 @@ use crate::model::{
     Group, Makeup, RoomId, Source, Tone, Transport, TransportState, TvInput, ValidModes, Volume,
 };
 
-/// A visible room as the ordering sees it.
 #[derive(Clone, Copy, Debug)]
 pub struct Placed<'a> {
     pub id: &'a RoomId,
     pub name: &'a str,
-    /// The coordinator of the room's group.
     pub coordinator: &'a RoomId,
 }
 
-/// Tray order: groups together, groups by coordinator name, the coordinator first, then the
-/// other members by name. Names compare without case; ids break ties so the order is total.
 pub fn tray_order(rooms: &[Placed<'_>]) -> Vec<RoomId> {
     let name_of = |id: &RoomId| {
         rooms
@@ -47,7 +40,6 @@ pub fn tray_order(rooms: &[Placed<'_>]) -> Vec<RoomId> {
     keyed.into_iter().map(|(_, id)| id).collect()
 }
 
-/// `Playbar + 2 Play:1`, `2 Five + Sub`, `One SL`.
 pub fn makeup_label(makeup: &Makeup) -> String {
     let main = makeup.main.display_name();
     let pair = if makeup.pair { "2 " } else { "" };
@@ -61,7 +53,6 @@ pub fn makeup_label(makeup: &Makeup) -> String {
     format!("{pair}{main}{surrounds}{sub}")
 }
 
-/// An `AVTransport` action without arguments beyond the instance (and `Play`'s speed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TransportAction {
     Play,
@@ -83,7 +74,6 @@ impl TransportAction {
     }
 }
 
-/// What play/pause does to a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PlayPause {
     Play,
@@ -108,8 +98,6 @@ pub const fn is_playing(state: TransportState) -> bool {
     }
 }
 
-/// Pause a playing group if its source offers it, else stop it; play one that is not playing.
-/// `None` when the source offers neither (a playing TV).
 pub const fn play_pause(transport: &Transport) -> Option<PlayPause> {
     let actions = transport.actions;
     if !is_playing(transport.state) {
@@ -128,8 +116,6 @@ pub const fn play_pause(transport: &Transport) -> Option<PlayPause> {
     }
 }
 
-/// What a transport key sends, gated on the source's actions ([`play_pause`] for play/pause);
-/// `None` when the source offers none.
 pub fn transport_action(op: TransportOp, transport: &Transport) -> Option<TransportAction> {
     let actions = transport.actions;
     match op {
@@ -140,18 +126,13 @@ pub fn transport_action(op: TransportOp, transport: &Transport) -> Option<Transp
     }
 }
 
-/// The writes for pause-all and the room names for its notice.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PauseAll {
-    /// One per playing coordinator that can be paused or stopped.
     pub writes: Vec<(RoomId, TransportAction)>,
-    /// Every room in a group that will be paused or stopped.
     pub paused: Vec<String>,
-    /// Every room in a playing group whose source offers neither (TV).
     pub skipped: Vec<String>,
 }
 
-/// For each playing group: `Pause` if offered, else `Stop`, else skip it.
 pub fn pause_all<'a>(groups: &[Group], name_of: impl Fn(&RoomId) -> Option<&'a str>) -> PauseAll {
     let mut plan = PauseAll::default();
     for group in groups {
@@ -173,7 +154,6 @@ pub fn pause_all<'a>(groups: &[Group], name_of: impl Fn(&RoomId) -> Option<&'a s
     plan
 }
 
-/// The source behind an `AVTransportURI`, by its scheme.
 pub fn classify_source(uri: &str) -> Source {
     let uri = uri.trim();
     if uri.is_empty() {
@@ -195,7 +175,6 @@ pub fn classify_source(uri: &str) -> Source {
     }
 }
 
-/// Play modes a polled source accepts: a queue takes all of them, anything else none.
 pub const fn derived_valid_modes(source: &Source) -> ValidModes {
     match source {
         Source::Queue => ValidModes::ALL,
@@ -209,15 +188,12 @@ pub const fn derived_valid_modes(source: &Source) -> ValidModes {
     }
 }
 
-/// The longest sleep timer a player accepts, `23:59:59`.
 pub const SLEEP_MAX: Duration = Duration::from_secs(24 * 3600 - 1);
 
-/// Errors returned by [`parse_sleep`].
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} is not a sleep timer duration (H:MM:SS)")]
 pub struct SleepFormatError(pub String);
 
-/// A `RemainingSleepTimerDuration`: `""` is no timer, else `H:MM:SS`.
 pub fn parse_sleep(text: &str) -> Result<Option<Duration>, SleepFormatError> {
     let text = text.trim();
     if text.is_empty() {
@@ -240,7 +216,6 @@ pub fn parse_sleep(text: &str) -> Result<Option<Duration>, SleepFormatError> {
     Ok(Some(Duration::from_secs(total)))
 }
 
-/// `H:MM:SS` for `ConfigureSleepTimer`, rounded to the second and capped at [`SLEEP_MAX`].
 pub fn format_sleep(duration: Duration) -> String {
     let total = duration.min(SLEEP_MAX).as_secs();
     format!(
@@ -251,8 +226,6 @@ pub fn format_sleep(duration: Duration) -> String {
     )
 }
 
-/// The balance a pair's LF and RF channel volumes encode: `L n` turns RF down to `100 - 10n`,
-/// `R n` turns LF down to `100 - 10n`; equal channels are centre.
 pub fn balance(lf: Volume, rf: Volume) -> Tone {
     let steps_down = |channel: Volume| (100 - i32::from(channel.get()) + 5) / 10;
     match lf.cmp(&rf) {
@@ -262,7 +235,6 @@ pub fn balance(lf: Volume, rf: Volume) -> Tone {
     }
 }
 
-/// The LF and RF channel volumes that set `balance`.
 pub fn balance_channels(balance: Tone) -> (Volume, Volume) {
     let down = Volume::clamped(100 - 10 * i32::from(balance.get().unsigned_abs()));
     match balance.get().cmp(&0) {
@@ -272,7 +244,6 @@ pub fn balance_channels(balance: Tone) -> (Volume, Volume) {
     }
 }
 
-/// Case-insensitive name order with the id as the tie-break.
 pub fn by_name(a: (&str, &RoomId), b: (&str, &RoomId)) -> Ordering {
     a.0.to_lowercase()
         .cmp(&b.0.to_lowercase())

@@ -1,20 +1,4 @@
-//! Fake Sonos players on 127.0.0.1 that speak a synthetic household.
-//!
-//! Household A uses sanitized fixtures: one listener per player (seven), each answering SOAP reads from
-//! `fixtures/reads.json`, `GetZoneGroupState` from `fixtures/zgs_raw.xml` and device descriptions
-//! (chunked, as 90.x firmware sends them) from `fixtures/device_description/`, with every
-//! `192.0.2.N:1400` rewritten to the fake player's own port. Household B has
-//! one room, a stereo pair of One SL (S38), made from the Library's captures under new ids. Writes
-//! answer 200 (or an injected fault) and change nothing. SUBSCRIBE answers with a SID and then
-//! POSTs the captured initial NOTIFY to the callback, 10 ms later; a SUBSCRIBE with the same
-//! callback replaces the earlier SID, as on a real player. Every request is recorded. A player can
-//! be powered off (its port then refuses connections, and a NOTIFY still due is never sent) or
-//! hung (it takes requests and never answers).
-//!
-//! **Safety**: the rewritten bodies are checked to hold no LAN address, so a household started
-//! against these fakes can never learn, and so never write to, a real speaker.
-
-#![allow(dead_code, reason = "each test uses a different part of the fake")]
+#![allow(dead_code)]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
@@ -25,8 +9,6 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-/// A fake player: its octet (the last of its captured address), its label in `reads.json`, and
-/// the captured player whose description and NOTIFYs it serves.
 #[derive(Clone, Copy, Debug)]
 struct Spec {
     octet: u8,
@@ -72,7 +54,6 @@ const HOUSEHOLD_A: [Spec; 7] = [
     },
 ];
 
-/// Household B's stereo pair on a second test network.
 const HOUSEHOLD_B: [Spec; 2] = [
     Spec {
         octet: B_LEFT,
@@ -89,65 +70,44 @@ const HOUSEHOLD_B: [Spec; 2] = [
 pub const STUDIO_LOFT: u8 = 11;
 pub const LIBRARY: u8 = 13;
 pub const GALLERY: u8 = 15;
-/// The Gallery's players: its visible Five, the hidden right Five, the Sub.
 pub const GALLERY_PLAYERS: [u8; 3] = [GALLERY, 16, 14];
 pub const B_LEFT: u8 = 21;
 pub const B_RIGHT: u8 = 22;
-/// Household B's one room, `Studio Loft`, led by its left One SL.
 pub const B_STUDIO_LOFT_ID: &str = "RINCON_02AABBCC411601400";
 const B_RIGHT_ID: &str = "RINCON_02AABBCC411701400";
-/// The next SID, unique across every fake of the run: a household started again on the same
-/// ports must not hand out a SID the household under test still holds from the last one.
 static NEXT_SID: AtomicU32 = AtomicU32::new(0);
-/// The captured Library's id, which household B's players replace with their own.
 const LIBRARY_CAPTURED_ID: &str = "RINCON_02AABBCC211301400";
 
-/// Which household the fakes are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Which {
-    /// The captured one: Gallery, Library, Studio Loft.
     #[default]
     A,
-    /// One room, a stereo pair of One SL.
     B,
 }
 
-/// How the fake household behaves.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub household: Which,
-    /// POST the captured initial NOTIFY after each SUBSCRIBE. Off: a firewall that holds them.
     pub notify: bool,
-    /// Answer these actions with a UPnP fault of this code.
     pub faults: Vec<(&'static str, u16)>,
-    /// Delay every write's answer by this much, like a real player's round trip.
     pub write_latency: Duration,
-    /// Delay the answers to these reads by this much, like a player having a slow moment.
     pub slow: Vec<(&'static str, Duration)>,
-    /// Delay these players' device descriptions by this much; the Playbar here takes 400 ms.
     pub slow_describe: Vec<(u8, Duration)>,
-    /// Answer every fresh SUBSCRIBE (one without a SID) with this status line instead of 200.
     pub subscribe_status: Option<&'static str>,
-    /// Bind these players on these ports instead of free ones, to put a player where another
-    /// was.
     pub ports: Vec<(u8, u16)>,
-    /// Serve this Master volume for household A's Studio Loft instead of the fixture value of 32.
     pub studio_loft_volume: Option<u8>,
 }
 
-/// One request a fake player received.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recorded {
     pub player: u8,
     pub method: String,
     pub path: String,
-    /// `GetVolume`, for SOAP requests.
     pub action: Option<String>,
     pub body: String,
 }
 
 impl Recorded {
-    /// The text of `<name>` in the request body.
     pub fn arg(&self, name: &str) -> Option<&str> {
         let open = format!("<{name}>");
         let start = self.body.find(&open)? + open.len();
@@ -159,13 +119,8 @@ impl Recorded {
 #[derive(Debug, Default)]
 struct Shared {
     requests: Mutex<Vec<Recorded>>,
-    /// Live subscriptions: (player, callback) → SID.
     subscriptions: Mutex<BTreeMap<(u8, String), String>>,
-    /// Players that record requests and never answer them.
     hung: Mutex<BTreeSet<u8>>,
-    /// Players powered off. A NOTIFY is sent under the read guard once its player is seen on, so
-    /// powering one off, which takes the write guard, waits for the NOTIFYs it is sending, and no
-    /// NOTIFY leaves it afterwards.
     off: RwLock<BTreeSet<u8>>,
 }
 
@@ -174,11 +129,9 @@ struct Fixtures {
     reads: HashMap<u8, serde_json::Map<String, serde_json::Value>>,
     topology: String,
     descriptions: HashMap<u8, String>,
-    /// (player, service type) → initial NOTIFY body.
     notifies: HashMap<(u8, String), String>,
 }
 
-/// One fake player's listener.
 #[derive(Debug)]
 struct Listening {
     stop: Arc<AtomicBool>,
@@ -248,7 +201,6 @@ impl FakeHousehold {
         }
     }
 
-    /// The address to seed the household with (A's Library, B's left One SL).
     pub fn seed(&self) -> SocketAddrV4 {
         self.addr(self.seed)
     }
@@ -261,7 +213,6 @@ impl FakeHousehold {
         self.ports[&octet]
     }
 
-    /// Every player's port, by octet.
     pub fn ports(&self) -> Vec<(u8, u16)> {
         self.ports
             .iter()
@@ -269,7 +220,6 @@ impl FakeHousehold {
             .collect()
     }
 
-    /// Unplug one player: its port refuses connections from now on, and it sends no NOTIFY.
     pub fn power_off(&mut self, octet: u8) {
         let Some(listening) = self.listening.remove(&octet) else {
             return;
@@ -278,7 +228,6 @@ impl FakeHousehold {
         self.shared.off.write().unwrap().insert(octet);
     }
 
-    /// Unplug every player, freeing their ports for another household.
     pub fn power_off_all(&mut self) {
         let listening = std::mem::take(&mut self.listening);
         for (octet, listening) in &listening {
@@ -287,13 +236,10 @@ impl FakeHousehold {
         self.shared.off.write().unwrap().extend(listening.keys());
     }
 
-    /// Hang one player: it still takes connections and records requests, and answers none, like
-    /// a player wedged mid-update. The household's requests to it time out.
     pub fn hang(&self, octet: u8) {
         self.shared.hung.lock().unwrap().insert(octet);
     }
 
-    /// The callback URL of every live subscription.
     pub fn callbacks(&self) -> Vec<String> {
         self.shared
             .subscriptions
@@ -308,7 +254,6 @@ impl FakeHousehold {
         self.shared.requests.lock().unwrap().clone()
     }
 
-    /// Every SOAP request for `action`, in arrival order.
     pub fn soap(&self, action: &str) -> Vec<Recorded> {
         self.requests()
             .into_iter()
@@ -316,7 +261,6 @@ impl FakeHousehold {
             .collect()
     }
 
-    /// Every SUBSCRIBE without a SID (a fresh one, not a renewal), in arrival order.
     pub fn fresh_subscribes(&self) -> Vec<Recorded> {
         self.requests()
             .into_iter()
@@ -324,7 +268,6 @@ impl FakeHousehold {
             .collect()
     }
 
-    /// Every SOAP action that is not a read.
     pub fn writes(&self) -> Vec<Recorded> {
         self.requests()
             .into_iter()
@@ -341,7 +284,6 @@ impl FakeHousehold {
         self.shared.subscriptions.lock().unwrap().len()
     }
 
-    /// The SID `octet` holds for `callback_path` (`/<uuid>/<service>`), if any.
     pub fn sid(&self, octet: u8, callback_path: &str) -> Option<String> {
         self.shared
             .subscriptions
@@ -359,7 +301,6 @@ impl Drop for FakeHousehold {
     }
 }
 
-/// Stop one listener and wait until its port is closed.
 fn stop(listening: &Listening, port: u16) {
     log::info!("powering off the fake on port {port}");
     listening.stop.store(true, Ordering::Release);
@@ -373,7 +314,6 @@ fn fixture_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-/// Point every captured player address at its fake, and prove nothing else is left.
 fn rewrite(text: &str, ports: &BTreeMap<u8, u16>) -> String {
     let mut text = text.to_owned();
     for (octet, port) in ports {
@@ -389,7 +329,6 @@ fn rewrite(text: &str, ports: &BTreeMap<u8, u16>) -> String {
     text
 }
 
-/// XML-escape `text` for a SOAP argument or an event property.
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -397,7 +336,6 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Household B's `ZoneGroupState`: one room, a stereo pair of One SL on 90.0 firmware.
 fn b_topology(ports: &BTreeMap<u8, u16>) -> String {
     let map = format!("{B_STUDIO_LOFT_ID}:LF,LF;{B_RIGHT_ID}:RF,RF");
     let member = |id: &str, octet: u8, invisible: &str| {
@@ -423,7 +361,6 @@ impl Fixtures {
             .iter()
             .map(|spec| (spec.octet, all[spec.reads].as_object().unwrap().clone()))
             .collect();
-        // B's captured bodies come from A's players; every A address in them goes to B's left.
         let captured_ports: BTreeMap<u8, u16> = match which {
             Which::A => ports.clone(),
             Which::B => HOUSEHOLD_A
@@ -432,7 +369,6 @@ impl Fixtures {
                 .collect(),
         };
         let topology = match which {
-            // The capture ends with curl's `[HTTP 200 …]` line.
             Which::A => {
                 let raw = std::fs::read_to_string(dir.join("zgs_raw.xml")).unwrap();
                 rewrite(raw.lines().next().unwrap(), ports)
@@ -510,7 +446,6 @@ impl Fixtures {
     }
 }
 
-/// The first `SEQ: 0` NOTIFY each captured player sent per service, rewritten to `ports`.
 fn captured_notifies(dir: &Path, ports: &BTreeMap<u8, u16>) -> HashMap<(u8, String), String> {
     let mut notifies = HashMap::new();
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join("gena"))
@@ -647,7 +582,6 @@ fn respond(stream: &mut TcpStream, status: &str, headers: &[(&str, &str)], body:
     let _ = stream.write_all(response.as_bytes());
 }
 
-/// Answer the way 90.x firmware sends its device description: chunked, no length.
 fn respond_chunked(stream: &mut TcpStream, body: &str) {
     let mut response = b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".to_vec();
     for chunk in body.as_bytes().chunks(1000) {
@@ -674,7 +608,6 @@ fn handle(
         .and_then(|value| value.trim_matches('"').split_once('#'))
         .map(|(urn, action)| (service_of(urn).to_owned(), action.to_owned()));
     let body = match (request.method.as_str(), request.header("SID")) {
-        // A renewal is told from a fresh SUBSCRIBE by its SID; record that in the body slot.
         ("SUBSCRIBE", Some(sid)) => format!("SID: {sid}"),
         _ => request.body.clone(),
     };
@@ -722,14 +655,12 @@ fn handle(
     }
 }
 
-/// Keep a connection open without answering until the client gives up and closes it.
 fn hold(stream: &mut TcpStream) {
     const AT_MOST: Duration = Duration::from_secs(10);
     let _ = stream.set_read_timeout(Some(AT_MOST));
     let _ = stream.read(&mut [0_u8; 1]);
 }
 
-/// `urn:schemas-upnp-org:service:RenderingControl:1` → `RenderingControl`.
 fn service_of(urn: &str) -> &str {
     urn.rsplit(':').nth(1).unwrap_or_default()
 }
@@ -871,7 +802,6 @@ fn subscribe(
     });
 }
 
-/// `/MediaRenderer/RenderingControl/Event` → `RenderingControl`.
 fn service_of_event_path(path: &str) -> &str {
     path.trim_end_matches("/Event")
         .rsplit('/')
@@ -879,7 +809,6 @@ fn service_of_event_path(path: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// POST one NOTIFY to `callback`, as a player does.
 pub fn notify(callback: &str, sid: &str, body: &str) {
     let Some(rest) = callback.strip_prefix("http://") else {
         return;
@@ -898,8 +827,6 @@ pub fn notify(callback: &str, sid: &str, body: &str) {
         body.len()
     );
     let _ = stream.write_all(message.as_bytes());
-    // Powering the player off waits for this send; a listener left behind by a dropped household
-    // takes the connection and may never answer it.
     let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
     let mut reply = Vec::new();
     let _ = stream.read_to_end(&mut reply);

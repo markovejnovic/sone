@@ -1,20 +1,3 @@
-//! The window's root view: the only place that knows both the household and the screen.
-//!
-//! In fixture mode (`DIAL_STATE`) it draws a named view model and logs every intent; nothing
-//! touches the network. In live mode it runs the [`Household`] `main` started, keeps the latest
-//! published state, the optimistic [`Overlay`] and the [`UiState`], and on every frame draws
-//! [`present`]'s view model of them.
-//!
-//! Time in live mode, without idle frames:
-//! - a foreground task awaits `updates.recv_async()` and applies each [`Update`];
-//! - one timer task sleeps until the earliest deadline of the overlay's quiet windows, the
-//!   message and typed-volume time-outs, the end of the 400 ms blank and fault flashes.
-//!   Replacing the task cancels the previous wait, so nothing wakes when nothing is due.
-//!
-//! The window's activity sets the polling cadence of a household whose events are blocked:
-//! key, visible, hidden ([`Activity`]). When the Mac wakes, the household is told at once
-//! ([`Command::Resync`]): the network may have changed under it while it slept.
-
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -42,22 +25,15 @@ use crate::{
     ui_state::UiState,
 };
 
-/// The window's root view; see the module docs.
 pub struct Root {
     focus: FocusHandle,
     content: Content,
     timing: Timing,
-    /// The first frame has been drawn (`DIAL_TRACE`, `DIAL_QUIT_AFTER_MS`).
     drawn: bool,
-    /// The `DIAL_QUIT_AFTER_MS` wait, held so it lives as long as the root.
     quit: Option<Task<()>>,
-    /// Hands freed memory back once nothing has been drawn for [`SETTLE`]; every frame restarts
-    /// it, and replacing it cancels the last.
     settle: Option<Task<()>>,
 }
 
-/// How long the window must go undrawn before its freed memory goes back to macOS: past a
-/// drag, a page change, a resize or launch, which free what their frames made.
 const SETTLE: Duration = Duration::from_secs(3);
 
 enum Content {
@@ -65,9 +41,7 @@ enum Content {
     Live(Box<Live>),
 }
 
-/// The live household and everything drawn from it.
 struct Live {
-    /// `None` once the app quits (dropping it unsubscribes), or if it never started.
     household: Option<Household>,
     state: Arc<HouseholdState>,
     overlay: Overlay,
@@ -75,24 +49,18 @@ struct Live {
     zone: TimeZone,
     activity: Option<Activity>,
     visible: bool,
-    /// `DIAL_TRACE=1`: log the window's activity as it changes, for `tools/measure.py`.
     trace: bool,
-    /// When the process started, until the household's first `Ready` logs it (`DIAL_TRACE`).
     trace_ready: Option<Instant>,
     timer: Option<(Instant, Task<()>)>,
     _updates: Option<Task<()>>,
-    /// The wake notifications and the task that passes them on.
     _wake: Option<(WakeObserver, Task<()>)>,
     _subscriptions: Vec<Subscription>,
 }
 
-/// A household as [`Household::start`] returns it.
 pub type Started = Result<(Household, flume::Receiver<Update>), StartError>;
 
-/// Where the window's view models come from.
 pub enum Feed {
     Fixture(Box<Vm>),
-    /// Started in `main`, so discovery runs while GPUI opens the window.
     Household(Started),
 }
 
@@ -142,7 +110,6 @@ impl Root {
         cx.notify();
     }
 
-    /// Logs the first frame once it is drawn, and schedules `DIAL_QUIT_AFTER_MS`, once.
     fn first_frame(&mut self, window: &Window, cx: &Context<Self>) {
         if self.drawn {
             return;
@@ -150,8 +117,6 @@ impl Root {
         self.drawn = true;
         if self.timing.trace {
             let started = self.timing.started;
-            // Next-frame callbacks run at the next display-link tick, once this frame has been
-            // laid out, rasterised, painted and presented.
             window.on_next_frame(move |_, _| {
                 log::info!(
                     "first frame after {:.1} ms",
@@ -247,7 +212,6 @@ impl Live {
             }),
             cx.on_app_quit(|root, _| {
                 if let Content::Live(live) = &mut root.content {
-                    // Dropping the household unsubscribes every SID within its 500 ms budget.
                     live.household.take();
                 }
                 async {}
@@ -280,7 +244,6 @@ impl Live {
         }
     }
 
-    /// The Mac woke: the household may be on another network, or its subscriptions gone.
     fn woke(&self) {
         log::info!("the Mac woke; checking the household");
         if let Some(household) = &self.household {
@@ -319,7 +282,6 @@ impl Live {
         cx.notify();
     }
 
-    /// Pins the shown room once rooms are known, so it does not jump as playback changes.
     fn settle_selection(&mut self) {
         if self.state.phase != Phase::Ready {
             return;
@@ -330,9 +292,6 @@ impl Live {
         }
     }
 
-    /// While discovering, as soon as the rooms and their speakers are known: rasterise the
-    /// pictures the first `Ready` frame shows, so that frame does not stop to draw them. The
-    /// household is `Ready` a few hundred milliseconds later, once the first reads are in.
     fn prepare_pictures(&self, now: &Now, window: &Window, cx: &mut Context<Root>) {
         if self.state.phase != Phase::Discovering || self.state.rooms.is_empty() {
             return;
@@ -344,7 +303,6 @@ impl Live {
         Screen::prepare(&present(&ready, &self.overlay, &self.ui, now), window, cx);
     }
 
-    /// Logs the household's first `Ready`, with `DIAL_TRACE`.
     fn log_ready(&mut self) {
         if self.state.phase != Phase::Ready {
             return;
@@ -381,7 +339,6 @@ impl Live {
         }
     }
 
-    /// Arms the one timer for the earliest deadline, unless it is already armed for it.
     fn arm(&mut self, cx: &Context<Root>) {
         let now = Instant::now();
         let next = [self.overlay.next_deadline(), self.ui.next_deadline(now)]
@@ -418,10 +375,8 @@ impl Live {
     }
 }
 
-/// Hears the Mac wake, and tells the live household each time.
 fn watch_wake(cx: &Context<Root>) -> (WakeObserver, Task<()>) {
     let (woke, wakes) = flume::unbounded();
-    // AppKit calls this on the main thread, outside GPUI: only hand the news on.
     let observer = mac::on_wake(move || {
         if woke.send(()).is_err() {
             log::debug!("the Mac woke after the household stopped listening");
@@ -442,8 +397,6 @@ fn watch_wake(cx: &Context<Root>) -> (WakeObserver, Task<()>) {
     (observer, task)
 }
 
-/// Each room's volume and transport as read, for `DIAL_TRACE`: `Kitchen 25 Paused`, with `?` for
-/// what has not been read yet.
 fn rooms_read(state: &HouseholdState) -> String {
     state
         .rooms

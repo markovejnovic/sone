@@ -1,19 +1,4 @@
 #!/bin/sh
-# Measures dial against every budget of docs/architecture.md section 10 and prints a table.
-#
-# usage: tools/budgets.sh
-#   SKIP_BUILD=1     use the binaries already built
-#   SKIP_FRAME=1     skip the release shot build that the frame rows need (the release-shot
-#                    profile: a second fat-LTO build of every crate, a few minutes the first time)
-#   IDLE_SECONDS=60  the idle window (CPU, wakeups, network)
-#
-# Live rows run the household with DIAL_READ_ONLY=1: dial reads and subscribes, never writes.
-# Builds use ~/.cargo/bin/cargo, not the caching `cargo` shim on PATH, so the timed binaries are
-# the ones cargo itself built, all in the one target dir.
-#
-# GPUI draws nothing while the display sleeps or the session is locked, which flatters the peak
-# memory and the idle numbers; the table says what the screen was doing, and the peak row only
-# passes with the display on and the window visible.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,7 +17,6 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 fi
 
 json() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$1" "$2"; }
-# pass VALUE OP LIMIT: PASS or FAIL ("nan" fails)
 check() { python3 -c "import sys,operator as o; v=float(sys.argv[1]); print('PASS' if v==v and getattr(o,sys.argv[2])(v,float(sys.argv[3])) else 'FAIL')" "$1" "$2" "$3"; }
 rows=""
 row() { rows="$rows$(printf '| %s | %s | %s | %s |' "$1" "$2" "$3" "$4")
@@ -106,7 +90,6 @@ if [ -x "$SHOT_BIN" ]; then
       RUST_LOG=warn,dial_ui=debug,dial_kit=info "$SHOT_BIN" >"$SCRATCH/$fixture.log" 2>&1
     b=$(sed -n 's/.*rasters, \([0-9]*\) bytes.*/\1/p' "$SCRATCH/$fixture.log" | tail -n 1)
     d=$(sed -n 's/.*forced draw took \([0-9.]*\) ms.*/\1/p' "$SCRATCH/$fixture.log" | tail -n 1)
-    # The rasters the first frame made itself: every `in the frame` before the forced draw.
     c=$(sed -n '/forced draw took/q; s/.*rasterised .* in the frame in \([0-9.]*\) ms.*/\1/p' \
       "$SCRATCH/$fixture.log" | python3 -c "import sys; print(sum(float(x) for x in sys.stdin))")
     bytes=$(python3 -c "print(max($bytes, ${b:-0}))")

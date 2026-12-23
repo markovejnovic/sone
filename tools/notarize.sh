@@ -1,11 +1,4 @@
 #!/bin/sh
-# Notarizes a Developer ID signed target/Sone.app, staples the ticket and zips the result as
-# target/Sone-macos.zip (docs/architecture.md section 11).
-#
-# usage: DIAL_SIGN_IDENTITY="Developer ID Application" tools/bundle.sh && tools/notarize.sh
-#   ASC_KEY_ID, ASC_ISSUER_ID   an App Store Connect API key (Users and Access > Integrations)
-#   ASC_KEY_PATH                its .p8; default ~/.appstoreconnect/private_keys/AuthKey_<id>.p8,
-#                               where xcrun altool looks too
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,7 +10,6 @@ ZIP=target/Sone-macos.zip
 KEY=${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}
 [ -f "$KEY" ] || { echo "no API key at $KEY; download it from App Store Connect or set ASC_KEY_PATH" >&2; exit 1; }
 
-# The notary takes a zip; the stapled app is zipped again below, so this one is thrown away.
 ditto -c -k --keepParent "$APP" "$ZIP"
 xcrun notarytool submit "$ZIP" --key "$KEY" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" \
   --wait --output-format json >target/notary.json

@@ -1,23 +1,4 @@
 #!/usr/bin/env python3
-"""Speaker drawings for dial, and the Rust table that embeds them.
-
-Every product is a few rounded-rectangle prisms (a rounded profile extruded
-along one axis), projected orthographically and painted soft-lit in a
-three-quarter view. Each drawing is written twice: `<stem>.svg` for a canvas
-drawn at 96 pt or more, and `<stem>-small.svg` (no perforation, no blur wider
-than 1 unit, thicker hairlines) for anything smaller. Both share one layout
-record. Output is plain SVG 1.1 that resvg and librsvg draw alike: paths,
-linear/radial gradients, a pattern of circles, clipPath and feGaussianBlur.
-
-Writes crates/art/assets/<stem>{,-small}.svg and crates/art/src/generated.rs
-under ROOT (default: the repository holding this script), and the same regular
-drawings and layout records into the HTML mockup (docs/design/final/art/<stem>.svg
-and the LAYOUT block of docs/design/final/src/dial.js), so the mock draws the
-app's pictures where the app puts them. Never edit those files by hand; change
-this script and run it again.
-
-usage: gen.py [ROOT]
-"""
 from __future__ import annotations
 
 import argparse
@@ -28,13 +9,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-# --------------------------------------------------------------------------
-# small vector helpers
-
 
 def vadd(a, b):
     return tuple(x + y for x, y in zip(a, b))
-
 
 
 def vmul(a, s):
@@ -49,7 +26,6 @@ def vnorm(a):
     return vmul(a, 1.0 / math.sqrt(vdot(a, a)))
 
 
-
 def clamp(x, lo=0.0, hi=1.0):
     return max(lo, min(hi, x))
 
@@ -57,10 +33,6 @@ def clamp(x, lo=0.0, hi=1.0):
 def fnum(x):
     s = f"{x:.2f}".rstrip("0").rstrip(".")
     return "0" if s in ("-0", "") else s
-
-
-# --------------------------------------------------------------------------
-# colour
 
 
 def hex2rgb(h):
@@ -81,17 +53,10 @@ def l2s(x):
     return x * 12.92 if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
 
 
-
-# --------------------------------------------------------------------------
-# camera: orthographic, object turned by theta (right side shows), viewed
-# from phi above the horizon. World: x right, y up, z away from viewer.
-
-
 class Camera:
     def __init__(self, theta, phi):
         t, p = math.radians(theta), math.radians(phi)
         self.cT, self.sT, self.cP, self.sP = math.cos(t), math.sin(t), math.cos(p), math.sin(p)
-        # unit vector from the object towards the camera
         self.V = (self.sT * self.cP, self.sP, -self.cT * self.cP)
 
     def raw(self, q):
@@ -100,8 +65,6 @@ class Camera:
 
 
 class Ctx:
-    """Projection plus the per-drawing fit (scale + offset)."""
-
     def __init__(self, cam, scale=1.0, off=(0.0, 0.0)):
         self.cam, self.scale, self.off = cam, scale, off
         self.pts = []
@@ -129,7 +92,6 @@ class Plane:
         return vadd(vmul(self.E1, math.cos(a)), vmul(self.E2, math.sin(a)))
 
     def affine(self, ctx, shift=(0, 0, 0)):
-        """The plane's (u, v) -> screen map as SVG matrix terms (a, b, c, d, e, f)."""
         a, b = ctx.D(self.E1)
         c, d = ctx.D(self.E2)
         e, f = ctx.P(vadd(self.O, shift))
@@ -137,11 +99,6 @@ class Plane:
 
     def matrix(self, ctx, shift=(0, 0, 0)):
         return "matrix(" + " ".join(fnum(x) for x in self.affine(ctx, shift)) + ")"
-
-
-# --------------------------------------------------------------------------
-# rounded rectangle outlines, walked by outward-normal angle psi (degrees)
-# rr = (u0, v0, u1, v1, r). Corner k spans normals [90k, 90k+90].
 
 
 def rr_corner(rr, k):
@@ -166,9 +123,6 @@ def arc_cubic(c, r, a0, a1):
 
 
 def rr_walk(rr, psi0, psi1, samples=False, step=6.0):
-    """Outline from psi0 to psi1 (psi1 > psi0). A flat edge at angle q is
-    included iff psi0 < q < psi1. Returns (start, segs) where segs are
-    ('L', p) / ('C', p1, p2, p3); with samples=True returns [(psi, p)]."""
     eps = 1e-7
     k = math.floor(psi0 / 90.0 + eps)
     cur = psi0
@@ -236,18 +190,12 @@ def d_of(start, segs, move=True, close=False):
     return "".join(out)
 
 
-# --------------------------------------------------------------------------
-# scene description
-
-
 class Region:
     def __init__(self, psi0, psi1, t0, t1, mat):
         self.psi0, self.psi1, self.t0, self.t1, self.mat = psi0, psi1, t0, t1, mat
 
 
 class Decal:
-    """A flat mark on a prism's visible cap: kind in rr/circle, role decides paint."""
-
     def __init__(self, shape, role):
         self.shape, self.role = shape, role
 
@@ -273,7 +221,6 @@ class Prism:
         return pc - 90.0, pc + 90.0
 
     def vis_end(self, V):
-        # cap at t=1 faces +A
         return 1 if vdot(self.A, V) > 0 else 0
 
 
@@ -286,14 +233,10 @@ def clip_range(r0, r1, a, b):
     return out
 
 
-# --------------------------------------------------------------------------
-# products. Units are millimetres, sizes from the published dimensions.
-
 FLOOR = Plane((0, 0, 0), (1, 0, 0), (0, 0, 1))
 
 
 def yprism(x0, z0, w, d, r, y0, h, regions, caps=None, decals=(), **kw):
-    """Upright prism: profile in the floor plane (u=x, v=z), extruded up."""
     pl = Plane((x0, y0, z0), (1, 0, 0), (0, 0, 1))
     kw.setdefault("ao", True)
     return Prism(pl, (0, 0, w, d, r), (0, h, 0), regions, caps, decals=decals, **kw)
@@ -343,10 +286,9 @@ def play1(x=0.0, z=0.0):
 
 def playbar(x=0.0, z=0.0):
     W, H, D = 900.0, 85.0, 140.0
-    E = 16.0  # end cap thickness
+    E = 16.0
     prof = (0, 0, D, H, 24)
 
-    # profile plane: u = depth (z), v = height (y); extruded along +x
     def bar(x0, w, regions, caps=None, decals=(), rim=True):
         pl = Plane((x + x0, 0, z), (0, 0, 1), (0, 1, 0))
         return Prism(pl, prof, (w, 0, 0), regions, caps, decals=decals, rim=rim)
@@ -359,8 +301,6 @@ def playbar(x=0.0, z=0.0):
 
 def sub(x=0.0, z=0.0):
     W, H, D, R = 402.0, 389.0, 158.0, 52.0
-    # The real slot is about 262 x 92. Drawn at 32-40 pt that is a few pixels of floor and
-    # sky, so it is opened up until the view through it survives.
     sw, sh, sr = 284.0, 112.0, 40.0
     hole = (W / 2 - sw / 2, H / 2 - sh / 2, W / 2 + sw / 2, H / 2 + sh / 2, sr)
     pl = Plane((x, 0, z), (1, 0, 0), (0, 1, 0))
@@ -371,7 +311,6 @@ def sub(x=0.0, z=0.0):
 
 
 def generic(x=0.0, z=0.0):
-    # A neutral, unbranded smart speaker: a soft capsule with a full grille wrap and a light cap.
     W, H, D, R = 124.0, 176.0, 124.0, 54.0
     body = yprism(x, z, W, D, R, 0, H,
                   [Region(-180, 180, 0.0, 0.90, "grille"),
@@ -383,13 +322,10 @@ def generic(x=0.0, z=0.0):
 
 @dataclass(frozen=True)
 class Drawing:
-    """A product placed once, or once per x in `xs` (mm, left to right) for a stereo pair."""
-
     product: Callable
     xs: tuple[float, ...] = (0.0,)
 
     def copies(self):
-        """(prisms, foot) of every copy: prisms drawn in order, foot (x, z, w, d) on the floor."""
         return [self.product(x, 0.0) for x in self.xs]
 
 
@@ -398,15 +334,9 @@ def single(product):
 
 
 def pair(product, pitch):
-    """A stereo pair: two of `product` side by side, the right one `pitch` mm along x."""
     return Drawing(product, (0.0, pitch))
 
 
-# stem -> Drawing. New stems go last: ART keeps every existing row where it was.
-#
-# A pair's pitch is its speaker's width plus a gap. The Five's 82 mm gap is 1 device px
-# on a 30 pt wide pair. The narrow speakers get 46-60 mm (less for the rounder ones,
-# whose sides show less): about 0.08 of the pair's width, 2 px at 30 pt and 1x.
 PRODUCTS = {
     "five": single(five),
     "five-pair": pair(five, 470.0),
@@ -421,17 +351,12 @@ PRODUCTS = {
 }
 
 
-# --------------------------------------------------------------------------
-# SVG writer
-
-
 def _stop_vec(st):
     c = hex2rgb(st[1]) if st[1].startswith("#") else (0, 0, 0)
     return c + ((st[2] if len(st) > 2 else 1.0),)
 
 
 def prune_stops(stops, tol=1.2 / 255):
-    """Drop stops that their neighbours already interpolate to within tol."""
     out = list(stops)
     changed = True
     while changed and len(out) > 2:
@@ -513,10 +438,6 @@ class Svg:
         return head + "\n" + defs + "\n" + "\n".join(self.body) + "\n</svg>\n"
 
 
-# --------------------------------------------------------------------------
-# geometry -> screen paths
-
-
 def lateral_d(ctx, pr, lo, hi, t0, t1):
     f1 = lambda p: ctx.P(pr.at(p[0], p[1], t1))
     f0 = lambda p: ctx.P(pr.at(p[0], p[1], t0))
@@ -569,7 +490,6 @@ def axis_perp(ctx, pr):
 
 
 def fit(name, cam, box):
-    """The projection that fits every copy of the drawing in box=(x0,y0,x1,y1), centred, and the copies."""
     copies = PRODUCTS[name].copies()
     ctx = Ctx(cam)
     for prisms, _ in copies:
@@ -586,23 +506,17 @@ def fit(name, cam, box):
 
 
 def copy_shifts(ctx, name):
-    """Where each copy after the first sits on screen, relative to the first."""
     xs = PRODUCTS[name].xs
     return [ctx.D((x - xs[0], 0, 0)) for x in xs[1:]]
 
 
 def back_to_front(ctx, name):
-    """Every copy's x (mm), farthest from the camera first: the order they are painted in."""
     return sorted(PRODUCTS[name].xs, key=lambda x: vdot((x, 0, 0), ctx.cam.V))
 
 
 def translated(markup, shift):
     return f'<g transform="translate({fnum(shift[0])} {fnum(shift[1])})">{"".join(markup)}</g>'
 
-
-# --------------------------------------------------------------------------
-# framing: every drawing sits in a 160x160 canvas, centred a little above
-# the middle so the contact shadow has room. Boxes balance visual weight.
 
 FRAMES = {
     "five": (128, 100),
@@ -618,8 +532,6 @@ FRAMES = {
 }
 
 CAMERA = (26, 15)
-# The Playbar seen at the common camera is a sliver. The Sub is seen from a little higher so
-# the lit floor of its slot shows: without it the slot reads as a flat cut-out.
 CAMERA_OVERRIDE = {"playbar": (36, 24), "sub": (24, 20)}
 
 
@@ -642,7 +554,6 @@ def cap_visible(pr, V):
 
 
 def seam_paths(ctx, pr):
-    """Lines where the finish changes: generator lines and outline rings."""
     V = ctx.cam.V
     a, b = pr.vis_range(V)
     out = set()
@@ -663,23 +574,14 @@ def seam_paths(ctx, pr):
     return sorted(out)
 
 
-# --------------------------------------------------------------------------
-# finishes: what changes with the size a drawing is shown at
-
-
 @dataclass(frozen=True)
 class Finish:
-    """Hairlines and effects tuned for one range of display sizes, in viewBox units."""
-
     suffix: str
-    # 1.5 x 2.6 dots: under 2 device px per pitch they shimmer, so small drops them.
     perforation: bool
-    # None paints the wide contact shadow as a projected radial gradient instead of a blur.
     soft_shadow_blur: float | None
     tight_shadow_blur: float
     outline_width: float
     outline_opacity: float
-    # Stroked on the silhouette and clipped to it, so half of it shows.
     rim_light_width: float
     seam_width: float
     cap_rim_width: float
@@ -715,9 +617,6 @@ SMALL = Finish(
 FINISHES = (REGULAR, SMALL)
 
 
-# --------------------------------------------------------------------------
-# renderer: soft-lit three-quarter view
-
 KEY = vnorm((-0.55, 0.85, -0.55))
 FILL = vnorm((0.85, 0.2, -0.45))
 
@@ -728,7 +627,6 @@ MATS = {
     "gloss_dark": dict(alb="#2C2D31", amb=0.62, key=0.42, fill=0.16, sky=0.05, ks=0.65, sh=40),
     "dark": dict(alb="#232427", amb=0.60, key=0.30, fill=0.10, sky=0.0, ks=0.05, sh=8),
     "interior": dict(alb="#2A2B2F", amb=0.38, key=0.22, fill=0.10, sky=0.0, ks=0.10, sh=10),
-    # Darker than the body where no light reaches; the floor, facing the key light, stays lit.
     "cavity": dict(alb="#2A2B2F", amb=0.16, key=0.95, fill=0.04, sky=0.10, ks=0.25, sh=12),
 }
 
@@ -784,13 +682,10 @@ TIGHT_SHADOW_OPACITY = 0.34
 
 
 def soft_shadow(svg, ctx, ft, blur):
-    """The wide contact shadow: blurred by filter `blur`, or, with None, a gradient with no blur."""
     grow = ft[2] * 0.03 + 6
     if blur is not None:
         return (f'<path d="{footprint_d(ctx, ft, grow=grow)}" fill="#000" opacity="{fnum(SOFT_SHADOW_OPACITY)}" '
                 f'filter="url(#{blur})"/>')
-    # A blur's falloff, baked into an ellipse lying on the floor under the footprint. The blur
-    # reaches about 2 sigma past the grown footprint, so the ellipse does too.
     reach = grow + 6
     x, z, w, d = ft
     a, b, c, dd, e, f = FLOOR.affine(ctx)
@@ -803,17 +698,10 @@ def soft_shadow(svg, ctx, ft, blur):
 
 
 def svg_matrix(m):
-    # 4 places: a gradient spanning a few units over a unit circle needs them
     return "matrix(" + " ".join(f"{x:.4f}".rstrip("0").rstrip(".") for x in m) + ")"
 
 
 def render(name, fin):
-    """The drawing's SVG. Every copy of a pair is the first one's markup, translated.
-
-    Orthographic projection maps a move along the floor to one screen translation, and the
-    light depends only on surface normals, so a copy needs no gradients, clips or filters of
-    its own.
-    """
     cam = camera_for(name)
     ctx, copies = fit(name, cam, frame_box(name))
     prisms, ft = copies[0]
@@ -826,7 +714,6 @@ def render(name, fin):
     tight_shadow = (f'<path d="{footprint_d(ctx, ft, grow=2)}" fill="#000" opacity="{fnum(TIGHT_SHADOW_OPACITY)}" '
                     f'filter="url(#{tight})"/>')
     sh = [soft_shadow(svg, ctx, ft, soft), tight_shadow]
-    # Every shadow goes under every speaker: a nearer one's shadow reaches under the one behind it.
     svg.add("<g>" + "".join(sh) + "".join(translated(sh, d) for d in shifts) + "</g>")
     first = len(svg.body)
     for pr in prisms:
@@ -895,14 +782,11 @@ def draw_prism(svg, ctx, pr, fin, perf):
                  f'stroke-linecap="round"/>')
     svg.add("<g>" + "".join(g) + "</g>")
     svg.add(rim_light(svg, sil, 0.34, fin.rim_light_width))
-    # faint outline: defines light shells against a light window, vanishes on dark
     svg.add(f'<path d="{sil}" fill="none" stroke="#000" stroke-opacity="{fnum(fin.outline_opacity)}" '
             f'stroke-width="{fnum(fin.outline_width)}"/>')
 
 
 def rim_light(svg, sil, op, width):
-    """A hairline of light just inside the silhouette: separates dark
-    finishes from a dark window, and is invisible on light finishes."""
     cid = svg.clip(sil)
     gid = svg.uid("g")
     svg.defs.append(f'<linearGradient id="{gid}" x1="0" y1="0" x2="0.25" y2="1">'
@@ -939,12 +823,9 @@ def hole(svg, ctx, pr, tv, fin):
     mouth = ctx.P(pr.at((u0 + u1) / 2, v0, tv))
     depth = svg.lingrad(mouth, ctx.P(pr.at((u0 + u1) / 2, v0, th)),
                         [(0, "#FFFFFF", 0.08), (0.3, "#FFFFFF", 0), (0.55, "#000000", 0), (1, "#000000", 0.45)])
-    # The lip catches the key light where it turns down into the floor of the opening and
-    # falls dark where it turns up into the ceiling: a lit ring would read as a flat outline.
     ceiling = ctx.P(pr.at((u0 + u1) / 2, v1, tv))
     lip = svg.lingrad(ceiling, mouth, [(0, "#FFFFFF", 0.12), (0.5, "#FFFFFF", 0.35), (1, "#FFFFFF", 0.85)])
     w = fnum(fin.hole_edge_width)
-    # The far rim, faint: on a dark window it is all that separates the walls from the view through.
     return (f'<g clip-path="url(#{cid})"><path d="{walls}" fill="url(#{gid})"/><path d="{walls}" fill="url(#{depth})"/>'
             f'<path d="{back}" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="{w}"/></g>'
             f'<path d="{front}" fill="none" stroke="url(#{lip})" stroke-width="{w}"/>')
@@ -971,14 +852,8 @@ def decal(svg, ctx, pr, dc, tv):
     raise ValueError(msg)
 
 
-# --------------------------------------------------------------------------
-# layout records and the Rust table
-
-
 @dataclass(frozen=True)
 class Layout:
-    """Where a drawing sits in its viewBox: the visible bounds and the floor ellipse."""
-
     bounds: tuple[float, float, float, float]
     floor: tuple[float, float, float, float]
 
@@ -1006,7 +881,6 @@ def rust_f32s(xs):
 
 
 def rust_table(layouts):
-    """The source of crates/art/src/generated.rs, already as rustfmt writes it."""
     rows = []
     for stem, lay in layouts.items():
         rows.append(
@@ -1017,32 +891,26 @@ def rust_table(layouts):
             f"        bounds: {rust_f32s(lay.bounds)},\n"
             f"        floor: {rust_f32s(lay.floor)},\n"
             "    },\n")
-    return ("//! The drawing table. Generated by `tools/art/gen.py`; do not edit.\n"
-            "\n"
-            "use crate::ArtFile;\n"
-            "\n"
-            "/// Every speaker drawing, one per stem.\n"
+    return ("use crate::ArtFile;\n\n"
             "pub static ART: &[ArtFile] = &[\n"
             + "".join(rows)
             + "];\n")
 
 
 def js_layout(layouts):
-    """dial.js's LAYOUT block: each drawing's bounds and floor, as generated.rs has them."""
     rows = [f'  "{stem}": {{"bounds": {json.dumps(list(lay.bounds))}, "floor": {json.dumps(list(lay.floor))}}}'
             for stem, lay in layouts.items()]
     return "const LAYOUT = {\n" + ",\n".join(rows) + "\n};\n"
 
 
 def with_layout(source, layouts):
-    """`source`, dial.js, with its LAYOUT block replaced by `layouts`."""
     start = source.index("const LAYOUT = {")
     end = source.index("};\n", start) + len("};\n")
     return source[:start] + js_layout(layouts) + source[end:]
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser()
     parser.add_argument("root", nargs="?", type=Path, default=Path(__file__).resolve().parents[2],
                         help="repository root (default: the one holding this script)")
     args = parser.parse_args(argv)
@@ -1055,10 +923,7 @@ def main(argv=None):
             (crate / "assets" / f"{stem}{fin.suffix}.svg").write_text(render(stem, fin))
         layouts[stem] = layout_of(stem)
     (crate / "src" / "generated.rs").write_text(rust_table(layouts))
-    mock = args.root / "docs" / "design" / "final"
-    for stem in PRODUCTS:
-        (mock / "art" / f"{stem}.svg").write_text(render(stem, REGULAR))
-    dial_js = mock / "src" / "dial.js"
+    dial_js = args.root / "tools" / "mock" / "dial.js"
     dial_js.write_text(with_layout(dial_js.read_text(), layouts))
     return 0
 

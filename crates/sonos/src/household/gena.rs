@@ -1,14 +1,3 @@
-//! The GENA listener: one thread blocked in `accept()`, forwarding NOTIFY bodies to the actor.
-//!
-//! It listens on every interface, or on loopback alone when every seed is on loopback (the
-//! tests' fake players), so a test run never asks the macOS firewall anything. Idle cost: none.
-//!
-//! `accept()` cannot be interrupted, so stopping sets a flag and connects to the listener's port
-//! on loopback to wake it. That connection can land elsewhere: on macOS another socket may bind
-//! `127.0.0.1` on the same port beside our `0.0.0.0` listener and take it. So the drop waits a
-//! bounded time for the thread and otherwise leaves it blocked, holding only the listener and a
-//! channel end.
-
 use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -21,18 +10,12 @@ use log::{debug, warn};
 use super::{Msg, StartError};
 use crate::wire::http;
 
-/// How many ports after the configured one are tried.
 const EXTRA_PORTS: u16 = 9;
-/// A NOTIFY is one small write; a sender slower than this is dropped.
 const READ_TIMEOUT: Duration = Duration::from_secs(1);
-/// How long the drop waits for the listener after waking it: a woken thread ends in well under a
-/// millisecond, and the drop is part of the 500 ms shutdown.
 const STOP_WAIT: Duration = Duration::from_millis(100);
 
-/// One NOTIFY as received.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notification {
-    /// The callback path, `/<uuid>/<service>`.
     pub path: String,
     pub sid: Option<String>,
     pub seq: Option<u32>,
@@ -42,7 +25,6 @@ pub struct Notification {
 #[derive(Debug)]
 pub struct Gena {
     port: u16,
-    /// Where the drop connects to wake `accept()`.
     wake: SocketAddr,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -128,8 +110,6 @@ fn listen(listener: &TcpListener, stop: &AtomicBool, msgs: &flume::Sender<Msg>) 
         let Some((mut stream, notification)) = receive(stream) else {
             continue;
         };
-        // Queued before it is answered: a player holding its 200 knows the actor has the event
-        // ahead of anything sent to the actor after.
         if msgs.send(Msg::Notify(notification)).is_err() {
             return;
         }
@@ -140,8 +120,6 @@ fn listen(listener: &TcpListener, stop: &AtomicBool, msgs: &flume::Sender<Msg>) 
     }
 }
 
-/// Read one request: a NOTIFY comes back with its connection, to be answered once forwarded;
-/// anything else is answered 405 here.
 fn receive(mut stream: TcpStream) -> Option<(TcpStream, Notification)> {
     if let Err(err) = stream
         .set_read_timeout(Some(READ_TIMEOUT))
@@ -186,8 +164,6 @@ fn answer(stream: &mut TcpStream, reply: &[u8]) {
 mod tests {
     use super::*;
 
-    /// On macOS a socket bound to `127.0.0.1:<port>` beside our `0.0.0.0:<port>` listener takes
-    /// the loopback wake connection, so `accept()` never returns; the drop must not wait for it.
     #[test]
     fn dropping_returns_when_the_wake_lands_on_another_socket() {
         let (msgs, _inbox) = flume::unbounded();

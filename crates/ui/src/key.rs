@@ -1,21 +1,3 @@
-//! Keys: every variant of design.md section 5.3, with its press, hold, LED, legend and tooltip.
-//!
-//! A [`Key`] is told what it is ([`Kind`]), what it says (an icon, a legend, or children of the
-//! caller's) and what it does; it decides every colour from the [`Theme`]. The
-//! caller positions and sizes it with [`Styled`] methods.
-//!
-//! Behaviour:
-//! - mouse-down draws the pressed state at once; release eases back over 90 ms;
-//! - [`Key::on_press`] fires on mouse-up inside the key, so dragging off cancels a press, and
-//!   on Return or Space while the key has keyboard focus;
-//! - [`Key::on_hold`] (`-` and `+`) fires on mouse-down and repeats while held (400 ms, then
-//!   every 80 ms, two per step after 1.5 s; ⇧ steps 5); Return fires it once;
-//! - a key with neither handler, a disabled key, a plate and a ghost are inert: no hover, no
-//!   press, no focus, the default cursor;
-//! - keyboard focus reaches a key only by Tab, never by a click, and shows a `focus` ring.
-//!
-//! The press lives in keyed state under the key's id, so ids must be unique within the window.
-
 use std::{
     fmt,
     rc::Rc,
@@ -40,31 +22,20 @@ use crate::{
     tooltip::Tooltip,
 };
 
-/// How long a released key takes to rise.
 const RELEASE: Duration = Duration::from_millis(90);
 
-/// What a key is (design.md section 5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
-    /// Transport keys, `-` `+`, rooms that are not selected.
     Raised,
-    /// A two-state key (`MUTE`, page latches, lamp keys); on is drawn pressed in.
     Latch { on: bool },
-    /// The selected room: raised, with a `sel` ring.
     Selected,
-    /// Play, pause, stop and `SEARCH AGAIN`.
     Accent,
-    /// A flat glyph on the display (the equalizer); `open` while its page shows, drawn held down.
     Glyph { open: bool },
-    /// An inert label in a key's place (`TV AUDIO`).
     Plate,
-    /// An empty outline standing in for a room while discovering.
     Ghost,
 }
 
 impl Kind {
-    /// The colour of this kind's legend and icons; `primary` keeps an unlatched legend `ink`
-    /// (`MUTE`).
     #[must_use]
     pub const fn ink(self, disabled: bool, primary: bool, theme: &Theme) -> Hsla {
         if disabled {
@@ -82,7 +53,6 @@ impl Kind {
         }
     }
 
-    /// The corner radius: 7 for a glyph, 12 for the rest.
     #[must_use]
     pub const fn radius(self) -> Pixels {
         match self {
@@ -122,19 +92,16 @@ impl Kind {
     }
 }
 
-/// A look the key is drawn in whatever the pointer does, for galleries and tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pose {
     Hover,
     Pressed,
-    /// The keyboard focus ring.
     Focused,
 }
 
 type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
 type OnHold = Rc<dyn Fn(i16, &mut Window, &mut App)>;
 
-/// A key; see the module docs.
 #[derive(IntoElement)]
 pub struct Key {
     id: ElementId,
@@ -174,79 +141,66 @@ impl Key {
         }
     }
 
-    /// Greys the key out: `ink-3` legend, icons at 55 %, LED at half strength, no input. An
-    /// accent key turns raised.
     #[must_use]
     pub const fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    /// Keeps an unlatched latch key's legend in `ink`, as on the primary `MUTE` key.
     #[must_use]
     pub const fn primary(mut self) -> Self {
         self.primary = true;
         self
     }
 
-    /// Flashes the icon vermilion twice from `since` (a failed write), if given.
     #[must_use]
     pub const fn flash(mut self, since: Option<Instant>) -> Self {
         self.flash = since;
         self
     }
 
-    /// The icon: 22 pt alone (26 on an accent key), 18 beside a legend, 20 over one.
     #[must_use]
     pub const fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
         self
     }
 
-    /// Overrides the icon's size (16 for the TV plate, 18 on a lamp key).
     #[must_use]
     pub const fn icon_size(mut self, size: Pixels) -> Self {
         self.icon_size = Some(size);
         self
     }
 
-    /// The legend, in capitals, set by length ([`Caps::key_for`]).
     #[must_use]
     pub fn legend(mut self, text: impl Into<SharedString>) -> Self {
         self.legend = Some(text.into());
         self
     }
 
-    /// Puts the icon over the legend (latch keys) instead of beside it.
     #[must_use]
     pub const fn stacked(mut self) -> Self {
         self.stacked = true;
         self
     }
 
-    /// The tooltip: the action and its shortcut, sentence case (`Mute (M)`).
     #[must_use]
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
         self
     }
 
-    /// Runs `action` on mouse-up inside the key, or on Return.
     #[must_use]
     pub fn on_press(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Rc::new(action));
         self
     }
 
-    /// Runs `step` with 1 (⇧: 5) on mouse-down, then repeats it while the key is held: after
-    /// 400 ms, every 80 ms, with 2 after 1.5 s. Return runs it once with 1.
     #[must_use]
     pub fn on_hold(mut self, step: impl Fn(i16, &mut Window, &mut App) + 'static) -> Self {
         self.on_hold = Some(Rc::new(step));
         self
     }
 
-    /// Draws the key in `pose` whatever the pointer does.
     #[must_use]
     pub const fn pose(mut self, pose: Pose) -> Self {
         self.pose = Some(pose);
@@ -284,12 +238,10 @@ impl ParentElement for Key {
     }
 }
 
-/// A key's mouse press, kept between frames.
 #[derive(Default)]
 struct Press {
     down: bool,
     released: Option<Instant>,
-    /// The hold repeat; dropping it stops the repeat.
     repeat: Option<Task<()>>,
 }
 
@@ -313,7 +265,6 @@ impl RenderOnce for Key {
         )
         .mix(&Face::pressed(self.kind, self.disabled, &theme), depth);
         let ink = self.kind.ink(self.disabled, self.primary, &theme);
-        // An engaged latch's icon is lit vermilion in place of an LED; a failed write blinks it.
         let flashing = self
             .flash
             .map(|since| flash_lit(since, &self.id, window, cx));
@@ -352,8 +303,6 @@ impl RenderOnce for Key {
                 let press = press.clone();
                 let on_hold = self.on_hold.clone();
                 move |event: &MouseDownEvent, window, cx| {
-                    // Focus moves by Tab only: a clicked key would otherwise show the focus ring
-                    // as soon as the next arrow key goes to the volume.
                     window.prevent_default();
                     let repeat = on_hold.as_ref().map(|step| {
                         step(hold_step(Duration::ZERO, event.modifiers.shift), window, cx);
@@ -383,7 +332,6 @@ impl RenderOnce for Key {
 }
 
 impl Key {
-    /// The icon in `icon_ink` and the legend in `ink`, laid out as asked.
     fn label(&self, ink: Hsla, icon_ink: Hsla) -> Option<Div> {
         let icon_ink = if self.disabled {
             icon_ink.opacity(0.55)
@@ -425,7 +373,6 @@ impl Key {
     }
 }
 
-/// How far in the key is drawn, 0 (up) to 1 (pressed); asks for frames while it rises.
 fn depth(press: &Entity<Press>, window: &Window, cx: &App) -> f32 {
     let press = press.read(cx);
     if press.down {
@@ -448,7 +395,6 @@ fn depth(press: &Entity<Press>, window: &Window, cx: &App) -> f32 {
     1. - motion::ease_out(t)
 }
 
-/// Releases the key wherever the button comes up, stopping any hold repeat.
 fn release(press: &Entity<Press>) -> impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static {
     let press = press.clone();
     move |_, _, cx| {
@@ -464,10 +410,6 @@ fn release(press: &Entity<Press>) -> impl Fn(&MouseUpEvent, &mut Window, &mut Ap
     }
 }
 
-/// Repeats `step` while the key stays down; the task stops when dropped.
-///
-/// Time comes from the executor's clock, which is the system clock in the app and the test
-/// clock in tests.
 fn hold(step: OnHold, big: bool, window: &Window, cx: &App) -> Task<()> {
     let clock = cx.background_executor().clone();
     let pressed = clock.now();
@@ -485,7 +427,6 @@ fn hold(step: OnHold, big: bool, window: &Window, cx: &App) -> Task<()> {
     })
 }
 
-/// A key's fill and shadows for one look.
 #[derive(Clone, Debug, PartialEq)]
 struct Face {
     fill: Background,
@@ -495,7 +436,6 @@ struct Face {
 }
 
 impl Face {
-    /// The look at rest; `hover` lightens the keys that hover.
     fn of(kind: Kind, disabled: bool, hover: bool, theme: &Theme) -> Self {
         let raised = |top, bot, edge: BoxShadow| {
             Self::new(
@@ -541,7 +481,6 @@ impl Face {
         }
     }
 
-    /// The look while the mouse holds the key down (and of a latched or open key).
     fn pressed(kind: Kind, disabled: bool, theme: &Theme) -> Self {
         let sunk = |top, bot, edge| {
             Self::new(
@@ -593,7 +532,6 @@ impl Face {
         }
     }
 
-    /// This look moved `t` of the way to `other`: colours blend, shadows cross-fade.
     fn mix(self, other: &Self, t: f32) -> Self {
         if t <= 0. {
             return self;
@@ -623,20 +561,17 @@ impl Face {
     }
 }
 
-/// The shadows plus the keyboard focus ring outside the key.
 fn focus_shadows(shadows: &[BoxShadow], theme: &Theme) -> Vec<BoxShadow> {
     let mut with_ring = shadows.to_vec();
     with_ring.push(glow(0., 2., theme.focus));
     with_ring
 }
 
-/// A 180° two-stop gradient, `top` to `bot`.
 #[must_use]
 pub fn gradient(top: Hsla, bot: Hsla) -> Background {
     linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bot, 1.))
 }
 
-/// `a` moved `t` of the way to `b`, in RGB.
 fn blend(a: Hsla, b: Hsla, t: f32) -> Hsla {
     let (a, b) = (a.to_rgb(), b.to_rgb());
     gpui::Rgba {
@@ -672,7 +607,6 @@ mod tests {
         assert_eq!(kind.ink(disabled, primary, &Theme::dark()), expected);
     }
 
-    /// A disabled accent key loses its vermilion and looks raised.
     #[test]
     fn disabled_accent_turns_raised() {
         let theme = Theme::dark();
@@ -680,7 +614,6 @@ mod tests {
         assert_eq!(disabled, Face::of(Kind::Raised, false, false, &theme));
     }
 
-    /// A latched key rests in the pressed look.
     #[test]
     fn latched_rests_pressed() {
         let theme = Theme::dark();

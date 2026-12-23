@@ -1,12 +1,10 @@
 [package]
 name = "dial"
-description = "A calculator-sized remote for the Sonos speakers on this network."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [features]
-# Dev only: DIAL_SHOT screenshots and DIAL_STATE scenes (offscreen renders through dial-kit).
 shot = ["dial-kit/shot"]
 
 [dependencies]

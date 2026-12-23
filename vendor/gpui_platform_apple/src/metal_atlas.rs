@@ -12,8 +12,7 @@ use objc2_metal::{
 use parking_lot::Mutex;
 use std::{borrow::Cow, ptr::NonNull, sync::Arc};
 
-// sone: 512 px pages (1 MB BGRA, 256 KB A8) in place of 1024 px (4 MB, 1 MB). A small UI
-// fills a fraction of one page; a bigger one adds pages as it needs them.
+// Modified by Sone.
 const DEFAULT_ATLAS_SIZE: Size<DevicePixels> = Size {
     width: DevicePixels(512),
     height: DevicePixels(512),
@@ -24,8 +23,7 @@ const MAX_ATLAS_SIZE: Size<DevicePixels> = Size {
     height: DevicePixels(16384),
 };
 
-// sone: 256 in place of 512, so a large image gets a texture of its own size instead of most
-// of a page, and the page frees when it goes.
+// Modified by Sone.
 const DEDICATED_TEXTURE_THRESHOLD: i32 = 256;
 const MAX_PACKED_TILES_PER_TEXTURE: u32 = 16_384;
 

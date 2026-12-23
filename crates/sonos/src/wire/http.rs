@@ -1,26 +1,16 @@
-//! Hand-rolled HTTP/1.1 over `std::net`, one exchange per connection.
-//!
-//! Players answer every request with `Connection: close`, so there is nothing to pool: connect,
-//! write the request once, read until the peer closes or `CONTENT-LENGTH` bytes are in. Newer
-//! firmware (90.x) sends device descriptions `Transfer-Encoding: chunked`; those bodies are joined
-//! before use. The same reader serves the GENA listener's NOTIFY requests.
-
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, SocketAddrV4, TcpStream};
 use std::time::Duration;
 
-/// The largest message read; the biggest real one (a topology NOTIFY) is about 11 KB.
 const MAX_BYTES: usize = 1 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timeouts {
     pub connect: Duration,
-    /// For each read and write.
     pub io: Duration,
 }
 
 impl Timeouts {
-    /// A LAN player answers in 15-80 ms; these only bound a dead one.
     pub const DEFAULT: Self = Self {
         connect: Duration::from_millis(1500),
         io: Duration::from_secs(3),
@@ -75,7 +65,6 @@ fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// Send one request to `addr` and read the whole response.
 pub fn send(
     addr: SocketAddrV4,
     method: &str,
@@ -110,7 +99,6 @@ pub fn send(
     parse_response(&raw)
 }
 
-/// Read one request from a connection the GENA listener accepted.
 pub fn read_request(stream: &mut TcpStream) -> Result<Request, HttpError> {
     let raw = read_message(stream, Unsized::Empty)?;
     let (head, body) = split(&raw)?;
@@ -146,12 +134,9 @@ pub fn parse_response(raw: &[u8]) -> Result<Response, HttpError> {
     })
 }
 
-/// What a message without `CONTENT-LENGTH` carries.
 #[derive(Clone, Copy, Debug)]
 enum Unsized {
-    /// A response: everything until the peer closes.
     ReadToEof,
-    /// A request: no body.
     Empty,
 }
 
@@ -177,7 +162,6 @@ fn read_message(stream: &mut TcpStream, body_kind: Unsized) -> Result<Vec<u8>, H
     }
 }
 
-/// The full length of the message once its head is in, if it says so.
 fn message_len(raw: &[u8], body_kind: Unsized) -> Option<usize> {
     let head_end = raw.windows(4).position(|window| window == b"\r\n\r\n")?;
     let head = std::str::from_utf8(raw.get(..head_end)?).ok()?;
@@ -195,7 +179,6 @@ fn message_len(raw: &[u8], body_kind: Unsized) -> Option<usize> {
     (head_end + 4).checked_add(body)
 }
 
-/// The head as text and the body as it came.
 fn split(raw: &[u8]) -> Result<(&str, &[u8]), HttpError> {
     let head_end = raw
         .windows(4)
@@ -217,7 +200,6 @@ fn body_text(headers: &[(String, String)], body: &[u8]) -> Result<String, HttpEr
     String::from_utf8(body).map_err(|_| HttpError::Malformed("body is not UTF-8"))
 }
 
-/// Join the chunks of a `Transfer-Encoding: chunked` body; trailers are ignored.
 fn dechunk(mut rest: &[u8]) -> Result<Vec<u8>, HttpError> {
     let mut body = Vec::with_capacity(rest.len());
     loop {
@@ -362,7 +344,6 @@ mod tests {
         ));
     }
 
-    /// The reader stops at `CONTENT-LENGTH` even when the peer keeps the connection open.
     #[test]
     fn reads_a_sized_response_from_a_peer_that_does_not_close() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
