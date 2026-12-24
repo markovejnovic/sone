@@ -1,5 +1,4 @@
 use std::{
-    fmt,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -101,7 +100,7 @@ impl Scale {
 
 type OnChange = Rc<dyn Fn(Gesture<i16>, &mut Window, &mut App)>;
 
-#[derive(IntoElement)]
+#[derive(derive_more::Debug, IntoElement)]
 pub struct Fader {
     id: ElementId,
     scale: Scale,
@@ -111,7 +110,9 @@ pub struct Fader {
     disabled: bool,
     flash: Option<Instant>,
     tooltip: Option<SharedString>,
+    #[debug(skip)]
     on_change: Option<OnChange>,
+    #[debug(skip)]
     base: Div,
 }
 
@@ -189,19 +190,6 @@ impl Fader {
             on_change(gesture, window, cx);
         }));
         self
-    }
-}
-
-impl fmt::Debug for Fader {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Fader")
-            .field("id", &self.id)
-            .field("scale", &self.scale)
-            .field("width", &self.width)
-            .field("value", &self.value)
-            .field("label", &self.label)
-            .field("disabled", &self.disabled)
-            .finish_non_exhaustive()
     }
 }
 
@@ -295,7 +283,6 @@ impl RenderOnce for Fader {
             fraction: shown_fraction,
             ring,
             flashing,
-            scale_factor: window.scale_factor(),
         };
         let element = self
             .base
@@ -324,7 +311,7 @@ impl RenderOnce for Fader {
                 .right_0()
                 .top(px(-1.)),
             )
-            .children(face.parts(&theme))
+            .children(face.parts(&theme, window))
             .when_some(self.tooltip, |fader, text| {
                 fader.tooltip(Tooltip::text(text))
             });
@@ -366,7 +353,6 @@ struct Face {
     fraction: f32,
     ring: bool,
     flashing: bool,
-    scale_factor: f32,
 }
 
 impl Face {
@@ -378,22 +364,18 @@ impl Face {
         fraction.mul_add(self.travel(), CAP_W / 2.)
     }
 
-    fn snap(&self, x: f32) -> f32 {
-        (x * self.scale_factor).round() / self.scale_factor
-    }
-
-    fn parts(&self, theme: &Theme) -> Vec<AnyElement> {
+    fn parts(&self, theme: &Theme, window: &Window) -> Vec<AnyElement> {
         let mut parts = vec![self.groove(theme).into_any_element()];
         parts.extend(self.fill(theme).map(IntoElement::into_any_element));
         parts.extend(
-            self.ticks(theme)
+            self.ticks(theme, window)
                 .into_iter()
                 .map(IntoElement::into_any_element),
         );
         if self.scale == Scale::Balance {
             parts.extend(Self::ends(theme).map(IntoElement::into_any_element));
         }
-        parts.push(self.cap(theme).into_any_element());
+        parts.push(self.cap(theme, window).into_any_element());
         parts
     }
 
@@ -430,16 +412,16 @@ impl Face {
         })
     }
 
-    fn ticks(&self, theme: &Theme) -> Vec<Div> {
+    fn ticks(&self, theme: &Theme, window: &Window) -> Vec<Div> {
         let count = self.scale.ticks();
         let middle = (count - 1) / 2;
         (0..count)
             .map(|i| {
                 let centre = i == middle;
-                let x = self.snap(self.centre(f32::from(i) / f32::from(count - 1)));
+                let x = window.pixel_snap(px(self.centre(f32::from(i) / f32::from(count - 1))));
                 div()
                     .absolute()
-                    .left(px(x))
+                    .left(x)
                     .top(px(TICK_Y))
                     .w(px(1.))
                     .h(px(if centre { 5. } else { 3. }))
@@ -463,10 +445,10 @@ impl Face {
         ]
     }
 
-    fn cap(&self, theme: &Theme) -> Div {
-        let left = self.snap(self.fraction * self.travel());
+    fn cap(&self, theme: &Theme, window: &Window) -> Div {
+        let left = window.pixel_snap(px(self.fraction * self.travel()));
         knob(theme, self.flashing, self.ring)
-            .left(px(left))
+            .left(left)
             .top(px(GROOVE_Y + (GROOVE_H - CAP_H) / 2.))
     }
 }
