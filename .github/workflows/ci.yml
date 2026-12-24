@@ -42,6 +42,82 @@ jobs:
       - name: Test
         run: cargo test --workspace --no-fail-fast
 
+  android:
+    name: Android app and Play bundle
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' 'build-tools;35.0.0' 'ndk;29.0.14206865'
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build and lint
+        run: gradle -p android --no-daemon assembleRelease bundleRelease lintRelease
+        env:
+          SONE_BUILD: ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: android-unsigned
+          path: |
+            android/build/outputs/apk/release/Sone-release-unsigned.apk
+            android/build/outputs/bundle/release/Sone-release.aab
+          if-no-files-found: error
+          retention-days: 1
+
+  android-sign:
+    name: Sign Android packages
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, android]
+    runs-on: ubuntu-24.04
+    environment:
+      name: android-release
+      deployment: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-unsigned
+          path: android/build/outputs
+      - name: Android signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+      - name: Sign and verify APK and AAB
+        run: tools/sign-android.sh
+        env:
+          ANDROID_APP_P12: ${{ secrets.ANDROID_APP_P12 }}
+          ANDROID_APP_PASSWORD: ${{ secrets.ANDROID_APP_PASSWORD }}
+          ANDROID_UPLOAD_P12: ${{ secrets.ANDROID_UPLOAD_P12 }}
+          ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sone-android
+          path: android/build/signed/Sone-android.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-bundle
+          path: android/build/signed/Sone-android.aab
+          if-no-files-found: error
+
   linux:
     name: Linux app
     # Sone needs this release's glibc or a newer one.
@@ -177,7 +253,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, linux, windows, macos, ios, testflight]
+    needs: [check, linux, windows, macos, ios, testflight, android-sign]
     runs-on: macos-26
     permissions:
       contents: write
@@ -192,14 +268,15 @@ jobs:
           fi
       - uses: actions/download-artifact@v4
         with:
+          pattern: Sone-*
           merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp licenses/THIRD_PARTY_NOTICES.txt .
-          files=(Sone-macos.dmg Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip THIRD_PARTY_NOTICES.txt)
+          files=(Sone-macos.dmg Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip Sone-android.apk THIRD_PARTY_NOTICES.txt)
           shasum -a 256 "${files[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS \
             --title "Sone $GITHUB_REF_NAME" --generate-notes \
-            --notes "Sone-macos.dmg is signed with Developer ID and notarized: open it and drag Sone into Applications. Sone-windows.exe is not signed. Unpack Sone-linux-x86_64.tar.gz into ~/.local. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."
+            --notes "Sone-macos.dmg is signed with Developer ID and notarized: open it and drag Sone into Applications. Sone-windows.exe is not signed. Unpack Sone-linux-x86_64.tar.gz into ~/.local. Sone-android.apk is signed for ARM64 phones running Android 8 or later. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."
