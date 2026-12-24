@@ -1,0 +1,1 @@
+First Android release. Control volume and playback on your Sonos speakers over Wi-Fi, switch rooms, and adjust sound settings without signing in.

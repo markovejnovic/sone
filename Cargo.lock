@@ -6073,7 +6073,7 @@ dependencies = [
 
 [[package]]
 name = "sone"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "embed-resource",
@@ -6095,7 +6095,7 @@ dependencies = [
 
 [[package]]
 name = "sone-android"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "log",
  "pgpui-platform-android",
@@ -6105,7 +6105,7 @@ dependencies = [
 
 [[package]]
 name = "sone-art"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "rstest",
  "strum",
@@ -6113,7 +6113,7 @@ dependencies = [
 
 [[package]]
 name = "sone-kit"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "atomic-write-file",
  "bitflags",
@@ -6143,7 +6143,7 @@ dependencies = [
 
 [[package]]
 name = "sone-screens"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "derive_more",
  "gpui",
@@ -6159,7 +6159,7 @@ dependencies = [
 
 [[package]]
 name = "sone-sonos"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "astro-dnssd",
  "axum",
@@ -6190,7 +6190,7 @@ dependencies = [
 
 [[package]]
 name = "sone-ui"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "derive_more",
  "env_logger",
@@ -6210,7 +6210,7 @@ dependencies = [
 
 [[package]]
 name = "sone-units"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "derive_more",
  "nutype",
@@ -8067,7 +8067,7 @@ checksum = "32ac00cd3f8ec9c1d33fb3e7958a82df6989c42d747bd326c822b1d625283547"
 
 [[package]]
 name = "xtask"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "plist",
