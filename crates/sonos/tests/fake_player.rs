@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -171,10 +171,12 @@ impl FakeHousehold {
                     .ports
                     .iter()
                     .find(|(octet, _)| *octet == spec.octet)
-                    .map_or(0, |(_, port)| *port);
+                    .map(|(_, port)| *port);
                 (
                     *spec,
-                    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap(),
+                    port.map_or_else(bind_unused, |port| {
+                        TcpListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap()
+                    }),
                 )
             })
             .collect();
@@ -229,14 +231,26 @@ impl FakeHousehold {
         let Some(listening) = self.listening.remove(&octet) else {
             return;
         };
-        stop(listening, self.ports[&octet]);
-        self.shared.off.write().unwrap().insert(octet);
+        self.stop([(octet, listening)]);
     }
 
+    /// Takes every player down at once, as a power cut does.
     pub fn power_off_all(&mut self) {
         let listening = std::mem::take(&mut self.listening);
-        for (octet, listening) in listening {
-            stop(listening, self.ports[&octet]);
+        self.stop(listening);
+    }
+
+    fn stop(&self, players: impl IntoIterator<Item = (u8, Listening)>) {
+        let stopping: Vec<(u8, JoinHandle<()>)> = players
+            .into_iter()
+            .map(|(octet, Listening { stop, thread })| {
+                log::info!("powering off the fake on port {}", self.ports[&octet]);
+                drop(stop);
+                (octet, thread)
+            })
+            .collect();
+        for (octet, thread) in stopping {
+            thread.join().unwrap();
             self.shared.off.write().unwrap().insert(octet);
         }
     }
@@ -306,10 +320,17 @@ impl Drop for FakeHousehold {
     }
 }
 
-fn stop(listening: Listening, port: u16) {
-    log::info!("powering off the fake on port {port}");
-    drop(listening.stop);
-    listening.thread.join().unwrap();
+/// Binds a port that no fake of this process has had: the system may hand out the port of a player
+/// that is off again, and another test's fake would answer in its place.
+fn bind_unused() -> TcpListener {
+    static NEXT: AtomicU16 = AtomicU16::new(20_000);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::Relaxed);
+        assert!(port < 30_000, "no port left for a fake player");
+        if let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+            return listener;
+        }
+    }
 }
 
 fn fixture_dir() -> PathBuf {
