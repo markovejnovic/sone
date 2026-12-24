@@ -1,11 +1,13 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    Context, Entity, FocusHandle, IntoElement, KeyUpEvent, Keystroke, Render, TestAppContext,
-    VisualTestContext, Window,
+    Context, Decorations, Entity, FocusHandle, IntoElement, KeyUpEvent, Keystroke, Modifiers,
+    Render, TestAppContext, Tiling, VisualContext as _, VisualTestContext, Window,
 };
 use sone_kit::{
     fixtures::Fixture,
+    layout::drawn_buttons,
+    shell::MIN_SIZE,
     theme::Theme,
     vm::{Channel, Digit, Direction, Intent, Page, Vm},
 };
@@ -96,7 +98,9 @@ fn tap(cx: &mut VisualTestContext, key: &'static str) {
 #[gpui::test]
 fn volume_transport_and_mute_keys(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, Fixture::Main);
-    cx.simulate_keystrokes("up shift-up down shift-down space alt-space m , . cmd-left cmd-right");
+    cx.simulate_keystrokes(
+        "up shift-up down shift-down space alt-space m , . secondary-left secondary-right",
+    );
     assert_eq!(
         log.take(),
         [
@@ -125,7 +129,7 @@ fn page_key_and_escape(cx: &mut TestAppContext) {
 #[gpui::test]
 fn room_keys_step_and_jump(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, Fixture::Main);
-    cx.simulate_keystrokes("left right cmd-2");
+    cx.simulate_keystrokes("left right secondary-2");
     assert_eq!(
         log.take(),
         [
@@ -240,4 +244,25 @@ fn screen_leaves_quit_to_the_app(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, Fixture::Main);
     let bound = cx.update(|window, _| window.bindings_for_action(&Quit).len());
     assert_eq!(bound, 0);
+}
+
+#[gpui::test]
+fn close_button_closes_a_window_the_system_gives_none(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, Fixture::Main);
+    cx.simulate_resize(MIN_SIZE);
+    cx.run_until_parked();
+    let close = drawn_buttons().close.center();
+    cx.simulate_click(close, Modifiers::none());
+    assert_eq!(cx.windows().len(), 1, "the system draws the buttons");
+    let window = cx.window_handle();
+    cx.simulate_window_decorations_change(
+        window,
+        Decorations::Client {
+            tiling: Tiling::default(),
+        },
+    );
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    cx.simulate_click(close, Modifiers::none());
+    assert_eq!(cx.windows().len(), 0);
 }

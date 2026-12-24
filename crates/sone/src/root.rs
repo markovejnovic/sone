@@ -214,6 +214,8 @@ impl Live {
                     log::debug!("the computer woke after the window closed");
                 }
             }),
+            // A Wayland compositor says this way that the app draws the title buttons from now on.
+            cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
             cx.observe_window_activation(window, |root, window, cx| {
                 if let Content::Live(live) = &mut root.content {
                     live.report_activity(window);

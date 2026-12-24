@@ -60,7 +60,7 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
         shadow::inner(0., -1., 0., theme.display_edge),
         shadow::outer(0., 1., 0., theme.key_hi),
     ]);
-    let row = title_row(frame.metrics().window.width);
+    let row = title_row(frame.metrics().window.width, frame.buttons);
     match (frame.vm.phase, frame.current()) {
         (Phase::Blank, _) | (Phase::Ready, None) => face,
         (Phase::Discovering, _) => face.children(searching(frame, Search::Listening, &row, window)),
@@ -82,10 +82,22 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
 }
 
 fn polling_tooltip() -> SharedString {
+    let (firewall, fix) = if cfg!(target_os = "macos") {
+        (
+            "the macOS firewall",
+            " in System Settings › Network › Firewall",
+        )
+    } else if cfg!(windows) {
+        (
+            "Windows Firewall",
+            " in Windows Security › Firewall & network protection",
+        )
+    } else {
+        ("a firewall", "")
+    };
     format!(
-        "Live updates are blocked, probably by the macOS firewall. {APP_NAME} checks every 2 s \
-         instead. Allow incoming connections for {APP_NAME} in System Settings › Network › \
-         Firewall."
+        "Live updates are blocked, probably by {firewall}. {APP_NAME} checks every 2 s instead. \
+         Allow incoming connections for {APP_NAME}{fix}."
     )
     .into()
 }

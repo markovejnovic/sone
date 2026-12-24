@@ -12,7 +12,7 @@ mod ui_state;
 use std::time::Instant;
 
 use gpui::{App, AppContext as _, KeyBinding, Menu, MenuItem, PromptLevel, actions};
-use sone_kit::{APP_NAME, shell};
+use sone_kit::{APP_NAME, secondary, shell};
 use sone_screens::{Quit, SearchAgain};
 use sone_sonos::{Config, Household};
 
@@ -63,7 +63,7 @@ pub fn run() -> anyhow::Result<()> {
 fn menus(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(about);
-    cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+    cx.bind_keys([KeyBinding::new(secondary!("q"), Quit, None)]);
     cx.set_menus([Menu::new(APP_NAME).items([
         MenuItem::action(format!("About {APP_NAME}"), About),
         MenuItem::separator(),

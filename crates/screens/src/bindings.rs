@@ -1,5 +1,8 @@
 use gpui::{App, KeyBinding, actions};
-use sone_kit::vm::{Digit, Direction, Intent, Page};
+use sone_kit::{
+    secondary,
+    vm::{Digit, Direction, Intent, Page},
+};
 use sone_ui::fader;
 use sone_units::VolumeStep;
 
@@ -41,7 +44,15 @@ pub struct RoomAt(pub usize);
 
 const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const ROOMS: [&str; 9] = [
-    "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
+    secondary!("1"),
+    secondary!("2"),
+    secondary!("3"),
+    secondary!("4"),
+    secondary!("5"),
+    secondary!("6"),
+    secondary!("7"),
+    secondary!("8"),
+    secondary!("9"),
 ];
 
 pub fn bind_keys(cx: &mut App) {
@@ -57,8 +68,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("m", ToggleMute, context),
         KeyBinding::new(",", PreviousTrack, context),
         KeyBinding::new(".", NextTrack, context),
-        KeyBinding::new("cmd-left", PreviousTrack, context),
-        KeyBinding::new("cmd-right", NextTrack, context),
+        KeyBinding::new(secondary!("left"), PreviousTrack, context),
+        KeyBinding::new(secondary!("right"), NextTrack, context),
         KeyBinding::new("left", PreviousRoom, context),
         KeyBinding::new("right", NextRoom, context),
         KeyBinding::new("s", ToggleSoundPage, context),
@@ -69,8 +80,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("=", CommitEntry, context),
         KeyBinding::new("tab", FocusNext, context),
         KeyBinding::new("shift-tab", FocusPrevious, context),
-        KeyBinding::new("cmd-w", CloseWindow, context),
-        KeyBinding::new("cmd-r", SearchAgain, context),
+        KeyBinding::new(secondary!("w"), CloseWindow, context),
+        KeyBinding::new(secondary!("r"), SearchAgain, context),
     ]);
     cx.bind_keys(
         DIGITS

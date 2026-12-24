@@ -24,8 +24,8 @@ env_logger = "0.11.13"
 flume = { version = "0.12.0", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }
 gpui = "0.3.0"
-gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
-jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 log = "0.4.35"
 lru = { version = "0.19.2", default-features = false }
 mdns-sd = { version = "0.23.1", default-features = false }

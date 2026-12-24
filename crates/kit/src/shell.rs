@@ -107,9 +107,10 @@ pub fn open(
     let window_options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, content, cx))),
         window_min_size: Some(MIN_SIZE),
+        app_id: Some(crate::APP_ID.into()),
         titlebar: Some(TitlebarOptions {
             title: Some(crate::APP_NAME.into()),
-            appears_transparent: true,
+            appears_transparent: !cfg!(windows),
             traffic_light_position: Some(TRAFFIC_LIGHTS),
         }),
         ..WindowOptions::default()

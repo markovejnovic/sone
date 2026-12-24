@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "macos", target_os = "linux"))]
 #![expect(
     clippy::panic,
     reason = "the lint only excuses test functions, not their helpers"
@@ -14,7 +15,7 @@ use sone_kit::{
     fixtures::Fixture,
     layout::{
         FADER, LevelLayout, MARGIN, Metrics, Numeral, PageLayout, PageShape, TITLE_STRIP,
-        level_layout, metrics, page_layout, title_row,
+        TitleButtons, level_layout, metrics, page_layout, title_row,
     },
     theme::Theme,
     vm::{Caption, Channel, Current, Flag, Line, SourceTag, Vm},
@@ -75,6 +76,16 @@ impl Area {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn text_system() -> Arc<dyn PlatformTextSystem> {
+    Arc::new(gpui_platform_apple::AppleTextSystem::new())
+}
+
+#[cfg(target_os = "linux")]
+fn text_system() -> Arc<dyn PlatformTextSystem> {
+    gpui_platform::current_platform(true).text_system()
+}
+
 struct Shot {
     rgba: Vec<u8>,
     width: usize,
@@ -86,10 +97,8 @@ impl Shot {
         reason = "the lint only excuses test functions, not their helpers"
     )]
     fn take(name: &str, vm: Vm, (w, h): (f32, f32)) -> Self {
-        let text: Arc<dyn PlatformTextSystem> =
-            Arc::new(gpui_platform_apple::AppleTextSystem::new());
         let mut cx = HeadlessAppContext::with_platform(
-            text,
+            text_system(),
             Arc::new(()),
             gpui_platform::current_headless_renderer,
         );
@@ -109,7 +118,7 @@ impl Shot {
         cx.run_until_parked();
         let image = cx
             .capture_screenshot(window.into())
-            .expect("Metal draws the frame");
+            .expect("the GPU draws the frame");
         if let Some(dir) = std::env::var_os("SONE_TEST_SHOTS") {
             let path = std::path::Path::new(&dir).join(format!("{name}-{w}x{h}.png"));
             image.save(path).expect("the shot directory is writable");
@@ -281,7 +290,7 @@ fn typed(digits: &'static str) -> Vm {
 #[rstest]
 #[case::default_size((320., 540.))]
 #[case::smallest((300., 480.))]
-#[case::largest((380., 660.))]
+#[case::largest((380., 600.))]
 fn caret_stands_on_the_digits_baseline(#[case] window: (f32, f32)) {
     let vm = Fixture::Entry.vm();
     let (numeral, _) = full_readout(&vm, window);
@@ -313,7 +322,7 @@ fn caret_stands_on_the_digits_baseline(#[case] window: (f32, f32)) {
 #[case::typed_hundred_smallest(typed("100"), typed("3"), (300., 480.))]
 #[case::hundred(grouped_at(100), grouped_at(40), (320., 540.))]
 #[case::hundred_smallest(grouped_at(100), grouped_at(40), (300., 480.))]
-#[case::hundred_largest(grouped_at(100), grouped_at(40), (380., 660.))]
+#[case::hundred_largest(grouped_at(100), grouped_at(40), (380., 600.))]
 fn caption_stays_put(#[case] vm: Vm, #[case] reference: Vm, #[case] window: (f32, f32)) {
     let theme = Theme::dark();
     let (numeral, line) = full_readout(&vm, window);
@@ -344,10 +353,10 @@ fn grouped_at(value: i32) -> Vm {
 #[rstest]
 #[case::set((320., 540.), None)]
 #[case::set_smallest((300., 480.), None)]
-#[case::set_largest((380., 660.), None)]
+#[case::set_largest((380., 600.), None)]
 #[case::typed((320., 540.), Some("100"))]
 #[case::typed_smallest((300., 480.), Some("100"))]
-#[case::typed_largest((380., 660.), Some("100"))]
+#[case::typed_largest((380., 600.), Some("100"))]
 fn hundred_fits_the_two_digit_box(#[case] window: (f32, f32), #[case] entry: Option<&'static str>) {
     let reading = |value, entry: Option<&'static str>| {
         main_with(|room| {
@@ -395,7 +404,7 @@ fn hundred_fits_the_two_digit_box(#[case] window: (f32, f32), #[case] entry: Opt
 #[case::tag_wide_tall(Some(SourceTag::Spotify), LONG_TITLE, (340., 600.))]
 #[case::queue(None, LONG_TITLE, (340., 600.))]
 #[case::queue_wide_short(None, LONG_TITLE, (380., 480.))]
-#[case::queue_mid(None, LONG_TITLE, (360., 620.))]
+#[case::queue_mid(None, LONG_TITLE, (360., 600.))]
 #[case::long_artist(Some(SourceTag::Spotify), "Midnight City", (320., 540.))]
 #[case::long_artist_smallest(None, "Midnight City", (300., 480.))]
 fn long_line_ends_in_an_ellipsis(
@@ -463,7 +472,7 @@ fn a_fitting_title_keeps_the_rest_only_with_a_letter_of_it(#[case] title: &'stat
 fn header_name_keeps_the_members(#[case] window: (f32, f32)) {
     let mut vm = Fixture::Grouped.vm();
     current(&mut vm).name = LONG_NAME.into();
-    let name_row = Area::in_window(title_row(px(window.0)).header);
+    let name_row = Area::in_window(title_row(px(window.0), TitleButtons::SYSTEM).header);
     let shot = Shot::take("header-name", vm, window);
     name_then_members(&shot, name_row, 7.5);
 }
@@ -473,11 +482,12 @@ fn header_name_keeps_the_members(#[case] window: (f32, f32)) {
 #[case::smallest(&[Flag::Night, Flag::Speech], (300., 480.))]
 #[case::smallest_night(&[Flag::Night], (300., 480.))]
 fn header_flags_give_way_to_the_name(#[case] flags: &[Flag], #[case] window: (f32, f32)) {
-    const WHOLE_NAME: f32 = 80.;
+    /// A little under what the narrowest system font takes, 79.5 pt in Ubuntu's.
+    const WHOLE_NAME: f32 = 78.;
     let theme = Theme::dark();
     let mut vm = Fixture::Grouped.vm();
     current(&mut vm).flags = flags.to_vec();
-    let row = Area::in_window(title_row(px(window.0)).header);
+    let row = Area::in_window(title_row(px(window.0), TitleButtons::SYSTEM).header);
     let shot = Shot::take("header-flags", vm, window);
     let Some(name) = shot.ink(row, solid(theme.ink)) else {
         panic!("no name in {row:?}");
@@ -522,7 +532,7 @@ fn widest_gap(ink: &[(f32, f32)]) -> f32 {
 #[rstest]
 #[case::default_size((320., 540.))]
 #[case::smallest((300., 480.))]
-#[case::largest((380., 660.))]
+#[case::largest((380., 600.))]
 fn sub_row_shows_on_a_home_theatre_sound_page(#[case] window: (f32, f32)) {
     const LAMP_W: f32 = 44.;
     let theme = Theme::dark();

@@ -21,8 +21,10 @@ gpui = { package = "pgpui", version = "=0.3.0-pled.2", default-features = false 
 [target.'cfg(not(target_os = "android"))'.dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
-gpui_platform_apple = "0.3.0"
 rstest.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = "0.3.0"
 
 [lints]
 workspace = true

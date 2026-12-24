@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Instant};
 
 use gpui::{App, Bounds, Pixels, Styled, Window, point, size};
 use sone_kit::{
-    layout::{Metrics, PageLayout, PageShape, page_layout},
+    layout::{Metrics, PageLayout, PageShape, TitleButtons, page_layout},
     theme::Theme,
     vm::{Control, Current, Gesture, Intent, Page, Vm},
 };
@@ -86,6 +86,7 @@ pub struct Frame<'a> {
     pub theme: Theme,
     pub at: Arrangement,
     pub emit: Emit,
+    pub buttons: TitleButtons,
 }
 
 impl Frame<'_> {

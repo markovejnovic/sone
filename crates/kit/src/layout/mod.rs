@@ -54,12 +54,11 @@ const EQ_H: f64 = 24.;
 const EQ_PAD: f64 = (EQ_W - EQ_GLYPH) / 2.;
 const EQ_GAP: f64 = 12.;
 const ROW_MID: f64 = 20.;
-const NAME_X: f64 = if cfg!(target_os = "macos") {
-    86.
-} else {
-    LIGHTS_X
-};
 const LIGHTS_X: f64 = 14.;
+const BUTTON: f64 = 24.;
+const BUTTON_GLYPH_PT: f64 = 16.;
+const BUTTON_PAD: f64 = (BUTTON - BUTTON_GLYPH_PT) / 2.;
+pub const BUTTON_GLYPH: Pixels = pt(BUTTON_GLYPH_PT);
 const EQ_INK_INSET: f64 = EQ_GLYPH / 24.;
 const HEADER_H: f64 = 18.;
 
@@ -522,6 +521,48 @@ pub fn message_layout(dw: Pixels, height: Pixels, drawing: Drawing) -> MessageLa
     }
 }
 
+/// Who draws the window's close and minimize buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleButtons {
+    /// The system, over the title strip.
+    Overlaid,
+    /// The system, on a title bar above the strip. A phone has none.
+    Outside,
+    /// Sone, on the title strip.
+    Drawn,
+}
+
+impl TitleButtons {
+    pub const SYSTEM: Self = if cfg!(target_os = "macos") {
+        Self::Overlaid
+    } else {
+        Self::Outside
+    };
+
+    const fn name_x(self) -> f64 {
+        match self {
+            Self::Overlaid => 86.,
+            Self::Outside => LIGHTS_X,
+            Self::Drawn => LIGHTS_X + 2. * BUTTON + EQ_GAP,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnButtons {
+    pub close: Bounds<Pixels>,
+    pub minimize: Bounds<Pixels>,
+}
+
+#[must_use]
+pub fn drawn_buttons() -> DrawnButtons {
+    let button = |x| bounds_at(x, ROW_MID - BUTTON / 2., BUTTON, BUTTON);
+    DrawnButtons {
+        close: button(LIGHTS_X - BUTTON_PAD),
+        minimize: button(LIGHTS_X - BUTTON_PAD + BUTTON),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TitleRow {
     pub header: Bounds<Pixels>,
@@ -530,17 +571,18 @@ pub struct TitleRow {
 }
 
 #[must_use]
-pub fn title_row(width: Pixels) -> TitleRow {
+pub fn title_row(width: Pixels, buttons: TitleButtons) -> TitleRow {
+    let name_x = buttons.name_x();
     let glyph_right = f64::from(width) - LIGHTS_X + EQ_INK_INSET;
     let top = ROW_MID - HEADER_H / 2.;
     TitleRow {
         header: bounds_at(
-            NAME_X,
+            name_x,
             top,
-            glyph_right - EQ_GLYPH - EQ_GAP - NAME_X,
+            glyph_right - EQ_GLYPH - EQ_GAP - name_x,
             HEADER_H,
         ),
-        header_wide: bounds_at(NAME_X, top, glyph_right - NAME_X, HEADER_H),
+        header_wide: bounds_at(name_x, top, glyph_right - name_x, HEADER_H),
         equalizer: bounds_at(glyph_right + EQ_PAD - EQ_W, ROW_MID - EQ_H / 2., EQ_W, EQ_H),
     }
 }
@@ -797,11 +839,18 @@ mod tests {
         }
 
         #[test]
-        fn title_row_clears_the_traffic_lights_and_the_equalizer(w in 300u16..=380) {
+        fn title_row_clears_the_buttons_and_the_equalizer(
+            w in 300u16..=380,
+            (buttons, clear_of) in prop::sample::select(vec![
+                (TitleButtons::Overlaid, px(76.)),
+                (TitleButtons::Outside, px(14.)),
+                (TitleButtons::Drawn, drawn_buttons().minimize.right() + px(6.)),
+            ]),
+        ) {
             let width = px(f32::from(w));
-            let row = title_row(width);
+            let row = title_row(width, buttons);
             let glyph_left = row.equalizer.left() + (row.equalizer.size.width - EQUALIZER_GLYPH) / 2.;
-            prop_assert!(row.header.left() >= px(76.), "the name runs into the traffic lights");
+            prop_assert!(row.header.left() >= clear_of, "the name runs into the {buttons:?} buttons");
             prop_assert!(row.header.right() + px(6.) <= row.equalizer.left());
             prop_assert!(row.header.size.width >= px(140.), "{w}: header {}", row.header.size.width);
             let ink_right = glyph_left + EQUALIZER_GLYPH - EQUALIZER_GLYPH / 24.;

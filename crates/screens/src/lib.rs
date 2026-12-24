@@ -14,7 +14,8 @@ use gpui::{
     Pixels, RenderOnce, Styled as _, Subscription, Window, div, point, size,
 };
 use sone_kit::{
-    layout::metrics,
+    layout::{MOBILE, TitleButtons, metrics},
+    shell::MAX_SIZE,
     theme::Theme,
     vm::{Intent, Page, Phase, Vm},
 };
@@ -82,6 +83,7 @@ impl RenderOnce for Screen {
             theme,
             at,
             emit: emit.clone(),
+            buttons: title::buttons(window),
         };
         let mut children: Vec<AnyElement> = vec![
             title::strip(&frame).into_any_element(),
@@ -98,6 +100,13 @@ impl RenderOnce for Screen {
         let entry = frame
             .current()
             .is_some_and(|current| current.volume.entry.is_some());
+        let edges = match frame.buttons {
+            TitleButtons::Overlaid | TitleButtons::Outside => None,
+            TitleButtons::Drawn => {
+                children.extend(title::close_and_minimize());
+                Some(title::edges(window.viewport_size()))
+            }
+        };
         keep_focus(&self.focus, window, cx);
         let root = div()
             .track_focus(&self.focus)
@@ -135,19 +144,28 @@ impl RenderOnce for Screen {
             })
         };
         let area = content(window);
-        intents(root, &emit).child(place(div(), area).children(children))
+        intents(root, &emit)
+            .child(place(div(), area).children(children))
+            .children(edges.into_iter().flatten())
     }
 }
 
+/// Where the controls go: all of a phone's screen, and the middle of a window that Windows or
+/// Linux has made larger than `MAX_SIZE`, which only macOS refuses to do.
 fn content(window: &Window) -> Bounds<Pixels> {
     let inset = window.insets().effective();
     let viewport = window.viewport_size();
+    let room = size(
+        viewport.width - inset.left - inset.right,
+        viewport.height - inset.top - inset.bottom,
+    );
+    let size = if MOBILE { room } else { room.min(&MAX_SIZE) };
     Bounds::new(
-        point(inset.left, inset.top),
-        size(
-            viewport.width - inset.left - inset.right,
-            viewport.height - inset.top - inset.bottom,
+        point(
+            inset.left + (room.width - size.width) / 2.,
+            inset.top + (room.height - size.height) / 2.,
         ),
+        size,
     )
 }
 
