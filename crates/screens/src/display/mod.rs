@@ -10,7 +10,7 @@ use gpui::{
 use sone_kit::{
     APP_NAME,
     layout::{
-        EQUALIZER_GLYPH, LevelLayout, MARGIN, Numeral, TITLE_STRIP, TitleRow, level_layout,
+        EQUALIZER_GLYPH, LevelLayout, MARGIN, MOBILE, Numeral, TITLE_STRIP, TitleRow, level_layout,
         message_layout, title_row,
     },
     theme::Theme,
@@ -34,6 +34,13 @@ use crate::{
 const FACE_RADIUS: f32 = 18.;
 const NAME_SIZE: f32 = 15.;
 const NAME_LINE: f32 = 18.;
+const SAME_NETWORK: &str = if cfg!(target_os = "macos") {
+    "Check that this Mac and the speakers are on the same network."
+} else if MOBILE {
+    "Check that this phone and the speakers are on the same network."
+} else {
+    "Check that this computer and the speakers are on the same network."
+};
 
 pub fn display(frame: &Frame, window: &Window) -> Div {
     let theme = &frame.theme;
@@ -496,10 +503,7 @@ fn searching(frame: &Frame, search: Search, row: &TitleRow, window: &Window) -> 
         ),
         Search::Gave => (
             "No speakers found",
-            [
-                "Nothing answered in 10 seconds.",
-                "Check that this Mac and the speakers are on the same network.",
-            ],
+            ["Nothing answered in 10 seconds.", SAME_NETWORK],
         ),
     };
     let header = header::Header {
