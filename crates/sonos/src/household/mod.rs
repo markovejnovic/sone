@@ -1,5 +1,6 @@
 mod actor;
-#[cfg_attr(target_os = "android", path = "discover_android.rs")]
+// An mDNS socket of our own needs a multicast entitlement on iOS, so there the system browses.
+#[cfg_attr(target_os = "ios", path = "discover_ios.rs")]
 mod discover;
 mod gena;
 mod io;

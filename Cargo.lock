@@ -288,6 +288,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "astro-dnssd"
+version = "0.3.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad3a25ac53658e7cf59e772da92754796d54a99ec0ab760db3e8ecf1e48ae690"
+dependencies = [
+ "libc",
+ "log",
+ "pkg-config",
+ "thiserror 2.0.21",
+ "widestring",
+ "winapi",
+]
+
+[[package]]
 name = "async-channel"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1238,10 +1252,10 @@ dependencies = [
 name = "dial-sonos"
 version = "0.1.0"
 dependencies = [
+ "astro-dnssd",
  "backon",
  "bitflags",
  "derive_more",
- "dispatch2",
  "env_logger",
  "flume",
  "jiff 1.1.1",
@@ -6721,6 +6735,12 @@ checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "widestring"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "winapi"

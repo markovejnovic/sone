@@ -20,11 +20,11 @@ thiserror.workspace = true
 unicase.workspace = true
 url.workspace = true
 
-[target.'cfg(target_vendor = "apple")'.dependencies]
-dispatch2.workspace = true
+[target.'cfg(target_os = "ios")'.dependencies]
+astro-dnssd.workspace = true
 
-[target.'cfg(target_os = "android")'.dependencies]
-mdns-sd = { version = "0.23.1", default-features = false }
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+mdns-sd.workspace = true
 
 [dev-dependencies]
 env_logger.workspace = true
