@@ -544,6 +544,28 @@ fn dropping_the_household_unsubscribes_every_sid() {
 }
 
 #[rstest]
+fn quitting_before_a_subscribe_is_answered_leaves_no_subscription() {
+    let mut run = Run::start(
+        Writes::Live,
+        Options {
+            slow_subscribe: Duration::from_millis(150),
+            ..Options::default()
+        },
+    );
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while run.fake.active_subscriptions() == 0 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(run.fake.active_subscriptions() > 0);
+    let took = run.stop();
+    assert_eq!(run.fake.active_subscriptions(), 0);
+    assert!(
+        took < Duration::from_secs(1),
+        "dropping the household took {took:?}"
+    );
+}
+
+#[rstest]
 fn a_gena_request_that_never_ends_does_not_hold_up_shutdown() {
     const DRIP_EVERY: Duration = Duration::from_millis(250);
     let mut run = Run::start(

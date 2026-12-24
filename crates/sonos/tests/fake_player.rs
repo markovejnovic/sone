@@ -103,6 +103,8 @@ pub struct Options {
     pub slow: Vec<(&'static str, Duration)>,
     pub slow_describe: Vec<(u8, Duration)>,
     pub subscribe_status: Option<StatusCode>,
+    /// How long a new subscription waits for its answer.
+    pub slow_subscribe: Duration,
     pub ports: Vec<(u8, u16)>,
     pub studio_loft_volume: Option<u8>,
 }
@@ -541,7 +543,11 @@ impl Player {
         match (method.as_str(), action) {
             ("POST", Some((service, action))) => self.soap(&service, &action, &recorded).await,
             ("GET", None) if uri.path() == "/xml/device_description.xml" => self.describe().await,
-            ("SUBSCRIBE", None) => self.subscribe(uri.path(), header("SID"), header("CALLBACK")),
+            ("SUBSCRIBE", None) => {
+                let answer = self.subscribe(uri.path(), header("SID"), header("CALLBACK"));
+                sleep(self.options.slow_subscribe).await;
+                answer
+            }
             ("UNSUBSCRIBE", None) => self.unsubscribe(header("SID").unwrap_or_default()),
             _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
         }

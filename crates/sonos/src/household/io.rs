@@ -130,11 +130,12 @@ impl Inbox {
         }
     }
 
-    fn discard(&self) -> usize {
+    fn discard(&self) -> Vec<JobId> {
         [Lane::Write, Lane::Read, Lane::Background]
             .into_iter()
-            .map(|lane| self.lanes.of(lane).try_iter().count())
-            .sum()
+            .flat_map(|lane| self.lanes.of(lane).try_iter())
+            .map(|job| job.id)
+            .collect()
     }
 }
 
@@ -222,7 +223,7 @@ impl Pool {
         }
     }
 
-    pub fn discard_queued(&self) -> usize {
+    pub fn discard_queued(&self) -> Vec<JobId> {
         self.queue.inbox.discard()
     }
 
@@ -430,6 +431,7 @@ mod tests {
         for (id, lane) in [(0, Lane::Write), (1, Lane::Read), (2, Lane::Background)] {
             queue.push(job(id, lane)).unwrap();
         }
-        assert_eq!((queue.inbox.discard(), queue.inbox.discard()), (3, 0));
+        assert_eq!(queue.inbox.discard().len(), 3);
+        assert_eq!(queue.inbox.discard(), []);
     }
 }
