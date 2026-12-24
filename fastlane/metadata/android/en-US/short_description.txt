@@ -1,0 +1,1 @@
+Control Sonos volume and playback over Wi-Fi without signing in
