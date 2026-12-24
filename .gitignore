@@ -7,3 +7,6 @@ __pycache__/
 /android/.tools/
 /android/build/
 /android/local.properties
+*.p12
+*.jks
+*.keystore

@@ -11,7 +11,12 @@ android {
         applicationId 'com.markovejnovic.sone'
         minSdk 26
         targetSdk 36
-        versionCode 1
+        // Google Play requires an increasing code for each upload.
+        def buildNumber = (System.getenv('SONE_BUILD') ?: '1').toInteger()
+        if (!(buildNumber in 1..2100000000)) {
+            throw new GradleException('SONE_BUILD must be between 1 and 2100000000')
+        }
+        versionCode buildNumber
         def version = (file('../Cargo.toml').text =~ /(?m)^version = "([^"]+)"/)[0][1]
         versionName = version.replaceFirst(/\.0$/, '')
         manifestPlaceholders = [appName: 'Sone']
