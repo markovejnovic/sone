@@ -1,4 +1,7 @@
-#![allow(clippy::suboptimal_flops)]
+#![allow(
+    clippy::suboptimal_flops,
+    reason = "the sums read as the design writes them, and points need no last bit"
+)]
 
 use gpui::{Bounds, Pixels, Point, Size, point, size};
 
@@ -9,38 +12,39 @@ mod android;
 #[cfg(target_os = "android")]
 pub use android::inline_sound;
 
-const P: f64 = 12.;
-const G: f64 = 8.;
-const T: f64 = 38.;
-const GD: f64 = 10.;
-const GT: f64 = 12.;
-const DMIN: f64 = 172.;
+const MARGIN_PT: f64 = 12.;
+const GUTTER_PT: f64 = 8.;
+const TITLE_PT: f64 = 38.;
+const DISPLAY_GAP_PT: f64 = 10.;
+const TRAY_GAP_PT: f64 = 12.;
+const DISPLAY_MIN_PT: f64 = 172.;
 pub const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
-const FAD: f64 = if MOBILE { 50. } else { 40. };
-const BR: f64 = 22.;
-const BALANCE_PAD_H: f64 = 6.;
-const CAPTION_W: f64 = 92.;
+const FADER_PT: f64 = if MOBILE { 50. } else { 40. };
+const BRACKET_ROW_PT: f64 = 22.;
+const BALANCE_PAD_PT: f64 = 6.;
+const CAPTION_PT: f64 = 92.;
 const VIEWBOX: f64 = 160.;
+const COLUMNS: usize = 4;
 
-pub const MARGIN: Pixels = pt(P);
-pub const GUTTER: Pixels = pt(G);
-pub const TITLE_STRIP: Pixels = pt(T);
-pub const DISPLAY_GAP: Pixels = pt(GD);
-pub const TRAY_GAP: Pixels = pt(GT);
-pub const DISPLAY_MIN: Pixels = pt(DMIN);
-pub const FADER: Pixels = pt(FAD);
-pub const BRACKET_ROW_GAP: Pixels = pt(BR);
-pub const BALANCE_PAD: Pixels = pt(BALANCE_PAD_H);
-pub const CAPTION_BOX: Pixels = pt(CAPTION_W);
-const INSET: f64 = 14.;
-pub const SOUND_INSET: Pixels = pt(if MOBILE { INSET } else { 0. });
-const READOUT_INSET: f64 = INSET + 8.;
+pub const MARGIN: Pixels = pt(MARGIN_PT);
+pub const GUTTER: Pixels = pt(GUTTER_PT);
+pub const TITLE_STRIP: Pixels = pt(TITLE_PT);
+pub const DISPLAY_GAP: Pixels = pt(DISPLAY_GAP_PT);
+pub const TRAY_GAP: Pixels = pt(TRAY_GAP_PT);
+pub const DISPLAY_MIN: Pixels = pt(DISPLAY_MIN_PT);
+pub const FADER: Pixels = pt(FADER_PT);
+pub const BRACKET_ROW_GAP: Pixels = pt(BRACKET_ROW_PT);
+pub const BALANCE_PAD: Pixels = pt(BALANCE_PAD_PT);
+pub const CAPTION_BOX: Pixels = pt(CAPTION_PT);
+const INSET_PT: f64 = 14.;
+pub const SOUND_INSET: Pixels = pt(if MOBILE { INSET_PT } else { 0. });
+const READOUT_INSET: f64 = INSET_PT + 8.;
 pub const KNOB_WIDTH: f32 = if MOBILE { 26. } else { 18. };
 const KNOB_HALF: f64 = KNOB_WIDTH as f64 / 2.;
-const RULER_H: f64 = if MOBILE { 18. } else { 14. };
+const RULER_PT: f64 = if MOBILE { 18. } else { 14. };
 const RULER_GAP: f64 = if MOBILE { 19. } else { 13. };
 pub const TRACK_HEIGHT: f32 = if MOBILE { 6. } else { 4. };
-pub const RULER_HEIGHT: Pixels = pt(RULER_H);
+pub const RULER_HEIGHT: Pixels = pt(RULER_PT);
 pub const EQUALIZER_GLYPH: Pixels = pt(EQ_GLYPH);
 const EQ_GLYPH: f64 = 18.;
 const EQ_W: f64 = 30.;
@@ -70,19 +74,21 @@ pub struct Metrics {
 #[must_use]
 pub fn metrics(window: Size<Pixels>) -> Metrics {
     let (w, h) = (f64::from(window.width), f64::from(window.height));
-    let col = (w - 2. * P - 3. * G) / 4.;
-    let dw = w - 2. * P;
-    let key = clamp((0.84 * col).round(), 48., 60.);
-    let tray = clamp((1.06 * col).round(), 64., 82.);
-    let (key, tray) = give_way(key, tray, DMIN - (h - chrome(key, tray)));
-    let (key, tray) = grow(key, tray, h - chrome(key, tray) - display_max(dw));
+    let col = (w - 2. * MARGIN_PT - 3. * GUTTER_PT) / 4.;
+    let dw = w - 2. * MARGIN_PT;
+    let rows = Rows {
+        key: clamp((0.84 * col).round(), KEY_MIN, 60.),
+        tray: clamp((1.06 * col).round(), TRAY_MIN, 82.),
+    };
+    let rows = rows.shrunk(DISPLAY_MIN_PT - (h - rows.chrome()), KeyShare::Half);
+    let rows = rows.grown(h - rows.chrome() - display_max(dw));
     Metrics {
         window,
         col: pt(col),
         dw: pt(dw),
-        key: pt(key),
-        tray: pt(tray),
-        display: pt(h - chrome(key, tray)),
+        key: pt(rows.key),
+        tray: pt(rows.tray),
+        display: pt(h - rows.chrome()),
     }
 }
 
@@ -90,35 +96,58 @@ fn display_max(dw: f64) -> f64 {
     (0.8 * dw).round()
 }
 
-fn chrome(key: f64, tray: f64) -> f64 {
-    T + GD + tray + GT + key + P
+const KEY_MIN: f64 = 48.;
+const KEY_MAX: f64 = 68.;
+const TRAY_MIN: f64 = 64.;
+const TRAY_MAX: f64 = 96.;
+
+/// The heights of the two rows of keys, which give and take room as the display needs it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Rows {
+    key: f64,
+    tray: f64,
 }
 
-fn give_way(key: f64, tray: f64, need: f64) -> (f64, f64) {
-    if need <= 0. {
-        return (key, tray);
-    }
-    let shrunk = (key - (need / 2.).ceil()).max(48.);
-    let need = need - (key - shrunk);
-    (shrunk, (tray - need.max(0.)).max(64.))
+/// How much of a shortage the transport keys take before the tray gives way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyShare {
+    Half,
+    All,
 }
 
-fn make_room(key: f64, tray: f64, need: f64) -> (f64, f64) {
-    if need <= 0. {
-        return (key, tray);
+impl Rows {
+    /// Everything in the window but the display.
+    fn chrome(self) -> f64 {
+        TITLE_PT + DISPLAY_GAP_PT + self.tray + TRAY_GAP_PT + self.key + MARGIN_PT
     }
-    let shrunk = (key - need.ceil()).max(48.);
-    let need = need - (key - shrunk);
-    (shrunk, (tray - need.max(0.)).max(64.))
-}
 
-fn grow(key: f64, tray: f64, extra: f64) -> (f64, f64) {
-    if extra <= 0. {
-        return (key, tray);
+    fn shrunk(self, need: f64, share: KeyShare) -> Self {
+        if need <= 0. {
+            return self;
+        }
+        let wanted = match share {
+            KeyShare::Half => need / 2.,
+            KeyShare::All => need,
+        };
+        let key = (self.key - wanted.ceil()).max(KEY_MIN);
+        let left = need - (self.key - key);
+        Self {
+            key,
+            tray: (self.tray - left.max(0.)).max(TRAY_MIN),
+        }
     }
-    let grown = (tray + (0.4 * extra).round()).min(96.);
-    let extra = extra - (grown - tray);
-    ((key + extra.floor()).min(68.), grown)
+
+    fn grown(self, extra: f64) -> Self {
+        if extra <= 0. {
+            return self;
+        }
+        let tray = (self.tray + (0.4 * extra).round()).min(TRAY_MAX);
+        let left = extra - (tray - self.tray);
+        Self {
+            key: (self.key + left.floor()).min(KEY_MAX),
+            tray,
+        }
+    }
 }
 
 impl Metrics {
@@ -129,12 +158,12 @@ impl Metrics {
 
     #[must_use]
     pub fn col_x(&self, i: usize) -> Pixels {
-        pt(P + count(i) * (f64::from(self.col) + G))
+        pt(MARGIN_PT + count(i) * (f64::from(self.col) + GUTTER_PT))
     }
 
     #[must_use]
     pub fn span(&self, n: usize) -> Pixels {
-        pt(count(n) * f64::from(self.col) + count(n.saturating_sub(1)) * G)
+        pt(count(n) * f64::from(self.col) + count(n.saturating_sub(1)) * GUTTER_PT)
     }
 
     #[must_use]
@@ -150,8 +179,8 @@ impl Metrics {
     #[must_use]
     pub fn room_key_width(&self, rooms: usize) -> Pixels {
         let n = rooms.max(1);
-        let w = (f64::from(self.dw) - count(n - 1) * G) / count(n);
-        pt(if n > 4 { w.max(64.) } else { w })
+        let w = (f64::from(self.dw) - count(n - 1) * GUTTER_PT) / count(n);
+        pt(if n > COLUMNS { w.max(TRAY_MIN) } else { w })
     }
 }
 
@@ -184,14 +213,24 @@ const PAGE_TOP: f64 = 4.;
 const PAGE_BOTTOM: f64 = 14.;
 
 fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
-    let latch = FAD + if shape.home_theatre { BR } else { gap } + latch;
-    let surround = if shape.home_theatre { gap + FAD } else { 0. };
-    let balance = if shape.balance {
-        gap + BALANCE_PAD_H + FAD
+    let latch = FADER_PT
+        + if shape.home_theatre {
+            BRACKET_ROW_PT
+        } else {
+            gap
+        }
+        + latch;
+    let surround = if shape.home_theatre {
+        gap + FADER_PT
     } else {
         0.
     };
-    let sub = if shape.sub { gap + FAD } else { 0. };
+    let balance = if shape.balance {
+        gap + BALANCE_PAD_PT + FADER_PT
+    } else {
+        0.
+    };
+    let sub = if shape.sub { gap + FADER_PT } else { 0. };
     latch + surround + balance + sub
 }
 
@@ -220,10 +259,22 @@ pub struct PageLayout {
 
 #[must_use]
 pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
-    position_page(m, shape, cfg!(target_os = "android"))
+    let anchor = if cfg!(target_os = "android") {
+        Anchor::Bottom
+    } else {
+        Anchor::Centre
+    };
+    position_page(m, shape, anchor)
 }
 
-fn position_page(m: &Metrics, shape: PageShape, bottom: bool) -> PageLayout {
+/// Where a page sits in the room its display leaves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Anchor {
+    Centre,
+    Bottom,
+}
+
+fn position_page(m: &Metrics, shape: PageShape, anchor: Anchor) -> PageLayout {
     let room = f64::from(m.display) - PAGE_TOP - PAGE_BOTTOM;
     let regular_latch = clamp(f64::from(m.key) - 4., 46., 60.);
     let (gap, latch) = if need_pt(shape, ROW_GAP, regular_latch) <= room {
@@ -239,24 +290,27 @@ fn position_page(m: &Metrics, shape: PageShape, bottom: bool) -> PageLayout {
         (gap, LATCH_COMPACT)
     };
     let need = need_pt(shape, gap, latch);
-    let (key, tray) = make_room(f64::from(m.key), f64::from(m.tray), need - room);
-    let display = f64::from(m.window.height) - chrome(key, tray);
-    let offset = if bottom {
-        display - need - PAGE_BOTTOM
-    } else {
-        (display - need) / 2.
+    let rows = Rows {
+        key: f64::from(m.key),
+        tray: f64::from(m.tray),
+    }
+    .shrunk(need - room, KeyShare::All);
+    let display = f64::from(m.window.height) - rows.chrome();
+    let offset = match anchor {
+        Anchor::Centre => (display - need) / 2.,
+        Anchor::Bottom => display - need - PAGE_BOTTOM,
     };
     PageLayout {
         metrics: Metrics {
-            key: pt(key),
-            tray: pt(tray),
+            key: pt(rows.key),
+            tray: pt(rows.tray),
             display: pt(display),
             ..*m
         },
         gap: pt(gap),
         latch_key: pt(latch),
         need: pt(need),
-        page_y: pt(T + clamp(offset, PAGE_TOP, display - need - PAGE_BOTTOM)),
+        page_y: pt(TITLE_PT + clamp(offset, PAGE_TOP, display - need - PAGE_BOTTOM)),
         page_h: pt(need),
     }
 }
@@ -407,7 +461,7 @@ pub fn display_layout(
 ) -> DisplayLayout {
     const BODY_TOP: f64 = 10.;
     let (dw, d) = (f64::from(dw), f64::from(height));
-    let footer_top = d - 12. - (17. + RULER_GAP + RULER_H);
+    let footer_top = d - 12. - (17. + RULER_GAP + RULER_PT);
     let body_bottom = match content {
         Content::Level => footer_top - 6.,
         Content::Message => d - 18.,
@@ -416,13 +470,13 @@ pub fn display_layout(
     let n = clamp((0.56 * bh).min(0.26 * dw), 44., 96.).round();
     let num_box = (1.22 * n).round();
     let beside = match content {
-        Content::Level => num_box.max(CAPTION_W),
+        Content::Level => num_box.max(CAPTION_PT),
         Content::Message => 0.5 * dw,
     };
     let bounds = drawing.bounds;
     let square = clamp(
         224f64
-            .min((dw - 2. * READOUT_INSET - beside - INSET) / bounds.width_ratio())
+            .min((dw - 2. * READOUT_INSET - beside - INSET_PT) / bounds.width_ratio())
             .min((bh - 2.) / bounds.height_ratio()),
         64.,
         224.,
@@ -439,7 +493,7 @@ pub fn display_layout(
     let ruler_y = footer_top + 17. + RULER_GAP;
     let readout = match content {
         Content::Level => {
-            let top = BODY_TOP + (bh - 0.86 * n - INSET) / 2.;
+            let top = BODY_TOP + (bh - 0.86 * n - INSET_PT) / 2.;
             Readout::Level {
                 numeral: Numeral {
                     #[cfg(any(target_os = "android", test))]
@@ -451,15 +505,15 @@ pub fn display_layout(
                     top: pt(top),
                     caption_top: pt(top + n + 2.),
                 },
-                line: bounds_at(INSET, footer_top, dw - 2. * INSET, 17.),
+                line: bounds_at(INSET_PT, footer_top, dw - 2. * INSET_PT, 17.),
                 ruler: bounds_at(
-                    INSET + KNOB_HALF,
+                    INSET_PT + KNOB_HALF,
                     ruler_y,
-                    dw - 2. * INSET - 2. * KNOB_HALF - EQ_GLYPH - EQ_GAP,
-                    RULER_H,
+                    dw - 2. * INSET_PT - 2. * KNOB_HALF - EQ_GLYPH - EQ_GAP,
+                    RULER_PT,
                 ),
                 mute: bounds_at(
-                    dw - INSET + EQ_PAD - EQ_W,
+                    dw - INSET_PT + EQ_PAD - EQ_W,
                     ruler_y + (f64::from(TRACK_HEIGHT) - EQ_H) / 2.,
                     EQ_W,
                     EQ_H,
@@ -513,7 +567,10 @@ fn bounds_at(x: f64, y: f64, w: f64, h: f64) -> Bounds<Pixels> {
     Bounds::new(point(pt(x), pt(y)), size(pt(w), pt(h)))
 }
 
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a window measures far less than f32 holds exactly"
+)]
 const fn pt(v: f64) -> Pixels {
     gpui::px(v as f32)
 }
@@ -529,7 +586,7 @@ fn count(n: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::fixture;
+    use crate::fixtures::Fixture;
     use gpui::px;
     use proptest::prelude::*;
     use rstest::rstest;
@@ -574,13 +631,13 @@ mod tests {
     };
 
     #[rstest]
-    #[case::kitchen_min(fixture_shape("soundKitchen"), (300., 420.), (14., 53., 107., 221., 57.))]
-    #[case::kitchen_default(fixture_shape("soundKitchen"), (320., 470.), (14., 60., 114., 245., 68.))]
-    #[case::living_room_min(fixture_shape("sound"), (300., 420.), (14., 53., 169., 221., 57.))]
-    #[case::living_room_default(fixture_shape("sound"), (320., 470.), (14., 60., 176., 245., 68.))]
-    #[case::bedroom_min(fixture_shape("soundBedroom"), (300., 420.), (10., 44., 200., 221., 57.))]
-    #[case::bedroom_default(fixture_shape("soundBedroom"), (320., 470.), (10., 44., 200., 245., 68.))]
-    #[case::bedroom_max(fixture_shape("soundBedroom"), (380., 600.), (14., 60., 228., 364., 68.))]
+    #[case::kitchen_min(fixture_shape(Fixture::SoundKitchen), (300., 420.), (14., 53., 107., 221., 57.))]
+    #[case::kitchen_default(fixture_shape(Fixture::SoundKitchen), (320., 470.), (14., 60., 114., 245., 68.))]
+    #[case::living_room_min(fixture_shape(Fixture::Sound), (300., 420.), (14., 53., 169., 221., 57.))]
+    #[case::living_room_default(fixture_shape(Fixture::Sound), (320., 470.), (14., 60., 176., 245., 68.))]
+    #[case::bedroom_min(fixture_shape(Fixture::SoundBedroom), (300., 420.), (10., 44., 200., 221., 57.))]
+    #[case::bedroom_default(fixture_shape(Fixture::SoundBedroom), (320., 470.), (10., 44., 200., 245., 68.))]
+    #[case::bedroom_max(fixture_shape(Fixture::SoundBedroom), (380., 600.), (14., 60., 228., 364., 68.))]
     #[case::playbar_and_sub_min(PLAYBAR_AND_SUB, (300., 420.), (8.5, 44., 203., 221., 57.))]
     #[case::playbar_and_sub_default(PLAYBAR_AND_SUB, (320., 470.), (10., 44., 206., 245., 68.))]
     fn page_matches_the_design_table(
@@ -601,8 +658,8 @@ mod tests {
         );
     }
 
-    fn fixture_shape(name: &str) -> PageShape {
-        let vm = fixture(name).expect("the fixture exists");
+    fn fixture_shape(fixture: Fixture) -> PageShape {
+        let vm = fixture.vm();
         let current = vm.current.expect("a page fixture has a current room");
         PageShape::of(&current, vm.page).expect("a page fixture shows a page")
     }
@@ -633,7 +690,7 @@ mod tests {
         assert_eq!(metrics(window(width, 540.)).room_key_width(rooms), px(w));
     }
 
-    #[test]
+    #[rstest]
     fn full_display_at_the_default_size_matches_the_design() {
         let m = metrics(window(320., 470.));
         let full = display_layout(
@@ -668,7 +725,7 @@ mod tests {
         assert_eq!(ruler.origin.y, m.display - px(26.));
     }
 
-    #[test]
+    #[rstest]
     fn picture_at_the_minimum_size_clears_the_widest_caption() {
         let m = metrics(window(300., 420.));
         let full = display_layout(
@@ -689,7 +746,7 @@ mod tests {
         assert!(near(full.art.square, 141.97));
     }
 
-    #[test]
+    #[rstest]
     fn message_column_starts_16_right_of_the_picture() {
         let m = metrics(window(320., 540.));
         let full = display_layout(
@@ -709,7 +766,7 @@ mod tests {
         assert_eq!(column.right(), m.dw - px(16.));
     }
 
-    #[test]
+    #[rstest]
     fn grouped_member_sits_behind_and_right_of_the_leader() {
         let leader = place(PLAYBAR.into(), px(180.), point(px(14.), px(70.)));
         let member = behind(&leader, ONE_SL.into());
@@ -726,7 +783,7 @@ mod tests {
         ));
     }
 
-    #[test]
+    #[rstest]
     fn fit_centres_the_visible_drawing_and_honours_the_cap() {
         let area = bounds_at(9., 9., 74., 40.);
         let fitted = fit(ONE_SL.into(), area, Some(px(30.)));

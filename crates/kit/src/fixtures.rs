@@ -1,57 +1,65 @@
 use gpui::SharedString;
 use sone_units::{Level, Tone, Volume};
+use strum::{Display, EnumString, VariantArray, VariantNames};
 
 use crate::vm::{
     Art, Caption, Center, Channel, Current, HomeTheatre, Line, Page, Phase, PictureState, RoomKey,
     SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 
-pub const NAMES: &[&str] = &[
-    "main",
-    "paused",
-    "tv",
-    "muted",
-    "entry",
-    "grouped",
-    "sound",
-    "soundBedroom",
-    "soundKitchen",
-    "polling",
-    "pauseAll",
-    "fault",
-    "offline",
-    "blank",
-    "discovering",
-    "none",
-];
+/// A state of the screen the design draws, by the name `SONE_STATE` takes.
+#[derive(
+    Clone, Copy, Debug, Display, EnumString, PartialEq, Eq, Hash, VariantArray, VariantNames,
+)]
+#[strum(serialize_all = "camelCase")]
+pub enum Fixture {
+    Main,
+    Paused,
+    Tv,
+    Muted,
+    Entry,
+    Grouped,
+    Sound,
+    SoundBedroom,
+    SoundKitchen,
+    Polling,
+    PauseAll,
+    Fault,
+    Offline,
+    Blank,
+    Discovering,
+    #[strum(serialize = "none")]
+    NoneFound,
+}
 
-#[must_use]
-pub fn fixture(name: &str) -> Option<Vm> {
-    Some(match name {
-        "main" => ready(Selected::LivingRoom, living_room(), Page::Keypad),
-        "paused" => ready(Selected::Bedroom, bedroom(), Page::Keypad),
-        "tv" => ready(Selected::LivingRoom, living_room_tv(), Page::Keypad),
-        "muted" => Vm {
-            tray: tray_with(Selected::LivingRoom, 2, PictureState::Muted),
-            ..ready(Selected::LivingRoom, muted(), Page::Keypad)
-        },
-        "entry" => ready(Selected::LivingRoom, entry(), Page::Keypad),
-        "grouped" => grouped(),
-        "sound" => ready(Selected::LivingRoom, living_room_tv(), Page::Sound),
-        "soundBedroom" => ready(Selected::Bedroom, bedroom(), Page::Sound),
-        "soundKitchen" => ready(Selected::Kitchen, kitchen(), Page::Sound),
-        "polling" => Vm {
-            polling: true,
-            ..ready(Selected::LivingRoom, living_room(), Page::Keypad)
-        },
-        "pauseAll" => ready(Selected::LivingRoom, paused_all(), Page::Keypad),
-        "fault" => ready(Selected::Kitchen, kitchen_fault(), Page::Keypad),
-        "offline" => offline(),
-        "blank" => searching(Phase::Blank),
-        "discovering" => searching(Phase::Discovering),
-        "none" => searching(Phase::NoneFound),
-        _ => return None,
-    })
+impl Fixture {
+    #[must_use]
+    pub fn vm(self) -> Vm {
+        match self {
+            Self::Main => ready(Selected::LivingRoom, living_room(), Page::Keypad),
+            Self::Paused => ready(Selected::Bedroom, bedroom(), Page::Keypad),
+            Self::Tv => ready(Selected::LivingRoom, living_room_tv(), Page::Keypad),
+            Self::Muted => Vm {
+                tray: tray_with(Selected::LivingRoom, 2, PictureState::Muted),
+                ..ready(Selected::LivingRoom, muted(), Page::Keypad)
+            },
+            Self::Entry => ready(Selected::LivingRoom, entry(), Page::Keypad),
+            Self::Grouped => grouped(),
+            Self::Sound => ready(Selected::LivingRoom, living_room_tv(), Page::Sound),
+            Self::SoundBedroom => ready(Selected::Bedroom, bedroom(), Page::Sound),
+            Self::SoundKitchen => ready(Selected::Kitchen, kitchen(), Page::Sound),
+            Self::Polling => Vm {
+                polling: true,
+                ..ready(Selected::LivingRoom, living_room(), Page::Keypad)
+            },
+            Self::PauseAll => ready(Selected::LivingRoom, paused_all(), Page::Keypad),
+            Self::Fault => ready(Selected::Kitchen, kitchen_fault(), Page::Keypad),
+            Self::Offline => offline(),
+            Self::Blank => searching(Phase::Blank),
+            Self::Discovering => searching(Phase::Discovering),
+            Self::NoneFound => searching(Phase::NoneFound),
+        }
+    }
 }
 
 const BEDROOM: &str = "RINCON_BEDROOM";
@@ -391,26 +399,32 @@ fn grouped() -> Vm {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
 
     type Rule = (&'static str, bool);
 
-    #[test]
-    fn every_name_is_a_fixture_and_nothing_else_is() {
-        assert_eq!(NAMES.len(), 16);
-        for name in NAMES {
-            assert!(fixture(name).is_some(), "{name} has no fixture");
-        }
-        assert!(fixture("Main").is_none());
+    #[rstest]
+    #[case::one_word("main", Some(Fixture::Main))]
+    #[case::two_words("soundBedroom", Some(Fixture::SoundBedroom))]
+    #[case::renamed("none", Some(Fixture::NoneFound))]
+    #[case::other_case("Main", None)]
+    fn fixtures_go_by_their_camel_case_names(
+        #[case] name: &str,
+        #[case] expected: Option<Fixture>,
+    ) {
+        assert_eq!(name.parse().ok(), expected);
     }
 
-    #[test]
+    #[rstest]
     fn every_fixture_keeps_the_state_rules() {
-        let broken: Vec<(&str, &str)> = NAMES
+        let broken: Vec<(Fixture, &str)> = <Fixture as VariantArray>::VARIANTS
             .iter()
-            .flat_map(|&name| {
-                let vm = fixture(name).expect("every name is a fixture");
-                broken_rules(&vm).into_iter().map(move |rule| (name, rule))
+            .flat_map(|&fixture| {
+                broken_rules(&fixture.vm())
+                    .into_iter()
+                    .map(move |rule| (fixture, rule))
             })
             .collect();
         assert!(broken.is_empty(), "{broken:#?}");

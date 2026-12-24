@@ -5,8 +5,9 @@ use std::{
 };
 
 use anyhow::{Context as _, bail};
-use sone_kit::{fixtures, shell, vm::Vm};
+use sone_kit::{fixtures::Fixture, shell, shot::ShotPolicy, vm::Vm};
 use sone_sonos::Writes;
+use strum::VariantNames as _;
 
 const PLAYER_PORT: u16 = 1400;
 
@@ -78,7 +79,11 @@ impl Launch {
                     .unwrap_or_default(),
             },
         };
-        let window = shell::Options::from_vars(&lookup);
+        let policy = match mode {
+            Mode::Fixture { .. } => ShotPolicy::FIXTURE,
+            Mode::Live { .. } => ShotPolicy::LIVE,
+        };
+        let window = shell::Options::from_vars(policy, &lookup)?;
         let window = shell::Options {
             remember: window.remember && matches!(mode, Mode::Live { .. }),
             ..window
@@ -104,16 +109,16 @@ impl Launch {
 }
 
 fn fixture(name: &str) -> Option<Vm> {
-    let fixture = fixtures::fixture(name);
+    let fixture = name.parse().ok().map(Fixture::vm);
     #[cfg(feature = "shot")]
-    let fixture = fixture.or_else(|| crate::scenes::scene(name));
+    let fixture = fixture.or_else(|| name.parse().ok().map(crate::scenes::Scene::vm));
     fixture
 }
 
 fn fixture_names() -> Vec<&'static str> {
-    let names = fixtures::NAMES.iter();
+    let names = Fixture::VARIANTS.iter();
     #[cfg(feature = "shot")]
-    let names = names.chain(crate::scenes::NAMES);
+    let names = names.chain(crate::scenes::Scene::VARIANTS);
     names.copied().collect()
 }
 
@@ -180,7 +185,7 @@ mod tests {
     #[rstest]
     #[case::live(&[], true)]
     #[case::fixture(&[("SONE_STATE", "main")], false)]
-    #[case::shot(&[("SONE_SHOT", "/tmp/main.png")], false)]
+    #[cfg_attr(feature = "shot", case::shot(&[("SONE_SHOT", "/tmp/main.png")], false))]
     fn only_a_live_launch_remembers_the_size(
         #[case] vars: &[(&str, &str)],
         #[case] remember: bool,
@@ -197,7 +202,7 @@ mod tests {
         assert_eq!(seeds(raw).unwrap(), expected);
     }
 
-    #[test]
+    #[rstest]
     fn seed_that_is_not_an_address_names_itself() {
         let err = seeds("living-room.invalid:x").unwrap_err();
         assert!(err.to_string().contains("living-room.invalid:x"), "{err}");

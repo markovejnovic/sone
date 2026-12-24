@@ -5,7 +5,7 @@ use gpui::{
     VisualTestContext, Window,
 };
 use sone_kit::{
-    fixtures,
+    fixtures::Fixture,
     theme::Theme,
     vm::{Channel, Digit, Direction, Intent, Page, Vm},
 };
@@ -52,8 +52,8 @@ impl Render for Harness {
     }
 }
 
-fn open<'a>(cx: &'a mut TestAppContext, name: &str) -> (Log, &'a mut VisualTestContext) {
-    let (log, _, window) = open_vm(cx, fixture(name));
+fn open(cx: &mut TestAppContext, fixture: Fixture) -> (Log, &mut VisualTestContext) {
+    let (log, _, window) = open_vm(cx, fixture.vm());
     (log, window)
 }
 
@@ -78,11 +78,6 @@ fn open_vm(cx: &mut TestAppContext, vm: Vm) -> (Log, Entity<Harness>, &mut Visua
 }
 
 #[expect(clippy::expect_used)]
-fn fixture(name: &str) -> Vm {
-    fixtures::fixture(name).expect("a fixture by that name")
-}
-
-#[expect(clippy::expect_used)]
 fn tap(cx: &mut VisualTestContext, key: &'static str) {
     cx.simulate_keystrokes(key);
     cx.simulate_event(KeyUpEvent {
@@ -93,7 +88,7 @@ fn tap(cx: &mut VisualTestContext, key: &'static str) {
 
 #[gpui::test]
 fn volume_transport_and_mute_keys(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, "main");
+    let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_keystrokes("up shift-up down shift-down space alt-space m , . cmd-left cmd-right");
     assert_eq!(
         log.take(),
@@ -115,14 +110,14 @@ fn volume_transport_and_mute_keys(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn page_key_and_escape(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, "main");
+    let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_keystrokes("s escape");
     assert_eq!(log.take(), [Intent::TogglePage(Page::Sound), Intent::Back]);
 }
 
 #[gpui::test]
 fn room_keys_step_and_jump(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, "main");
+    let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_keystrokes("left right cmd-2");
     assert_eq!(
         log.take(),
@@ -136,7 +131,7 @@ fn room_keys_step_and_jump(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn digits_then_return_set_the_volume(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, "entry");
+    let (log, cx) = open(cx, Fixture::Entry);
     cx.simulate_keystrokes("4 backspace 1 enter");
     assert_eq!(
         log.take(),
@@ -151,13 +146,13 @@ fn digits_then_return_set_the_volume(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn return_without_typing_sends_nothing(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, "main");
+    let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_keystrokes("enter");
     assert_eq!(log.take(), []);
 }
 
 fn keys_work_after_focus_leaves_with(cx: &mut TestAppContext, tabs: usize, close: &str) {
-    let (log, cx) = open(cx, "main");
+    let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_keystrokes("s");
     for _ in 0..tabs {
         cx.simulate_keystrokes("tab");
@@ -189,7 +184,7 @@ fn keys_work_after_s_closes_the_page_a_focused_fader_was_on(cx: &mut TestAppCont
 #[gpui::test]
 fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
     const TO_NEXT: usize = 8;
-    let (log, view, cx) = open_vm(cx, fixture("main"));
+    let (log, view, cx) = open_vm(cx, Fixture::Main.vm());
     for _ in 0..TO_NEXT {
         cx.simulate_keystrokes("tab");
     }
@@ -212,7 +207,7 @@ fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
 #[gpui::test]
 fn sub_switch_is_on_a_home_theatre_sound_page(cx: &mut TestAppContext) {
     const STOPS: usize = 24;
-    let mut vm = fixture("sound");
+    let mut vm = Fixture::Sound.vm();
     if let Some(room) = vm.current.as_mut() {
         room.sound.sub = Some(Channel {
             on: true,
@@ -235,7 +230,7 @@ fn sub_switch_is_on_a_home_theatre_sound_page(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn screen_leaves_quit_to_the_app(cx: &mut TestAppContext) {
-    let (_, cx) = open(cx, "main");
+    let (_, cx) = open(cx, Fixture::Main);
     let bound = cx.update(|window, _| window.bindings_for_action(&Quit).len());
     assert_eq!(bound, 0);
 }

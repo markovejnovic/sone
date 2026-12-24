@@ -1,5 +1,5 @@
 use super::{
-    DISPLAY_MIN, DisplayLayout, Drawing, Metrics, PageLayout, PageShape, Pixels, Readout,
+    Anchor, DISPLAY_MIN, DisplayLayout, Drawing, Metrics, PageLayout, PageShape, Pixels, Readout,
     TITLE_STRIP, TRAY_GAP, fit, position_page,
 };
 use crate::vm::{Page, Phase, Vm};
@@ -45,7 +45,7 @@ pub fn inline_sound(m: &Metrics, vm: &Vm) -> Option<(PageLayout, Pixels)> {
         return None;
     }
     let shape = PageShape::of(current, Page::Sound)?;
-    let page = position_page(m, shape, true);
+    let page = position_page(m, shape, Anchor::Bottom);
     let height = page.page_y - TITLE_STRIP - TRAY_GAP;
     (height >= DISPLAY_MIN).then_some((page, height))
 }
@@ -53,7 +53,10 @@ pub fn inline_sound(m: &Metrics, vm: &Vm) -> Option<(PageLayout, Pixels)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
+
     use crate::{
+        fixtures::Fixture,
         layout::{Content, display_layout, metrics},
         vm::Art,
     };
@@ -68,7 +71,7 @@ mod tests {
         (original, display(original, m.dw, speaker))
     }
 
-    #[test]
+    #[rstest]
     fn tall_phone_centers_number_over_speaker() {
         let (original, tall) = layout(412., 840.);
         let Readout::Level { numeral, ruler, .. } = tall.readout else {
@@ -84,20 +87,19 @@ mod tests {
         assert!(tall.art.visible.bottom() <= tall.body_top + tall.body_height);
     }
 
-    #[test]
+    #[rstest]
     fn short_phone_keeps_side_by_side() {
         let (original, compact) = layout(360., 515.);
         assert_eq!(compact, original);
     }
 
-    #[test]
-    fn phone_fits_tone_controls_below_the_stacked_readout() {
+    #[rstest]
+    fn phone_fits_tone_controls_below_the_stacked_readout(
+        #[values(Fixture::Main, Fixture::SoundBedroom, Fixture::SoundKitchen)] fixture: Fixture,
+    ) {
         let m = metrics(size(px(412.), px(840.)));
-        for fixture in ["main", "soundBedroom", "soundKitchen"] {
-            let Some(vm) = crate::fixtures::fixture(fixture) else {
-                unreachable!()
-            };
-            let Some((page, height)) = inline_sound(&m, &vm) else {
+        {
+            let Some((page, height)) = inline_sound(&m, &fixture.vm()) else {
                 unreachable!()
             };
             let speaker = Drawing {
@@ -114,32 +116,31 @@ mod tests {
         }
     }
 
-    #[test]
-    fn inline_sound_requires_enough_room_and_an_online_speaker() {
-        let Some(vm) = crate::fixtures::fixture("main") else {
-            unreachable!()
-        };
-        assert!(inline_sound(&metrics(size(px(850.), px(360.))), &vm).is_none());
-        let Some(offline) = crate::fixtures::fixture("offline") else {
-            unreachable!()
-        };
-        assert!(inline_sound(&metrics(size(px(412.), px(840.))), &offline).is_none());
+    #[rstest]
+    #[case::too_short(Fixture::Main, (850., 360.))]
+    #[case::offline(Fixture::Offline, (412., 840.))]
+    fn inline_sound_requires_enough_room_and_an_online_speaker(
+        #[case] fixture: Fixture,
+        #[case] (w, h): (f32, f32),
+    ) {
+        assert_eq!(
+            inline_sound(&metrics(size(px(w), px(h))), &fixture.vm()),
+            None
+        );
     }
 
-    #[test]
-    fn sound_ends_above_rooms_for_each_speaker() {
-        for home_theatre in [true, false] {
-            let m = metrics(size(px(412.), px(840.)));
-            let page = position_page(
-                &m,
-                PageShape {
-                    home_theatre,
-                    balance: false,
-                    sub: home_theatre,
-                },
-                true,
-            );
-            assert_eq!(page.page_y + page.page_h, TITLE_STRIP + m.display - px(14.));
-        }
+    #[rstest]
+    fn sound_ends_above_rooms_for_each_speaker(#[values(true, false)] home_theatre: bool) {
+        let m = metrics(size(px(412.), px(840.)));
+        let page = position_page(
+            &m,
+            PageShape {
+                home_theatre,
+                balance: false,
+                sub: home_theatre,
+            },
+            Anchor::Bottom,
+        );
+        assert_eq!(page.page_y + page.page_h, TITLE_STRIP + m.display - px(14.));
     }
 }

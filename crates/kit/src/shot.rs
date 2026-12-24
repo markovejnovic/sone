@@ -1,6 +1,7 @@
-use std::time::Duration;
+use std::{ffi::OsString, num::ParseIntError, path::PathBuf, str::FromStr as _, time::Duration};
 
-use gpui::{App, Global, Modifiers, Pixels, Point, Window, point, px};
+use gpui::{App, Modifiers, Pixels, Point, Window, point, px};
+use strum::EnumString;
 
 pub fn force_draw(window: &mut Window, cx: &mut App) {
     window.refresh();
@@ -8,6 +9,7 @@ pub fn force_draw(window: &mut Window, cx: &mut App) {
     arena.clear(cx);
 }
 
+/// How a screenshot is taken of a window, live or drawn from a fixture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShotPolicy {
     pub default_delay: Duration,
@@ -31,19 +33,70 @@ impl ShotPolicy {
     };
 }
 
-impl Default for ShotPolicy {
-    fn default() -> Self {
-        Self::LIVE
+/// A screenshot asked for with `SONE_SHOT`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShotRequest {
+    pub path: PathBuf,
+    pub delay: Duration,
+    pub pointer: Vec<PointerStep>,
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ShotEnvError {
+    #[error("SONE_SHOT needs a build with `--features shot`")]
+    Unsupported,
+    #[error("SONE_SHOT_DELAY_MS={raw:?} is not a whole number of milliseconds: {source}")]
+    Delay { raw: String, source: ParseIntError },
+    #[error("SONE_POINTER: {0}")]
+    Pointer(#[from] PointerParseError),
+    #[error("SONE_POINTER is refused: synthetic input never goes to live speakers")]
+    PointerRefused,
+}
+
+impl ShotRequest {
+    pub fn from_vars(
+        policy: ShotPolicy,
+        lookup: impl Fn(&str) -> Option<OsString>,
+    ) -> Result<Option<Self>, ShotEnvError> {
+        let Some(path) = lookup("SONE_SHOT") else {
+            return Ok(None);
+        };
+        if cfg!(not(feature = "shot")) {
+            return Err(ShotEnvError::Unsupported);
+        }
+        let var = |name| lookup(name).and_then(|value| value.into_string().ok());
+        let delay = match var("SONE_SHOT_DELAY_MS") {
+            None => policy.default_delay,
+            Some(raw) => match raw.trim().parse() {
+                Ok(ms) => Duration::from_millis(ms),
+                Err(source) => return Err(ShotEnvError::Delay { raw, source }),
+            },
+        };
+        let pointer = match (var("SONE_POINTER"), policy.pointer) {
+            (None, _) => Vec::new(),
+            (Some(script), PointerPolicy::Allow) => parse_pointer(&script)?,
+            (Some(_), PointerPolicy::Refuse) => return Err(ShotEnvError::PointerRefused),
+        };
+        Ok(Some(Self {
+            path: path.into(),
+            delay,
+            pointer,
+        }))
     }
 }
 
-impl Global for ShotPolicy {}
+/// A press or release of the left button, where the pointer already is unless `at` says.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Press {
+    pub at: Option<Point<Pixels>>,
+    pub modifiers: Modifiers,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PointerStep {
     Move(Point<Pixels>),
-    Down(Option<Point<Pixels>>, Modifiers),
-    Up(Option<Point<Pixels>>, Modifiers),
+    Down(Press),
+    Up(Press),
     Wait(Duration),
 }
 
@@ -70,77 +123,69 @@ pub fn parse_pointer(script: &str) -> Result<Vec<PointerStep>, PointerParseError
         .collect()
 }
 
-fn parse_step(step: &str) -> Result<PointerStep, PointerParseError> {
-    let mut words = step.split_whitespace();
-    let verb = words.next().unwrap_or_default();
-    let rest: Vec<&str> = words.collect();
-    match verb {
-        "move" => {
-            let [at] = rest.as_slice() else {
-                return Err(PointerParseError::BadPosition { step: step.into() });
-            };
-            position(at)
-                .map(PointerStep::Move)
-                .ok_or_else(|| PointerParseError::BadPosition { step: step.into() })
+#[derive(Clone, Copy, Debug, EnumString)]
+#[strum(serialize_all = "lowercase")]
+enum Verb {
+    Move,
+    Down,
+    Up,
+    Wait,
+}
+
+#[derive(Clone, Copy, Debug, EnumString)]
+#[strum(serialize_all = "lowercase")]
+enum Held {
+    Shift,
+    Alt,
+    Cmd,
+    Ctrl,
+}
+
+impl Held {
+    const fn hold(self, modifiers: &mut Modifiers) {
+        match self {
+            Self::Shift => modifiers.shift = true,
+            Self::Alt => modifiers.alt = true,
+            Self::Cmd => modifiers.platform = true,
+            Self::Ctrl => modifiers.control = true,
         }
-        "down" | "up" => {
-            let (at, modifiers) = press(step, &rest)?;
-            Ok(if verb == "down" {
-                PointerStep::Down(at, modifiers)
-            } else {
-                PointerStep::Up(at, modifiers)
-            })
-        }
-        "wait" => match rest.as_slice() {
-            [ms] => ms
-                .parse()
-                .map(|ms| PointerStep::Wait(Duration::from_millis(ms)))
-                .map_err(|_| PointerParseError::BadWait { step: step.into() }),
-            _ => Err(PointerParseError::BadWait { step: step.into() }),
-        },
-        _ => Err(PointerParseError::UnknownStep(step.into())),
     }
 }
 
-fn press(
-    step: &str,
-    words: &[&str],
-) -> Result<(Option<Point<Pixels>>, Modifiers), PointerParseError> {
-    let (at, names) = match words.split_first() {
-        Some((first, names)) if first.contains(',') => (
-            Some(
-                position(first)
-                    .ok_or_else(|| PointerParseError::BadPosition { step: step.into() })?,
-            ),
-            names,
-        ),
-        _ => (None, words),
-    };
-    let modifiers = names
-        .iter()
-        .try_fold(Modifiers::default(), |modifiers, name| match *name {
-            "shift" => Ok(Modifiers {
-                shift: true,
-                ..modifiers
-            }),
-            "alt" => Ok(Modifiers {
-                alt: true,
-                ..modifiers
-            }),
-            "cmd" => Ok(Modifiers {
-                platform: true,
-                ..modifiers
-            }),
-            "ctrl" => Ok(Modifiers {
-                control: true,
-                ..modifiers
-            }),
-            other => Err(PointerParseError::BadModifier {
+fn parse_step(step: &str) -> Result<PointerStep, PointerParseError> {
+    let (verb, words) = step.split_once(char::is_whitespace).unwrap_or((step, ""));
+    let verb = Verb::from_str(verb).map_err(|_| PointerParseError::UnknownStep(step.into()))?;
+    match verb {
+        Verb::Move => position(words)
+            .map(PointerStep::Move)
+            .ok_or_else(|| PointerParseError::BadPosition { step: step.into() }),
+        Verb::Down => press(step, words).map(PointerStep::Down),
+        Verb::Up => press(step, words).map(PointerStep::Up),
+        Verb::Wait => words
+            .trim()
+            .parse()
+            .map(|ms| PointerStep::Wait(Duration::from_millis(ms)))
+            .map_err(|_| PointerParseError::BadWait { step: step.into() }),
+    }
+}
+
+fn press(step: &str, words: &str) -> Result<Press, PointerParseError> {
+    let mut press = Press::default();
+    for (i, word) in words.split_whitespace().enumerate() {
+        if i == 0 && word.contains(',') {
+            let at = position(word)
+                .ok_or_else(|| PointerParseError::BadPosition { step: step.into() })?;
+            press.at = Some(at);
+            continue;
+        }
+        Held::from_str(word)
+            .map_err(|_| PointerParseError::BadModifier {
                 step: step.into(),
-                modifier: other.into(),
-            }),
-        })?;
-    Ok((at, modifiers))
+                modifier: word.into(),
+            })?
+            .hold(&mut press.modifiers);
+    }
+    Ok(press)
 }
 
 fn position(text: &str) -> Option<Point<Pixels>> {
@@ -150,14 +195,14 @@ fn position(text: &str) -> Option<Point<Pixels>> {
 }
 
 #[cfg(feature = "shot")]
-pub use capture::{CaptureError, ShotEnvError, ShotRequest, capture};
+pub use capture::{CaptureError, capture};
 
 #[cfg(feature = "shot")]
 mod capture {
     use std::{
         error::Error,
         path::{Path, PathBuf},
-        time::{Duration, Instant},
+        time::Instant,
     };
 
     use gpui::{
@@ -165,30 +210,7 @@ mod capture {
         PlatformInput, Point, Window, point, px,
     };
 
-    use super::{
-        PointerParseError, PointerPolicy, PointerStep, ShotPolicy, force_draw, parse_pointer,
-    };
-
-    #[derive(Clone, Debug, PartialEq)]
-    pub struct ShotRequest {
-        pub path: PathBuf,
-        pub delay: Duration,
-        pub pointer: Vec<PointerStep>,
-        pub trace: bool,
-    }
-
-    #[derive(Debug, thiserror::Error)]
-    pub enum ShotEnvError {
-        #[error("SONE_SHOT_DELAY_MS={0:?} is not a whole number of milliseconds")]
-        Delay(String),
-        #[error("SONE_POINTER: {0}")]
-        Pointer(#[from] PointerParseError),
-        #[error(
-            "SONE_POINTER is refused: synthetic input never goes to live speakers, and a window \
-             is live unless its binary sets ShotPolicy::FIXTURE"
-        )]
-        PointerRefused,
-    }
+    use super::{PointerStep, Press, ShotRequest, force_draw};
 
     #[derive(Debug, thiserror::Error)]
     pub enum CaptureError {
@@ -202,32 +224,8 @@ mod capture {
     }
 
     impl ShotRequest {
-        pub fn from_env(policy: ShotPolicy, trace: bool) -> Result<Option<Self>, ShotEnvError> {
-            let Some(path) = std::env::var_os("SONE_SHOT") else {
-                return Ok(None);
-            };
-            let delay = match std::env::var("SONE_SHOT_DELAY_MS") {
-                Ok(ms) => {
-                    Duration::from_millis(ms.trim().parse().map_err(|_| ShotEnvError::Delay(ms))?)
-                }
-                Err(_) => policy.default_delay,
-            };
-            let pointer = match std::env::var("SONE_POINTER") {
-                Ok(script) => match policy.pointer {
-                    PointerPolicy::Allow => parse_pointer(&script)?,
-                    PointerPolicy::Refuse => return Err(ShotEnvError::PointerRefused),
-                },
-                Err(_) => Vec::new(),
-            };
-            Ok(Some(Self {
-                path: path.into(),
-                delay,
-                pointer,
-                trace,
-            }))
-        }
-
-        pub fn schedule(self, window: &Window, cx: &App) {
+        /// Plays the pointer script, saves the picture, then quits the app.
+        pub(crate) fn schedule(self, trace: bool, window: &Window, cx: &App) {
             let executor = cx.background_executor().clone();
             window
                 .spawn(cx, async move |cx| {
@@ -242,7 +240,7 @@ mod capture {
                         cx.update(|window, cx| pointer.apply(step, window, cx)).ok();
                     }
                     cx.update(|window, cx| {
-                        if let Err(err) = self.capture(window, cx) {
+                        if let Err(err) = self.capture(trace, window, cx) {
                             log::error!("{err}");
                         }
                         cx.quit();
@@ -252,11 +250,16 @@ mod capture {
                 .detach();
         }
 
-        fn capture(&self, window: &mut Window, cx: &mut App) -> Result<(), CaptureError> {
+        fn capture(
+            &self,
+            trace: bool,
+            window: &mut Window,
+            cx: &mut App,
+        ) -> Result<(), CaptureError> {
             let started = Instant::now();
             force_draw(window, cx);
             let drawn = started.elapsed();
-            if self.trace {
+            if trace {
                 log::info!("forced draw took {:.2} ms", drawn.as_secs_f64() * 1e3);
             }
             capture(window, cx, &self.path)?;
@@ -308,7 +311,7 @@ mod capture {
                         modifiers: Modifiers::default(),
                     })
                 }
-                PointerStep::Down(at, modifiers) => {
+                PointerStep::Down(Press { at, modifiers }) => {
                     self.at = at.unwrap_or(self.at);
                     let count = match self.clicks {
                         Some((spot, count)) if spot == self.at => count + 1,
@@ -324,7 +327,7 @@ mod capture {
                         first_mouse: false,
                     })
                 }
-                PointerStep::Up(at, modifiers) => {
+                PointerStep::Up(Press { at, modifiers }) => {
                     self.at = at.unwrap_or(self.at);
                     self.down = false;
                     PlatformInput::MouseUp(MouseUpEvent {
@@ -351,38 +354,72 @@ mod tests {
         point(px(x), px(y))
     }
 
-    #[test]
-    fn a_window_without_a_policy_refuses_synthetic_input() {
-        assert_eq!(ShotPolicy::default().pointer, PointerPolicy::Refuse);
+    fn request(
+        policy: ShotPolicy,
+        vars: &[(&str, &str)],
+    ) -> Result<Option<ShotRequest>, ShotEnvError> {
+        ShotRequest::from_vars(policy, |name| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.into())
+        })
     }
 
-    #[test]
+    #[rstest]
+    fn no_shot_is_taken_unless_asked_for() {
+        assert_eq!(request(ShotPolicy::LIVE, &[]), Ok(None));
+    }
+
+    #[cfg(feature = "shot")]
+    #[rstest]
+    fn live_window_refuses_synthetic_input() {
+        let vars = [("SONE_SHOT", "/tmp/x.png"), ("SONE_POINTER", "move 1,2")];
+        assert_eq!(
+            request(ShotPolicy::LIVE, &vars),
+            Err(ShotEnvError::PointerRefused)
+        );
+        assert!(request(ShotPolicy::FIXTURE, &vars).is_ok());
+    }
+
+    #[cfg(not(feature = "shot"))]
+    #[rstest]
+    fn shot_without_the_feature_is_refused() {
+        assert_eq!(
+            request(ShotPolicy::FIXTURE, &[("SONE_SHOT", "/tmp/x.png")]),
+            Err(ShotEnvError::Unsupported)
+        );
+    }
+
+    #[rstest]
     fn press_and_release_script_parses_in_order() {
         assert_eq!(
             parse_pointer("move 160,300; down; up").unwrap(),
             vec![
                 PointerStep::Move(at(160., 300.)),
-                PointerStep::Down(None, Modifiers::default()),
-                PointerStep::Up(None, Modifiers::default()),
+                PointerStep::Down(Press::default()),
+                PointerStep::Up(Press::default()),
             ]
         );
     }
 
-    #[test]
+    #[rstest]
     fn press_takes_a_position_and_modifiers() {
         assert_eq!(
             parse_pointer(" down 40.5,500 shift alt ;wait 200;; up 80,500").unwrap(),
             vec![
-                PointerStep::Down(
-                    Some(at(40.5, 500.)),
-                    Modifiers {
+                PointerStep::Down(Press {
+                    at: Some(at(40.5, 500.)),
+                    modifiers: Modifiers {
                         shift: true,
                         alt: true,
                         ..Modifiers::default()
                     }
-                ),
+                }),
                 PointerStep::Wait(Duration::from_millis(200)),
-                PointerStep::Up(Some(at(80., 500.)), Modifiers::default()),
+                PointerStep::Up(Press {
+                    at: Some(at(80., 500.)),
+                    ..Press::default()
+                }),
             ]
         );
     }

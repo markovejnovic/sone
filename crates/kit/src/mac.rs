@@ -1,4 +1,4 @@
-#![allow(unsafe_code)]
+#![expect(unsafe_code, reason = "AppKit is reached through raw views and blocks")]
 
 use std::{fmt, ptr::NonNull};
 
@@ -16,6 +16,8 @@ fn ns_view(window: &Window) -> Option<Retained<NSView>> {
     let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
         return None;
     };
+    // SAFETY: gpui hands out the live NSView of a window that `window` borrows, and this runs
+    // on the main thread, where gpui keeps every `Window`.
     let view: &NSView = unsafe { &*appkit.ns_view.as_ptr().cast::<NSView>() };
     Some(view.retain())
 }
@@ -80,7 +82,10 @@ pub fn report(window: &Window) -> Option<Report> {
     })
 }
 
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a window measures far less than f32 holds exactly"
+)]
 const fn points(ns: NSSize) -> Size<Pixels> {
     size(px(ns.width as f32), px(ns.height as f32))
 }
@@ -88,6 +93,8 @@ const fn points(ns: NSSize) -> Size<Pixels> {
 pub fn on_wake(woke: impl Fn() + Send + 'static) -> WakeObserver {
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
     let block = RcBlock::new(move |_: NonNull<NSNotification>| woke());
+    // SAFETY: the name is AppKit's own, and the block is Send and takes the notification the
+    // center passes to every observer block.
     let token = unsafe {
         center.addObserverForName_object_queue_usingBlock(
             Some(NSWorkspaceDidWakeNotification),
@@ -110,6 +117,7 @@ pub struct WakeObserver {
 
 impl Drop for WakeObserver {
     fn drop(&mut self) {
+        // SAFETY: the token came from this center and is removed only once, here.
         unsafe { self.center.removeObserver(self.token.as_ref()) };
     }
 }

@@ -158,32 +158,15 @@ pub fn update(change: impl FnOnce(&mut Saved)) {
 mod tests {
     use super::*;
     use rstest::{fixture, rstest};
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn file(&self) -> PathBuf {
-            self.0.join("sone").join("state.json")
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use tempfile::TempDir;
 
     #[fixture]
     fn dir() -> TempDir {
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "sone-kit-persist-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        TempDir(dir)
+        tempfile::tempdir().unwrap()
+    }
+
+    fn file(dir: &TempDir) -> PathBuf {
+        dir.path().join("sone").join("state.json")
     }
 
     fn saved() -> Saved {
@@ -197,23 +180,23 @@ mod tests {
 
     #[rstest]
     fn saved_state_round_trips(dir: TempDir) {
-        save_to(&dir.file(), &saved()).unwrap();
-        assert_eq!(load_from(&dir.file()).unwrap(), Some(saved()));
+        save_to(&file(&dir), &saved()).unwrap();
+        assert_eq!(load_from(&file(&dir)).unwrap(), Some(saved()));
     }
 
     #[rstest]
     fn nothing_saved_is_none_not_an_error(dir: TempDir) {
-        assert!(load_from(&dir.file()).unwrap().is_none());
+        assert!(load_from(&file(&dir)).unwrap().is_none());
     }
 
     #[rstest]
     #[case::not_json("{ width: 320")]
     #[case::missing_field(r#"{"version":1,"width":320}"#)]
     fn corrupt_file_is_a_parse_error(dir: TempDir, #[case] text: &str) {
-        fs::create_dir_all(dir.file().parent().unwrap()).unwrap();
-        fs::write(dir.file(), text).unwrap();
+        fs::create_dir_all(file(&dir).parent().unwrap()).unwrap();
+        fs::write(file(&dir), text).unwrap();
         assert!(matches!(
-            load_from(&dir.file()),
+            load_from(&file(&dir)),
             Err(LoadError::Parse { .. })
         ));
     }
@@ -221,7 +204,7 @@ mod tests {
     #[rstest]
     fn other_version_is_refused(dir: TempDir) {
         save_to(
-            &dir.file(),
+            &file(&dir),
             &Saved {
                 version: 2,
                 ..saved()
@@ -229,25 +212,25 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            load_from(&dir.file()),
+            load_from(&file(&dir)),
             Err(LoadError::Version { found: 2, .. })
         ));
     }
 
     #[rstest]
     fn update_keeps_the_other_fields(dir: TempDir) {
-        save_to(&dir.file(), &saved()).unwrap();
-        update_at(&dir.file(), crate::shell::DEFAULT_SIZE, |s| {
+        save_to(&file(&dir), &saved()).unwrap();
+        update_at(&file(&dir), crate::shell::DEFAULT_SIZE, |s| {
             s.width = 300.;
             s.height = 480.;
         })
         .unwrap();
-        update_at(&dir.file(), crate::shell::DEFAULT_SIZE, |s| {
+        update_at(&file(&dir), crate::shell::DEFAULT_SIZE, |s| {
             s.room = Some("RINCON_KITCHEN".into());
         })
         .unwrap();
         assert_eq!(
-            load_from(&dir.file()).unwrap(),
+            load_from(&file(&dir)).unwrap(),
             Some(Saved {
                 version: VERSION,
                 width: 300.,
@@ -259,11 +242,11 @@ mod tests {
 
     #[rstest]
     fn update_starts_from_the_fallback_size(dir: TempDir) {
-        update_at(&dir.file(), crate::shell::DEFAULT_SIZE, |s| {
+        update_at(&file(&dir), crate::shell::DEFAULT_SIZE, |s| {
             s.room = Some("RINCON_KITCHEN".into());
         })
         .unwrap();
-        let saved = load_from(&dir.file()).unwrap().unwrap();
+        let saved = load_from(&file(&dir)).unwrap().unwrap();
         assert_eq!(saved.size(), crate::shell::DEFAULT_SIZE);
     }
 }

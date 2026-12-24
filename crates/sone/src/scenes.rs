@@ -10,6 +10,7 @@ use sone_sonos::{
     Phase, PlayMode, PlayerId, Reach, Rendering, Room, RoomId, Source, SubSettings, Tone, Track,
     Transport, TransportState, TvInput, ValidModes, Volume,
 };
+use strum::{EnumString, VariantNames};
 
 use crate::{
     present::{Now, present},
@@ -21,35 +22,49 @@ pub const KITCHEN: &str = "RINCON_KITCHEN01400";
 pub const BEDROOM: &str = "RINCON_BEDROOM01400";
 pub const LIVING_ROOM_B: &str = "RINCON_B0LIVINGROOM01400";
 
-pub const NAMES: &[&str] = &["b", "bSound", "offlineSound", "kitchenTrack"];
-
-#[must_use]
-pub fn scene(name: &str) -> Option<Vm> {
-    let at = Now {
-        instant: Instant::now(),
-        zone: TimeZone::system(),
-    };
-    let (state, room, page) = match name {
-        "b" => (household_b(), LIVING_ROOM_B, Page::Keypad),
-        "bSound" => (household_b(), LIVING_ROOM_B, Page::Sound),
-        "offlineSound" => {
-            let mut state = household();
-            if let Some(kitchen) = state.rooms.iter_mut().find(|room| room.id == id(KITCHEN)) {
-                kitchen.reach = Reach::Unreachable {
-                    since: SystemTime::now() - Duration::from_mins(10),
-                };
-            }
-            (state, KITCHEN, Page::Sound)
-        }
-        "kitchenTrack" => (kitchen_track(), KITCHEN, Page::Keypad),
-        _ => return None,
-    };
-    let ui = UiState {
-        page,
-        ..ui(room, &at)
-    };
-    Some(present(&state, &Overlay::default(), &ui, &at))
+/// A household a screenshot can start from, by the name `SONE_STATE` takes.
+#[derive(Clone, Copy, Debug, EnumString, PartialEq, Eq, VariantNames)]
+#[strum(serialize_all = "camelCase")]
+pub enum Scene {
+    B,
+    BSound,
+    OfflineSound,
+    KitchenTrack,
 }
+
+impl Scene {
+    #[must_use]
+    pub fn vm(self) -> Vm {
+        let at = Now {
+            instant: Instant::now(),
+            zone: TimeZone::system(),
+        };
+        let (state, room, page) = match self {
+            Self::B => (household_b(), LIVING_ROOM_B, Page::Keypad),
+            Self::BSound => (household_b(), LIVING_ROOM_B, Page::Sound),
+            Self::OfflineSound => (kitchen_offline(), KITCHEN, Page::Sound),
+            Self::KitchenTrack => (kitchen_track(), KITCHEN, Page::Keypad),
+        };
+        let ui = UiState {
+            page,
+            ..ui(room, &at)
+        };
+        present(&state, &Overlay::default(), &ui, &at)
+    }
+}
+
+fn kitchen_offline() -> HouseholdState {
+    let mut state = household();
+    if let Some(kitchen) = state.rooms.iter_mut().find(|room| room.id == id(KITCHEN)) {
+        kitchen.reach = Reach::Unreachable {
+            since: SystemTime::now() - Duration::from_mins(10),
+        };
+    }
+    state
+}
+
+/// What a source offers when it can move between tracks.
+pub const SKIP: Actions = Actions::NEXT.union(Actions::PREVIOUS);
 
 #[must_use]
 #[expect(clippy::expect_used)]
@@ -116,7 +131,7 @@ pub fn household() -> HouseholdState {
             group(
                 &[BEDROOM],
                 41,
-                transport(TransportState::Paused, Source::LineIn, actions(&["play"])),
+                transport(TransportState::Paused, Source::LineIn, Actions::PLAY),
             ),
             group(
                 &[KITCHEN],
@@ -124,7 +139,7 @@ pub fn household() -> HouseholdState {
                 transport(
                     TransportState::Paused,
                     Source::Spotify,
-                    actions(&["play", "skip"]),
+                    Actions::PLAY | SKIP,
                 ),
             ),
             group(
@@ -133,7 +148,7 @@ pub fn household() -> HouseholdState {
                 transport(
                     TransportState::Playing,
                     Source::Tv(TvInput::Optical),
-                    actions(&[]),
+                    Actions::empty(),
                 ),
             ),
         ],
@@ -201,7 +216,7 @@ pub fn household_b() -> HouseholdState {
             transport(
                 TransportState::Paused,
                 Source::Spotify,
-                actions(&["play", "skip"]),
+                Actions::PLAY | SKIP,
             ),
         )],
         busy: BTreeSet::new(),
@@ -261,35 +276,26 @@ pub fn group(members: &[&str], volume: u8, transport: Transport) -> Group {
     }
 }
 
-#[must_use]
-pub fn actions(offered: &[&str]) -> Actions {
-    offered
-        .iter()
-        .map(|action| match *action {
-            "play" => Actions::PLAY,
-            "pause" => Actions::PAUSE,
-            "stop" => Actions::STOP,
-            "skip" => Actions::NEXT | Actions::PREVIOUS,
-            _ => Actions::empty(),
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
     use sone_kit::vm::Phase;
 
     use super::*;
 
-    #[test]
-    fn every_scene_shows_its_room() {
-        for name in NAMES {
-            let vm = scene(name);
-            assert!(
-                vm.as_ref().and_then(|vm| vm.current.as_ref()).is_some(),
-                "{name} shows no room"
-            );
-            assert_eq!(vm.map(|vm| vm.phase), Some(Phase::Ready), "{name}");
-        }
+    #[rstest]
+    fn scene_shows_its_room(
+        #[values(Scene::B, Scene::BSound, Scene::OfflineSound, Scene::KitchenTrack)] scene: Scene,
+    ) {
+        let vm = scene.vm();
+        assert!(vm.current.is_some());
+        assert_eq!(vm.phase, Phase::Ready);
+    }
+
+    #[rstest]
+    #[case::one_letter("b", Scene::B)]
+    #[case::words("offlineSound", Scene::OfflineSound)]
+    fn scenes_go_by_their_camel_case_names(#[case] name: &str, #[case] expected: Scene) {
+        assert_eq!(name.parse(), Ok(expected));
     }
 }

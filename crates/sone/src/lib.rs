@@ -12,7 +12,7 @@ mod ui_state;
 use std::time::Instant;
 
 use gpui::{App, AppContext as _, KeyBinding, Menu, MenuItem, PromptLevel, actions};
-use sone_kit::{APP_NAME, shell, shot::ShotPolicy};
+use sone_kit::{APP_NAME, shell};
 use sone_screens::{Quit, SearchAgain};
 use sone_sonos::{Config, Household};
 
@@ -50,14 +50,9 @@ pub fn run() -> anyhow::Result<()> {
             }))
         }
     };
-    let policy = match feed {
-        Feed::Fixture(_) => ShotPolicy::FIXTURE,
-        Feed::Household(_) => ShotPolicy::LIVE,
-    };
     gpui_platform::application().run(move |cx: &mut App| {
         sone_screens::bind_keys(cx);
         menus(cx);
-        cx.set_global(policy);
         shell::open(cx, window, move |window, cx| {
             cx.new(|cx| Root::new(feed, timing, window, cx)).into()
         });

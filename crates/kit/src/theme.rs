@@ -114,7 +114,11 @@ mod tests {
             .fold(0, |acc, channel| (acc << 8) | byte(channel))
     }
 
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to a byte first"
+    )]
     fn byte(channel: f32) -> u32 {
         (channel * 255.).round().clamp(0., 255.) as u32
     }

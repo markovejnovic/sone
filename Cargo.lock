@@ -5739,6 +5739,7 @@ dependencies = [
  "sone-screens",
  "sone-sonos",
  "sone-units",
+ "strum",
 ]
 
 [[package]]
@@ -5782,6 +5783,7 @@ dependencies = [
  "serde_json",
  "sone-units",
  "strum",
+ "tempfile",
  "thiserror 2.0.21",
  "walkdir",
 ]

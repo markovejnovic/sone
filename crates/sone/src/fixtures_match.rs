@@ -4,19 +4,22 @@ use std::{
 };
 
 use jiff::tz::TimeZone;
+use rstest::rstest;
 use sone_kit::{
-    fixtures,
+    fixtures::Fixture,
     vm::{Current, Digit, Page, Vm},
 };
 use sone_sonos::{
-    ControlKey, Events, HomeTheatre, HouseholdState, Level, Makeup, Model, Notice, Overlay, Phase,
-    Reach, Rendering, Source, SubSettings, Tone, Track, TransportState, TvInput, Volume,
+    Actions, ControlKey, Events, HomeTheatre, HouseholdState, Level, Makeup, Model, Notice,
+    Overlay, Phase, Reach, Rendering, Source, SubSettings, Tone, Track, TransportState, TvInput,
+    Volume,
 };
+use strum::VariantArray as _;
 
 use crate::{
     dispatch::{on_fault, on_notice},
     present::{Now, present},
-    scenes::{actions, group, id, rendering, room, transport, ui},
+    scenes::{SKIP, group, id, rendering, room, transport, ui},
     ui_state::{Entry, UiState},
 };
 
@@ -45,14 +48,14 @@ fn household(living_room: LivingRoom) -> HouseholdState {
     let (source, offered, track) = match living_room {
         LivingRoom::Queue => (
             Source::Queue,
-            actions(&["pause", "skip"]),
+            Actions::PAUSE | SKIP,
             Some(Track {
                 title: "Harbour Lights".into(),
                 artist: Some("The Quiet Hours".into()),
                 album: None,
             }),
         ),
-        LivingRoom::Tv => (Source::Tv(TvInput::Optical), actions(&[]), None),
+        LivingRoom::Tv => (Source::Tv(TvInput::Optical), Actions::empty(), None),
     };
     let night = living_room == LivingRoom::Tv;
     let living_room = Rendering {
@@ -112,7 +115,7 @@ fn household(living_room: LivingRoom) -> HouseholdState {
             group(
                 &[BEDROOM],
                 41,
-                transport(TransportState::Paused, Source::LineIn, actions(&["play"])),
+                transport(TransportState::Paused, Source::LineIn, Actions::PLAY),
             ),
             group(
                 &[KITCHEN],
@@ -120,7 +123,7 @@ fn household(living_room: LivingRoom) -> HouseholdState {
                 transport(
                     TransportState::Paused,
                     Source::Spotify,
-                    actions(&["play", "skip"]),
+                    Actions::PLAY | SKIP,
                 ),
             ),
             group(&[LIVING_ROOM], 40, playing),
@@ -145,51 +148,77 @@ fn grouped() -> HouseholdState {
     state
 }
 
-fn scene(name: &str, at: &Now) -> Option<(HouseholdState, UiState)> {
-    match name {
-        "main" | "entry" | "polling" => Some(main(name, at)),
-        "pauseAll" | "fault" => Some(feedback(name, at)),
-        "blank" | "discovering" | "none" => Some(searching(name, at)),
-        _ => {
-            let (state, selected, page) = page_scene(name)?;
-            let ui = UiState {
-                page,
-                ..ui(selected, at)
+fn scene(fixture: Fixture, at: &Now) -> (HouseholdState, UiState) {
+    let queue = || household(LivingRoom::Queue);
+    let tv = || household(LivingRoom::Tv);
+    let on = |selected, page| UiState {
+        page,
+        ..ui(selected, at)
+    };
+    match fixture {
+        Fixture::Main => (queue(), ui(LIVING_ROOM, at)),
+        Fixture::Entry => (queue(), typing(at)),
+        Fixture::Polling => {
+            let state = HouseholdState {
+                events: Events::Polling,
+                ..queue()
             };
-            Some((state, ui))
+            (state, ui(LIVING_ROOM, at))
+        }
+        Fixture::Paused => (tv(), ui(BEDROOM, at)),
+        Fixture::Tv => (tv(), ui(LIVING_ROOM, at)),
+        Fixture::Muted => (muted(), ui(LIVING_ROOM, at)),
+        Fixture::Grouped => (grouped(), ui(LIVING_ROOM, at)),
+        Fixture::Sound => (tv(), on(LIVING_ROOM, Page::Sound)),
+        Fixture::SoundBedroom => (tv(), on(BEDROOM, Page::Sound)),
+        Fixture::SoundKitchen => (tv(), on(KITCHEN, Page::Sound)),
+        Fixture::Offline => (kitchen_offline(), ui(KITCHEN, at)),
+        Fixture::PauseAll => paused_all(at),
+        Fixture::Fault => faulted(at),
+        Fixture::Blank => (
+            HouseholdState::discovering(),
+            UiState::new(None, at.instant),
+        ),
+        Fixture::Discovering => (
+            HouseholdState::discovering(),
+            UiState::new(None, ui(KITCHEN, at).launched),
+        ),
+        Fixture::NoneFound => {
+            let state = HouseholdState {
+                phase: Phase::NoneFound,
+                searching: false,
+                ..HouseholdState::discovering()
+            };
+            (state, ui(KITCHEN, at))
         }
     }
 }
 
-fn main(name: &str, at: &Now) -> (HouseholdState, UiState) {
-    let mut state = household(LivingRoom::Queue);
-    if name == "polling" {
-        state.events = Events::Polling;
+fn typing(at: &Now) -> UiState {
+    let mut entry = Entry::new(at.instant);
+    entry.push(Digit::try_new(3).unwrap(), at.instant);
+    UiState {
+        entry: Some(entry),
+        ..ui(LIVING_ROOM, at)
     }
+}
+
+fn paused_all(at: &Now) -> (HouseholdState, UiState) {
+    let state = household(LivingRoom::Tv);
     let mut ui = ui(LIVING_ROOM, at);
-    if name == "entry" {
-        let mut entry = Entry::new(at.instant);
-        entry.push(Digit::try_new(3).unwrap(), at.instant);
-        ui.entry = Some(entry);
-    }
+    let notice = Notice::PausedAll {
+        paused: vec!["Bedroom".into(), "Kitchen".into()],
+        skipped: vec!["Living Room".into()],
+    };
+    on_notice(&notice, &state, &mut ui, at);
     (state, ui)
 }
 
-fn feedback(name: &str, at: &Now) -> (HouseholdState, UiState) {
+fn faulted(at: &Now) -> (HouseholdState, UiState) {
     let state = household(LivingRoom::Tv);
-    if name == "pauseAll" {
-        let mut ui = ui(LIVING_ROOM, at);
-        let notice = Notice::PausedAll {
-            paused: vec!["Bedroom".into(), "Kitchen".into()],
-            skipped: vec!["Living Room".into()],
-        };
-        on_notice(&notice, &state, &mut ui, at);
-        return (state, ui);
-    }
     let mut ui = ui(KITCHEN, at);
-    let control = ControlKey::Mute(id(KITCHEN));
     on_fault(
-        &control,
+        &ControlKey::Mute(id(KITCHEN)),
         &id(KITCHEN),
         &state,
         &mut Overlay::default(),
@@ -199,49 +228,16 @@ fn feedback(name: &str, at: &Now) -> (HouseholdState, UiState) {
     (state, ui)
 }
 
-fn searching(name: &str, at: &Now) -> (HouseholdState, UiState) {
-    match name {
-        "blank" => (
-            HouseholdState::discovering(),
-            UiState::new(None, at.instant),
-        ),
-        "discovering" => (
-            HouseholdState::discovering(),
-            UiState::new(None, ui(KITCHEN, at).launched),
-        ),
-        _ => (
-            HouseholdState {
-                phase: Phase::NoneFound,
-                searching: false,
-                ..HouseholdState::discovering()
-            },
-            ui(KITCHEN, at),
-        ),
-    }
-}
-
-fn page_scene(name: &str) -> Option<(HouseholdState, &'static str, Page)> {
-    Some(match name {
-        "paused" => (household(LivingRoom::Tv), BEDROOM, Page::Keypad),
-        "tv" => (household(LivingRoom::Tv), LIVING_ROOM, Page::Keypad),
-        "muted" => (muted(), LIVING_ROOM, Page::Keypad),
-        "grouped" => (grouped(), LIVING_ROOM, Page::Keypad),
-        "sound" => (household(LivingRoom::Tv), LIVING_ROOM, Page::Sound),
-        "soundBedroom" => (household(LivingRoom::Tv), BEDROOM, Page::Sound),
-        "soundKitchen" => (household(LivingRoom::Tv), KITCHEN, Page::Sound),
-        "offline" => {
-            let mut state = household(LivingRoom::Tv);
-            for room in &mut state.rooms {
-                if room.id == id(KITCHEN) {
-                    room.reach = Reach::Unreachable {
-                        since: since_18_02(),
-                    };
-                }
-            }
-            (state, KITCHEN, Page::Keypad)
+fn kitchen_offline() -> HouseholdState {
+    let mut state = household(LivingRoom::Tv);
+    for room in &mut state.rooms {
+        if room.id == id(KITCHEN) {
+            room.reach = Reach::Unreachable {
+                since: since_18_02(),
+            };
         }
-        _ => return None,
-    })
+    }
+    state
 }
 
 fn muted() -> HouseholdState {
@@ -321,18 +317,15 @@ fn current_differences(a: &Current, b: &Current, compare: &mut impl FnMut(&str, 
     );
 }
 
-#[test]
+#[rstest]
 fn every_fixture_is_what_the_presenter_draws() {
     let at = now();
-    let drifted: Vec<(&str, Vec<String>)> = fixtures::NAMES
+    let drifted: Vec<(Fixture, Vec<String>)> = Fixture::VARIANTS
         .iter()
-        .map(|&name| {
-            let fixture = fixtures::fixture(name).expect("every name is a fixture");
-            let Some((state, ui)) = scene(name, &at) else {
-                return (name, vec!["no household stands for it here".to_owned()]);
-            };
+        .map(|&fixture| {
+            let (state, ui) = scene(fixture, &at);
             let presented = present(&state, &Overlay::default(), &ui, &at);
-            (name, differences(&presented, &fixture))
+            (fixture, differences(&presented, &fixture.vm()))
         })
         .filter(|(_, found)| !found.is_empty())
         .collect();

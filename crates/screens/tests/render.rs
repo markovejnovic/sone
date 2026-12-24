@@ -8,7 +8,7 @@ use gpui::{
 };
 use rstest::rstest;
 use sone_kit::{
-    fixtures,
+    fixtures::Fixture,
     layout::{
         Content, FADER, MARGIN, Metrics, Numeral, PageLayout, PageShape, Readout, TITLE_STRIP,
         display_layout, metrics, page_layout, title_row,
@@ -195,17 +195,12 @@ fn within(colour: Hsla, distance: f32) -> impl Fn([f32; 3]) -> bool {
 }
 
 #[expect(clippy::expect_used)]
-fn fixture(name: &str) -> Vm {
-    fixtures::fixture(name).expect("a fixture by that name")
-}
-
-#[expect(clippy::expect_used)]
 const fn current(vm: &mut Vm) -> &mut Current {
     vm.current.as_mut().expect("the fixture has a current room")
 }
 
 fn main_with(edit: impl FnOnce(&mut Current)) -> Vm {
-    let mut vm = fixture("main");
+    let mut vm = Fixture::Main.vm();
     edit(current(&mut vm));
     vm
 }
@@ -263,7 +258,7 @@ fn ends_in_an_ellipsis(ink: &[(f32, f32)]) -> bool {
 }
 
 fn typed(digits: &'static str) -> Vm {
-    let mut vm = fixture("entry");
+    let mut vm = Fixture::Entry.vm();
     current(&mut vm).volume.entry = Some(digits.into());
     vm
 }
@@ -273,7 +268,7 @@ fn typed(digits: &'static str) -> Vm {
 #[case::smallest((300., 480.))]
 #[case::largest((380., 660.))]
 fn caret_stands_on_the_digits_baseline(#[case] window: (f32, f32)) {
-    let vm = fixture("entry");
+    let vm = Fixture::Entry.vm();
     let (numeral, _) = full_readout(&vm, window);
     let theme = Theme::dark();
     let shot = Shot::take("caret", vm, window);
@@ -451,7 +446,7 @@ fn a_fitting_title_keeps_the_rest_only_with_a_letter_of_it(#[case] title: &'stat
 #[case::smallest((300., 480.))]
 #[case::default_size((320., 540.))]
 fn header_name_keeps_the_members(#[case] window: (f32, f32)) {
-    let mut vm = fixture("grouped");
+    let mut vm = Fixture::Grouped.vm();
     current(&mut vm).name = LONG_NAME.into();
     let name_row = Area::in_window(title_row(px(window.0)).header);
     let shot = Shot::take("header-name", vm, window);
@@ -465,7 +460,7 @@ fn header_name_keeps_the_members(#[case] window: (f32, f32)) {
 fn header_flags_give_way_to_the_name(#[case] flags: &[&'static str], #[case] window: (f32, f32)) {
     const WHOLE_NAME: f32 = 80.;
     let theme = Theme::dark();
-    let mut vm = fixture("grouped");
+    let mut vm = Fixture::Grouped.vm();
     current(&mut vm).flags = flags.iter().map(|flag| (*flag).into()).collect();
     let row = Area::in_window(title_row(px(window.0)).header);
     let shot = Shot::take("header-flags", vm, window);
@@ -516,7 +511,7 @@ fn widest_gap(ink: &[(f32, f32)]) -> f32 {
 fn sub_row_shows_on_a_home_theatre_sound_page(#[case] window: (f32, f32)) {
     const LAMP_W: f32 = 44.;
     let theme = Theme::dark();
-    let mut vm = fixture("sound");
+    let mut vm = Fixture::Sound.vm();
     current(&mut vm).sound.sub = Some(Channel {
         on: true,
         level: Level::clamped(-3),

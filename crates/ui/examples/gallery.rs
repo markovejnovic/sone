@@ -773,12 +773,12 @@ fn icons(sheet: &mut Column, theme: &Theme) {
     }
 }
 
-fn main() {
+fn main() -> Result<(), shell::OptionsError> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    let options = shell::Options::from_env(ShotPolicy::FIXTURE)?;
     gpui_platform::application().run(|cx: &mut App| {
         fader::bind_keys(cx);
-        cx.set_global(ShotPolicy::FIXTURE);
-        shell::open(cx, shell::Options::from_env(), |window, cx| {
+        shell::open(cx, options, |window, cx| {
             window.resize(size(px(CANVAS.0), px(CANVAS.1)));
             cx.new(|_| Gallery {
                 tone: Tone::clamped(2),
@@ -788,4 +788,5 @@ fn main() {
             .into()
         });
     });
+    Ok(())
 }
