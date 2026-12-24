@@ -13,8 +13,9 @@ use dial_kit::{
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, DevicePixels, ElementId, EntityId, Global, Hsla, Img,
     IntoElement, ParentElement as _, Pixels, Point, RenderImage, RenderOnce, Rgba, Size,
-    Styled as _, StyledImage as _, SvgRenderer, SvgSize, Task, Window, div, img, point, px, size,
+    Styled as _, StyledImage as _, SvgRenderer, SvgSize, Task, Window, div, img, px, size,
 };
+use lru::LruCache;
 
 use crate::motion::{self, child_id};
 
@@ -75,7 +76,6 @@ impl RasterKey {
 }
 
 struct Raster {
-    key: RasterKey,
     image: Arc<RenderImage>,
     drawn: u64,
 }
@@ -86,14 +86,26 @@ struct Job {
     _task: Task<()>,
 }
 
-#[derive(Default)]
 pub struct Pictures {
-    rasters: Vec<Raster>,
+    rasters: LruCache<RasterKey, Raster>,
     jobs: Vec<Job>,
     viewport: Option<Size<Pixels>>,
     resized: Option<Instant>,
     frame: u64,
     drawing: bool,
+}
+
+impl Default for Pictures {
+    fn default() -> Self {
+        Self {
+            rasters: LruCache::unbounded(),
+            jobs: Vec::new(),
+            viewport: None,
+            resized: None,
+            frame: 0,
+            drawing: false,
+        }
+    }
 }
 
 impl Global for Pictures {}
@@ -103,7 +115,7 @@ impl fmt::Debug for Pictures {
         f.debug_struct("Pictures")
             .field(
                 "rasters",
-                &self.rasters.iter().map(|r| r.key).collect::<Vec<_>>(),
+                &self.rasters.iter().map(|(key, _)| key).collect::<Vec<_>>(),
             )
             .field("bytes", &self.bytes())
             .field(
@@ -127,20 +139,16 @@ enum Need {
     Rasterise,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, derive_more::Display)]
 enum Made {
+    #[display("in the frame in {:.1} ms", millis(_0))]
     InFrame(Duration),
+    #[display("in the background in {:.1} ms", millis(_0))]
     InBackground(Duration),
 }
 
-impl fmt::Display for Made {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (place, took) = match self {
-            Self::InFrame(took) => ("in the frame", took),
-            Self::InBackground(took) => ("in the background", took),
-        };
-        write!(f, "{place} in {:.1} ms", took.as_secs_f64() * 1e3)
-    }
+fn millis(took: &Duration) -> f64 {
+    took.as_secs_f64() * 1e3
 }
 
 impl Pictures {
@@ -196,7 +204,7 @@ impl Pictures {
         }
         self.viewport = Some(viewport);
         let frame = self.frame;
-        if let Some(raster) = self.rasters.iter_mut().find(|raster| raster.key == key) {
+        if let Some(raster) = self.rasters.get_mut(&key) {
             raster.drawn = frame;
             return Need::Draw(Lookup {
                 image: raster.image.clone(),
@@ -216,14 +224,17 @@ impl Pictures {
     }
 
     fn nearest(&mut self, key: RasterKey) -> Option<&mut Raster> {
-        self.rasters
-            .iter_mut()
-            .filter(|raster| raster.key.stem == key.stem)
-            .min_by_key(|raster| raster.key.px.abs_diff(key.px))
+        let near = self
+            .rasters
+            .iter()
+            .map(|(near, _)| *near)
+            .filter(|near| near.stem == key.stem)
+            .min_by_key(|near| near.px.abs_diff(key.px))?;
+        self.rasters.get_mut(&near)
     }
 
     fn holds(&self, key: RasterKey) -> bool {
-        self.rasters.iter().any(|raster| raster.key == key)
+        self.rasters.contains(&key)
     }
 
     fn rasterise_later(
@@ -283,11 +294,8 @@ impl Pictures {
         if self.holds(key) {
             return;
         }
-        self.rasters.push(Raster {
-            key,
-            image,
-            drawn: self.frame,
-        });
+        let drawn = self.frame;
+        self.rasters.put(key, Raster { image, drawn });
         log::debug!(
             "pictures: rasterised {} {:?} at {} px {made}; {} rasters, {} bytes",
             key.stem,
@@ -302,13 +310,11 @@ impl Pictures {
         while self.rasters.len() > MAX_RASTERS || self.bytes() > MAX_BYTES {
             let idle = self
                 .rasters
-                .iter()
-                .enumerate()
-                .filter(|(_, raster)| raster.drawn < self.frame)
-                .min_by_key(|(_, raster)| raster.drawn)
-                .map(|(i, _)| i);
-            let Some(idle) = idle else { break };
-            let retired = self.rasters.swap_remove(idle).key;
+                .peek_lru()
+                .is_some_and(|(_, raster)| raster.drawn < self.frame);
+            let Some((retired, _)) = idle.then(|| self.rasters.pop_lru()).flatten() else {
+                break;
+            };
             log::debug!(
                 "pictures: retired {} {:?} at {} px; {} rasters, {} bytes",
                 retired.stem,
@@ -326,17 +332,17 @@ impl Pictures {
     pub fn bytes(&self) -> usize {
         self.rasters
             .iter()
-            .map(|raster| image_bytes(&raster.image))
+            .map(|(_, raster)| image_bytes(&raster.image))
             .sum()
     }
 
     #[must_use]
-    pub const fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.rasters.len()
     }
 
     #[must_use]
-    pub const fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.rasters.is_empty()
     }
 }
@@ -395,7 +401,7 @@ enum Pool {
     Muted,
 }
 
-#[derive(IntoElement)]
+#[derive(Debug, IntoElement)]
 pub struct Picture {
     id: ElementId,
     art: Art,
@@ -462,22 +468,9 @@ impl Picture {
     }
 }
 
-impl fmt::Debug for Picture {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Picture")
-            .field("id", &self.id)
-            .field("art", &self.art)
-            .field("placement", &self.placement)
-            .field("state", &self.state)
-            .field("member", &self.member)
-            .finish()
-    }
-}
-
 impl RenderOnce for Picture {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let scale = window.scale_factor();
         let pool = match self.state {
             Some(PictureState::Playing { .. }) => Pool::Glow,
             Some(PictureState::Muted) => Pool::Muted,
@@ -497,14 +490,7 @@ impl RenderOnce for Picture {
         let mut layers: Vec<AnyElement> = Vec::new();
         if let Some(member) = self.member {
             let placement = behind(&self.placement, drawing(member).bounds);
-            let member = image(
-                member,
-                placement,
-                scale,
-                child_id(&self.id, "member"),
-                window,
-                cx,
-            );
+            let member = image(member, placement, child_id(&self.id, "member"), window, cx);
             layers.extend(member.map(|i| i.opacity(opacity).grayscale(grey).into_any_element()));
         }
         if let Some(file) = art_file(self.art) {
@@ -526,7 +512,6 @@ impl RenderOnce for Picture {
         let own = image(
             self.art,
             self.placement,
-            scale,
             child_id(&self.id, "leader"),
             window,
             cx,
@@ -575,7 +560,7 @@ impl Halos {
     fn halo(file: &'static ArtFile, colour: Hsla, cx: &mut App) -> Option<Arc<RenderImage>> {
         let key = HaloKey {
             stem: file.stem,
-            colour: rgba_hex(colour),
+            colour: Rgba::from(colour).into(),
         };
         let halos = cx.default_global::<Self>();
         if let Some((_, image)) = halos.0.iter().find(|(held, _)| *held == key) {
@@ -614,17 +599,6 @@ fn halo_svg(svg: &[u8], colour: Hsla) -> Option<String> {
     Some(format!("{canvas}<defs>{filter}</defs>{body}"))
 }
 
-fn rgba_hex(colour: Hsla) -> u32 {
-    let rgba = Rgba::from(colour);
-    [rgba.r, rgba.g, rgba.b, rgba.a]
-        .into_iter()
-        .fold(0, |acc, channel| {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let byte = (channel * 255.).round().clamp(0., 255.) as u32;
-            (acc << 8) | byte
-        })
-}
-
 fn halo_image(halo: Arc<RenderImage>, placement: &Placement) -> Img {
     let margin = px(HALO_MARGIN * f32::from(placement.square) / VIEWBOX);
     img(halo)
@@ -634,15 +608,9 @@ fn halo_image(halo: Arc<RenderImage>, placement: &Placement) -> Img {
         .size(placement.square + margin * 2.)
 }
 
-fn snap(at: Point<Pixels>, scale: f32) -> Point<Pixels> {
-    let snap = |v: Pixels| px((f32::from(v) * scale).round() / scale);
-    point(snap(at.x), snap(at.y))
-}
-
 fn image(
     art: Art,
     placement: Placement,
-    scale: f32,
     id: ElementId,
     window: &mut Window,
     cx: &mut App,
@@ -651,7 +619,7 @@ fn image(
     if let Some(at) = lookup.settles_at {
         motion::wake_at(id, at, window, cx);
     }
-    let origin = snap(placement.origin, scale);
+    let origin = window.pixel_snap_point(placement.origin);
     Some(
         img(lookup.image)
             .absolute()
@@ -663,11 +631,10 @@ fn image(
 
 #[cfg(test)]
 mod tests {
-    use strum::VariantArray as _;
-
     use super::*;
     use rstest::rstest;
     use std::time::Duration;
+    use strum::VariantArray as _;
 
     fn file(art: Art) -> &'static ArtFile {
         art_file(art).expect("every drawing exists")

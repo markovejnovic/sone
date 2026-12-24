@@ -12,6 +12,7 @@ derive_more.workspace = true
 dial-art.workspace = true
 dial-kit.workspace = true
 log.workspace = true
+lru.workspace = true
 simple-easing.workspace = true
 strum.workspace = true
 
