@@ -8,6 +8,7 @@ publish.workspace = true
 shot = ["gpui_platform/test-support", "gpui/test-support"]
 
 [dependencies]
+atomic-write-file.workspace = true
 dirs.workspace = true
 log.workspace = true
 serde.workspace = true

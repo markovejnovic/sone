@@ -1,8 +1,10 @@
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write as _},
     path::{Path, PathBuf},
 };
 
+use atomic_write_file::AtomicWriteFile;
 use gpui::{Pixels, Size, px, size};
 use serde::{Deserialize, Serialize};
 
@@ -113,13 +115,13 @@ pub fn save_to(path: &Path, saved: &Saved) -> Result<(), SaveError> {
         })?;
     }
     let json = serde_json::to_vec_pretty(saved).map_err(SaveError::Encode)?;
-    let partial = path.with_extension("json.partial");
     let write = |source| SaveError::Write {
         path: path.to_path_buf(),
         source,
     };
-    fs::write(&partial, json).map_err(write)?;
-    fs::rename(&partial, path).map_err(write)
+    let mut file = AtomicWriteFile::open(path).map_err(write)?;
+    file.write_all(&json).map_err(write)?;
+    file.commit().map_err(write)
 }
 
 pub fn update_at(
