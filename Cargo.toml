@@ -33,6 +33,7 @@ objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSButton", "NSControl", "NSView", "NSGraphics", "NSAppearance", "NSWorkspace", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry", "NSNotification", "NSOperation", "NSString", "block2", "objc2-core-foundation", "std"] }
 proptest = "1.12.0"
+quick-xml = "0.43.0"
 raw-window-handle = "0.6.2"
 roxmltree = "0.21.3"
 rstest = "0.28.0"

@@ -40,7 +40,12 @@ pub fn envelope(action: &Action) -> String {
     let args = action
         .args
         .iter()
-        .map(|(arg, value)| format!("<{arg}>{}</{arg}>", xml::escape(value)))
+        .map(|(arg, value)| {
+            format!(
+                "<{arg}>{}</{arg}>",
+                quick_xml::escape::escape(value.as_str())
+            )
+        })
         .collect::<Vec<_>>()
         .concat();
     format!(
@@ -105,7 +110,21 @@ mod tests {
     use super::*;
     use crate::model::Volume;
     use crate::wire::actions::{self, Channel};
+    use crate::wire::services::Service;
     use crate::wire::tests::read_json_response;
+
+    #[test]
+    fn markup_in_an_argument_reaches_the_player_as_text() {
+        let value = "x-rincon:RINCON_1 <&> \"q\" 'r'";
+        let envelope = envelope(&Action {
+            service: Service::AvTransport,
+            name: "SetAVTransportURI",
+            args: vec![("CurrentURI", value.to_owned())],
+        });
+        let doc = roxmltree::Document::parse(&envelope).unwrap();
+        let sent = xml::descendant(doc.root(), "CurrentURI").and_then(|node| node.text());
+        assert_eq!(sent, Some(value));
+    }
 
     #[test]
     fn get_volume_envelope_matches_the_capture() {

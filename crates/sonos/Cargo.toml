@@ -12,6 +12,7 @@ flume.workspace = true
 jiff.workspace = true
 log.workspace = true
 nutype.workspace = true
+quick-xml.workspace = true
 roxmltree.workspace = true
 strum.workspace = true
 thiserror.workspace = true
