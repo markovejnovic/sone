@@ -1,15 +1,19 @@
-use std::io::Write;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::io;
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use axum::Router;
+use axum::extract::{DefaultBodyLimit, FromRequest as _, Request, State};
+use axum::http::StatusCode;
 use log::{debug, warn};
+use tokio::runtime;
+use tokio::sync::oneshot;
 
 use super::{Msg, StartError};
-use crate::wire::http;
+use crate::wire::http::MAX_BYTES;
 
+const THREAD: &str = "sonos-gena";
 const EXTRA_PORTS: u16 = 9;
 const READ_TIMEOUT: Duration = Duration::from_secs(1);
 const STOP_WAIT: Duration = Duration::from_millis(100);
@@ -25,8 +29,7 @@ pub struct Notification {
 #[derive(Debug)]
 pub struct Gena {
     port: u16,
-    wake: SocketAddr,
-    stop: Arc<AtomicBool>,
+    stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -43,20 +46,15 @@ impl Gena {
             Ipv4Addr::UNSPECIFIED
         };
         let (listener, port) = bind(host, first_port)?;
-        let stop = Arc::new(AtomicBool::new(false));
-        let stopping = Arc::clone(&stop);
-        let thread = thread::Builder::new()
-            .name("sonos-gena".to_owned())
-            .spawn(move || listen(&listener, &stopping, &msgs))
-            .map_err(|source| StartError::Spawn {
-                thread: "sonos-gena",
-                source,
-            })?;
+        let (stop, stopped) = oneshot::channel();
+        let thread = spawn(listener, msgs, stopped).map_err(|source| StartError::Spawn {
+            thread: THREAD,
+            source,
+        })?;
         debug!("GENA listener on {host}:{port}");
         Ok(Self {
             port,
-            wake: SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
-            stop,
+            stop: Some(stop),
             thread: Some(thread),
         })
     }
@@ -68,12 +66,9 @@ impl Gena {
 
 impl Drop for Gena {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Err(err) = TcpStream::connect_timeout(&self.wake, Duration::from_millis(200)) {
-            warn!("could not wake the GENA listener: {err}");
-        }
+        drop(self.stop.take());
         if let Some(thread) = self.thread.take() {
-            super::join_within(thread, STOP_WAIT, "sonos-gena");
+            super::join_within(thread, STOP_WAIT, THREAD);
         }
     }
 }
@@ -95,94 +90,182 @@ fn bind(host: Ipv4Addr, first_port: u16) -> Result<(TcpListener, u16), StartErro
     })
 }
 
-fn listen(listener: &TcpListener, stop: &AtomicBool, msgs: &flume::Sender<Msg>) {
-    for stream in listener.incoming() {
-        if stop.load(Ordering::Acquire) {
-            return;
-        }
-        let stream = match stream {
-            Ok(stream) => stream,
-            Err(err) => {
-                warn!("GENA accept failed: {err}");
-                continue;
-            }
-        };
-        let Some((mut stream, notification)) = receive(stream) else {
-            continue;
-        };
-        if msgs.send(Msg::Notify(notification)).is_err() {
-            return;
-        }
-        answer(
-            &mut stream,
-            b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-        );
-    }
+fn spawn(
+    listener: TcpListener,
+    msgs: flume::Sender<Msg>,
+    stopped: oneshot::Receiver<()>,
+) -> io::Result<JoinHandle<()>> {
+    listener.set_nonblocking(true)?;
+    let runtime = runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let listener = {
+        let _in_runtime = runtime.enter();
+        tokio::net::TcpListener::from_std(listener)?
+    };
+    let app = Router::new()
+        .fallback(receive)
+        .layer(DefaultBodyLimit::max(MAX_BYTES))
+        .with_state(msgs);
+    thread::Builder::new()
+        .name(THREAD.to_owned())
+        .spawn(move || {
+            runtime.block_on(async {
+                tokio::select! {
+                    served = axum::serve(listener, app) => {
+                        if let Err(err) = served {
+                            warn!("the GENA listener stopped: {err}");
+                        }
+                    }
+                    _ = stopped => {}
+                }
+            });
+        })
 }
 
-fn receive(mut stream: TcpStream) -> Option<(TcpStream, Notification)> {
-    if let Err(err) = stream
-        .set_read_timeout(Some(READ_TIMEOUT))
-        .and_then(|()| stream.set_write_timeout(Some(READ_TIMEOUT)))
-    {
-        warn!("GENA connection setup failed: {err}");
-        return None;
+async fn receive(State(msgs): State<flume::Sender<Msg>>, request: Request) -> StatusCode {
+    let (head, body) = request.into_parts();
+    if head.method.as_str() != "NOTIFY" {
+        warn!("ignoring a {} request on the GENA listener", head.method);
+        return StatusCode::METHOD_NOT_ALLOWED;
     }
-    let request = match http::read_request(&mut stream) {
-        Ok(request) => request,
-        Err(err) => {
+    let header = |name| head.headers.get(name)?.to_str().ok();
+    let sid = header("SID").map(str::to_owned);
+    let seq = header("SEQ").and_then(|seq| seq.trim().parse().ok());
+    let path = head.uri.path().to_owned();
+    let request = Request::from_parts(head, body);
+    let body = match tokio::time::timeout(READ_TIMEOUT, String::from_request(request, &())).await {
+        Ok(Ok(body)) => body,
+        Ok(Err(err)) => {
             warn!("skipping an unreadable GENA request: {err}");
-            return None;
+            return err.status();
+        }
+        Err(_) => {
+            warn!("skipping a GENA request that stalled");
+            return StatusCode::REQUEST_TIMEOUT;
         }
     };
-    if request.method != "NOTIFY" {
-        warn!("ignoring a {} request on the GENA listener", request.method);
-        answer(
-            &mut stream,
-            b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-        );
-        return None;
-    }
     let notification = Notification {
-        sid: request.header("SID").map(str::to_owned),
-        seq: request
-            .header("SEQ")
-            .and_then(|seq| seq.trim().parse().ok()),
-        path: request.path,
-        body: request.body,
+        path,
+        sid,
+        seq,
+        body,
     };
-    Some((stream, notification))
-}
-
-fn answer(stream: &mut TcpStream, reply: &[u8]) {
-    if let Err(err) = stream.write_all(reply) {
-        debug!("could not answer a GENA request: {err}");
+    match msgs.send(Msg::Notify(notification)) {
+        Ok(()) => StatusCode::OK,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+    use std::time::Instant;
+
+    use rstest::{fixture, rstest};
+
     use super::*;
 
-    #[test]
-    fn dropping_returns_when_the_wake_lands_on_another_socket() {
-        let (msgs, _inbox) = flume::unbounded();
-        let seed: SocketAddrV4 = "127.0.0.1:1400".parse().unwrap();
-        let mut gena = Gena::start(34_900, &[seed], msgs).unwrap();
-        let squatter = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        gena.wake = squatter.local_addr().unwrap();
-        let (dropped, done) = flume::bounded(1);
-        let started = std::time::Instant::now();
-        thread::spawn(move || {
-            drop(gena);
-            let _ = dropped.send(());
-        });
-        done.recv_timeout(Duration::from_secs(2))
-            .expect("the drop must not wait on a listener its wake did not reach");
+    const PROMPTLY: Duration = Duration::from_millis(500);
+
+    struct Listening {
+        gena: Gena,
+        inbox: flume::Receiver<Msg>,
+    }
+
+    impl Listening {
+        fn send(&self, raw: &str) -> TcpStream {
+            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.gena.port())).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            stream.write_all(raw.as_bytes()).unwrap();
+            stream
+        }
+
+        fn status(&self, raw: &str) -> String {
+            let mut answer = [0_u8; 12];
+            self.send(raw).read_exact(&mut answer).unwrap();
+            String::from_utf8(answer[9..].to_vec()).unwrap()
+        }
+
+        fn heard(&self) -> Option<Notification> {
+            match self.inbox.recv_timeout(PROMPTLY) {
+                Ok(Msg::Notify(notification)) => Some(notification),
+                _ => None,
+            }
+        }
+    }
+
+    #[fixture]
+    fn listening() -> Listening {
+        let (msgs, inbox) = flume::unbounded();
+        let seed = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1400);
+        let gena = (34_900..35_900)
+            .step_by(10)
+            .find_map(|port| Gena::start(port, &[seed], msgs.clone()).ok())
+            .unwrap();
+        Listening { gena, inbox }
+    }
+
+    #[rstest]
+    #[case::sized("Content-Length: 4\r\n\r\n<a/>")]
+    #[case::chunked("Transfer-Encoding: chunked\r\n\r\n2\r\n<a\r\n2\r\n/>\r\n0\r\n\r\n")]
+    fn a_notify_is_forwarded(listening: Listening, #[case] rest: &str) {
+        let raw = format!("NOTIFY /1/2 HTTP/1.1\r\nHost: x\r\nSID: uuid:s\r\nSEQ: 7\r\n{rest}");
+        assert_eq!(listening.status(&raw), "200");
+        assert_eq!(
+            listening.heard(),
+            Some(Notification {
+                path: "/1/2".to_owned(),
+                sid: Some("uuid:s".to_owned()),
+                seq: Some(7),
+                body: "<a/>".to_owned(),
+            })
+        );
+    }
+
+    #[rstest]
+    #[case::other_method("GET / HTTP/1.1\r\nHost: x\r\n\r\n", "405")]
+    #[case::not_http("garbage\r\n\r\n", "400")]
+    #[case::bad_length("NOTIFY / HTTP/1.1\r\nHost: x\r\nContent-Length: x\r\n\r\n", "400")]
+    #[case::stalled("NOTIFY / HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\nab", "408")]
+    fn anything_else_is_refused(listening: Listening, #[case] raw: &str, #[case] status: &str) {
+        assert_eq!(listening.status(raw), status);
+        assert_eq!(listening.heard(), None);
+    }
+
+    #[rstest]
+    fn an_oversized_event_is_dropped(listening: Listening) {
+        let length = MAX_BYTES + 1;
+        let mut stream = listening.send(&format!(
+            "NOTIFY / HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n\r\n"
+        ));
+        // The listener may hang up before it has all of this.
+        let _ = stream.write_all(&vec![b'a'; length]);
+        assert_eq!(listening.heard(), None);
+    }
+
+    #[rstest]
+    fn a_stalled_player_does_not_hold_up_the_others(listening: Listening) {
+        let _stalled =
+            listening.send("NOTIFY /slow HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\nab");
+        let _next = listening.send("NOTIFY /next HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n");
+        assert_eq!(listening.heard().unwrap().path, "/next");
+    }
+
+    #[rstest]
+    fn dropping_frees_the_port_even_with_a_stalled_player(listening: Listening) {
+        let port = listening.gena.port();
+        let _stalled = listening.send("NOTIFY / HT");
+        let started = Instant::now();
+        drop(listening);
         assert!(
-            started.elapsed() < Duration::from_secs(1),
+            started.elapsed() < STOP_WAIT,
             "dropping took {:?}",
             started.elapsed()
         );
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
     }
 }

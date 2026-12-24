@@ -339,7 +339,7 @@ fn subscriptions_refused_with_412_back_off() {
     let mut run = Run::start(
         Writes::Live,
         Options {
-            subscribe_status: Some("412 Precondition Failed"),
+            subscribe_status: Some(axum::http::StatusCode::PRECONDITION_FAILED),
             ..Options::default()
         },
     );

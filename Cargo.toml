@@ -12,6 +12,7 @@ publish = false
 anyhow = "1.0.105"
 astro-dnssd = "0.3.12"
 atomic-write-file = "0.3.1"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 backon = { version = "1.7.1", default-features = false }
 bitflags = "2.13.2"
 block2 = "0.6.2"
@@ -25,6 +26,7 @@ derive_more = { version = "2.1.1", default-features = false, features = ["debug"
 dirs = "6.0.0"
 env_logger = "0.11.13"
 flume = { version = "0.12.0", default-features = false }
+futures-util = { version = "0.3.34", default-features = false }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
@@ -45,7 +47,9 @@ serde_json = "1.0.157"
 simple-easing = "1.1.2"
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "2.0.21"
+tokio = { version = "1.54.2", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
 unicase = "2.10.0"
+ureq = { version = "3.6.0", default-features = false }
 url = "2.5.9"
 walkdir = "2.5.1"
 

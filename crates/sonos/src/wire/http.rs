@@ -1,12 +1,32 @@
-use std::io::{self, Read, Write};
-use std::net::{SocketAddr, SocketAddrV4, TcpStream};
+use std::io;
+use std::net::SocketAddrV4;
+use std::sync::LazyLock;
 use std::time::Duration;
 
-const MAX_BYTES: usize = 1 << 20;
+use ureq::config::AutoHeaderValue;
+use ureq::http::{self, HeaderMap};
+use ureq::{Agent, AsSendBody, Timeout};
+
+pub const MAX_BYTES: usize = 1 << 20;
+
+/// Opens a connection per request and never goes through a proxy: players are on this network.
+static AGENT: LazyLock<Agent> = LazyLock::new(|| {
+    Agent::config_builder()
+        .allow_non_standard_methods(true)
+        .http_status_as_error(false)
+        .max_idle_connections(0)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .proxy(None)
+        .user_agent(AutoHeaderValue::None)
+        .build()
+        .new_agent()
+});
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timeouts {
     pub connect: Duration,
+    /// For each read and each write.
     pub io: Duration,
 }
 
@@ -26,43 +46,43 @@ pub enum HttpError {
     #[error("I/O failed: {0}")]
     Io(#[source] io::Error),
     #[error("malformed HTTP: {0}")]
-    Malformed(&'static str),
+    Malformed(#[source] ureq::Error),
     #[error("message over {MAX_BYTES} bytes")]
     TooLarge,
+}
+
+impl From<ureq::Error> for HttpError {
+    fn from(err: ureq::Error) -> Self {
+        match err {
+            ureq::Error::Timeout(Timeout::Connect) => Self::Connect(io::ErrorKind::TimedOut.into()),
+            ureq::Error::Timeout(_) => Self::TimedOut,
+            ureq::Error::ConnectionFailed => Self::Connect(io::Error::other(err)),
+            ureq::Error::BodyExceedsLimit(_) => Self::TooLarge,
+            ureq::Error::Io(err) => match err.kind() {
+                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => Self::TimedOut,
+                io::ErrorKind::ConnectionRefused
+                | io::ErrorKind::HostUnreachable
+                | io::ErrorKind::NetworkUnreachable
+                | io::ErrorKind::NetworkDown => Self::Connect(err),
+                io::ErrorKind::InvalidData => Self::Malformed(err.into()),
+                _ => Self::Io(err),
+            },
+            other => Self::Malformed(other),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Response {
     pub status: u16,
-    pub headers: Vec<(String, String)>,
+    pub headers: HeaderMap,
     pub body: String,
 }
 
 impl Response {
     pub fn header(&self, name: &str) -> Option<&str> {
-        header(&self.headers, name)
+        self.headers.get(name)?.to_str().ok()
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Request {
-    pub method: String,
-    pub path: String,
-    pub headers: Vec<(String, String)>,
-    pub body: String,
-}
-
-impl Request {
-    pub fn header(&self, name: &str) -> Option<&str> {
-        header(&self.headers, name)
-    }
-}
-
-fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    headers
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
 }
 
 pub fn send(
@@ -73,182 +93,89 @@ pub fn send(
     body: &str,
     timeouts: Timeouts,
 ) -> Result<Response, HttpError> {
-    let mut stream = TcpStream::connect_timeout(&SocketAddr::V4(addr), timeouts.connect)
-        .map_err(HttpError::Connect)?;
-    stream
-        .set_read_timeout(Some(timeouts.io))
-        .map_err(HttpError::Io)?;
-    stream
-        .set_write_timeout(Some(timeouts.io))
-        .map_err(HttpError::Io)?;
-    stream.set_nodelay(true).map_err(HttpError::Io)?;
-    let mut message = format!(
-        "{method} {path} HTTP/1.1\r\nHOST: {addr}\r\nCONTENT-LENGTH: {}\r\n",
-        body.len()
+    let request = headers.iter().fold(
+        http::Request::builder()
+            .method(method)
+            .uri(format!("http://{addr}{path}")),
+        |request, (name, value)| request.header(*name, *value),
     );
-    for (name, value) in headers {
-        message.push_str(name);
-        message.push_str(": ");
-        message.push_str(value);
-        message.push_str("\r\n");
-    }
-    message.push_str("\r\n");
-    message.push_str(body);
-    stream.write_all(message.as_bytes()).map_err(io_error)?;
-    let raw = read_message(&mut stream, Unsized::ReadToEof)?;
-    parse_response(&raw)
-}
-
-pub fn read_request(stream: &mut TcpStream) -> Result<Request, HttpError> {
-    let raw = read_message(stream, Unsized::Empty)?;
-    let (head, body) = split(&raw)?;
-    let mut lines = head.split("\r\n");
-    let mut request_line = lines.next().unwrap_or_default().split(' ');
-    let (Some(method), Some(path)) = (request_line.next(), request_line.next()) else {
-        return Err(HttpError::Malformed("no request line"));
-    };
-    let headers = parse_headers(lines);
-    let body = body_text(&headers, body)?;
-    Ok(Request {
-        method: method.to_owned(),
-        path: path.to_owned(),
-        headers,
-        body,
-    })
-}
-
-pub fn parse_response(raw: &[u8]) -> Result<Response, HttpError> {
-    let (head, body) = split(raw)?;
-    let mut lines = head.split("\r\n");
-    let status = lines
-        .next()
-        .and_then(|line| line.split(' ').nth(1))
-        .and_then(|code| code.parse().ok())
-        .ok_or(HttpError::Malformed("no status line"))?;
-    let headers = parse_headers(lines);
-    let body = body_text(&headers, body)?;
-    Ok(Response {
-        status,
-        headers,
-        body,
-    })
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Unsized {
-    ReadToEof,
-    Empty,
-}
-
-fn read_message(stream: &mut TcpStream, body_kind: Unsized) -> Result<Vec<u8>, HttpError> {
-    let mut raw = Vec::with_capacity(4096);
-    let mut buf = [0_u8; 8192];
-    loop {
-        let read = match stream.read(&mut buf) {
-            Ok(read) => read,
-            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-            Err(err) => return Err(io_error(err)),
-        };
-        if read == 0 {
-            return Ok(raw);
-        }
-        raw.extend_from_slice(buf.get(..read).unwrap_or_default());
-        if raw.len() > MAX_BYTES {
-            return Err(HttpError::TooLarge);
-        }
-        if message_len(&raw, body_kind).is_some_and(|len| raw.len() >= len) {
-            return Ok(raw);
-        }
-    }
-}
-
-fn message_len(raw: &[u8], body_kind: Unsized) -> Option<usize> {
-    let head_end = raw.windows(4).position(|window| window == b"\r\n\r\n")?;
-    let head = std::str::from_utf8(raw.get(..head_end)?).ok()?;
-    let length = head.split("\r\n").skip(1).find_map(|line| {
-        let (name, value) = line.split_once(':')?;
-        name.trim()
-            .eq_ignore_ascii_case("content-length")
-            .then(|| value.trim().parse::<usize>().ok())?
-    });
-    let body = match (length, body_kind) {
-        (Some(length), _) => length,
-        (None, Unsized::Empty) => 0,
-        (None, Unsized::ReadToEof) => return None,
-    };
-    (head_end + 4).checked_add(body)
-}
-
-fn split(raw: &[u8]) -> Result<(&str, &[u8]), HttpError> {
-    let head_end = raw
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .ok_or(HttpError::Malformed("no end of headers"))?;
-    let head = std::str::from_utf8(raw.get(..head_end).unwrap_or_default())
-        .map_err(|_| HttpError::Malformed("headers are not UTF-8"))?;
-    Ok((head, raw.get(head_end + 4..).unwrap_or_default()))
-}
-
-fn body_text(headers: &[(String, String)], body: &[u8]) -> Result<String, HttpError> {
-    let chunked = header(headers, "Transfer-Encoding")
-        .is_some_and(|encoding| encoding.eq_ignore_ascii_case("chunked"));
-    let body = if chunked {
-        dechunk(body)?
+    // `ureq` refuses a GET that has a body, even an empty one.
+    if body.is_empty() {
+        run(request.body(()), timeouts)
     } else {
-        body.to_vec()
-    };
-    String::from_utf8(body).map_err(|_| HttpError::Malformed("body is not UTF-8"))
-}
-
-fn dechunk(mut rest: &[u8]) -> Result<Vec<u8>, HttpError> {
-    let mut body = Vec::with_capacity(rest.len());
-    loop {
-        let line_end = rest
-            .windows(2)
-            .position(|window| window == b"\r\n")
-            .ok_or(HttpError::Malformed("chunk size without CRLF"))?;
-        let size = std::str::from_utf8(rest.get(..line_end).unwrap_or_default())
-            .ok()
-            .and_then(|line| line.split(';').next())
-            .and_then(|size| usize::from_str_radix(size.trim(), 16).ok())
-            .ok_or(HttpError::Malformed("bad chunk size"))?;
-        rest = rest.get(line_end + 2..).unwrap_or_default();
-        if size == 0 {
-            return Ok(body);
-        }
-        let chunk = rest
-            .get(..size)
-            .ok_or(HttpError::Malformed("chunk shorter than its size"))?;
-        body.extend_from_slice(chunk);
-        rest = rest
-            .get(size..)
-            .and_then(|after| after.strip_prefix(b"\r\n"))
-            .ok_or(HttpError::Malformed("chunk without CRLF"))?;
+        run(request.body(body), timeouts)
     }
 }
 
-fn parse_headers<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<(String, String)> {
-    lines
-        .filter_map(|line| line.split_once(':'))
-        .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
-        .collect()
-}
-
-fn io_error(err: io::Error) -> HttpError {
-    match err.kind() {
-        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => HttpError::TimedOut,
-        _ => HttpError::Io(err),
-    }
+fn run(
+    request: http::Result<http::Request<impl AsSendBody>>,
+    timeouts: Timeouts,
+) -> Result<Response, HttpError> {
+    let request = AGENT
+        .configure_request(request.map_err(ureq::Error::from)?)
+        .timeout_connect(Some(timeouts.connect))
+        .timeout_per_read(Some(timeouts.io))
+        .timeout_per_write(Some(timeouts.io))
+        .build();
+    let (head, mut body) = AGENT.run(request)?.into_parts();
+    Ok(Response {
+        status: head.status.as_u16(),
+        headers: head.headers,
+        body: body
+            .with_config()
+            .limit(MAX_BYTES as u64)
+            .read_to_string()?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, TcpListener};
-    use std::thread;
+    use std::io::{Read as _, Write as _};
+    use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+    use std::thread::{self, JoinHandle};
+    use std::time::Instant;
 
     use rstest::rstest;
 
     use super::*;
+
+    fn listen() -> (TcpListener, SocketAddrV4) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let SocketAddr::V4(addr) = listener.local_addr().unwrap() else {
+            unreachable!("bound to IPv4")
+        };
+        (listener, addr)
+    }
+
+    /// Answers a request ending in `end` with `raw`, then holds the connection open for `hold`.
+    fn answering(
+        raw: Vec<u8>,
+        end: &'static str,
+        hold: Duration,
+    ) -> (SocketAddrV4, JoinHandle<String>) {
+        let (listener, addr) = listen();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0_u8; 1024];
+            while !request.ends_with(end.as_bytes()) {
+                let read = stream.read(&mut buf).unwrap();
+                assert_ne!(read, 0, "the request ended before {end:?}");
+                request.extend_from_slice(&buf[..read]);
+            }
+            let _ = stream.write_all(&raw);
+            thread::sleep(hold);
+            String::from_utf8(request).unwrap()
+        });
+        (addr, server)
+    }
+
+    fn get(raw: impl Into<Vec<u8>>) -> Result<Response, HttpError> {
+        let (addr, server) = answering(raw.into(), "\r\n\r\n", Duration::ZERO);
+        let response = send(addr, "GET", "/", &[], "", Timeouts::DEFAULT);
+        server.join().unwrap();
+        response
+    }
 
     #[rstest]
     #[case::ok(
@@ -257,12 +184,18 @@ mod tests {
         Some("uuid:x"),
         "hi"
     )]
-    #[case::fault("HTTP/1.1 500 Internal Server Error\r\n\r\n", 500, None, "")]
+    #[case::fault("HTTP/1.1 500 Internal Server Error\r\n\r\nwhy", 500, None, "why")]
     #[case::precondition(
         "HTTP/1.1 412 Precondition Failed\r\nContent-Length: 0\r\n\r\n",
         412,
         None,
         ""
+    )]
+    #[case::chunked(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n<root\r\n3;ext=1\r\n/>\n\r\n0\r\n\r\n",
+        200,
+        None,
+        "<root/>\n"
     )]
     fn responses_parse(
         #[case] raw: &str,
@@ -270,7 +203,7 @@ mod tests {
         #[case] sid: Option<&str>,
         #[case] body: &str,
     ) {
-        let response = parse_response(raw.as_bytes()).unwrap();
+        let response = get(raw).unwrap();
         assert_eq!(
             (
                 response.status,
@@ -282,86 +215,27 @@ mod tests {
     }
 
     #[rstest]
-    #[case::empty("")]
-    #[case::no_end_of_headers("HTTP/1.1 200 OK\r\nCONTENT-LENGTH: 2")]
-    #[case::no_status("garbage\r\n\r\n")]
-    #[case::bad_status("HTTP/1.1 abc OK\r\n\r\n")]
-    fn malformed_responses_are_errors_not_panics(#[case] raw: &str) {
-        assert!(matches!(
-            parse_response(raw.as_bytes()),
-            Err(HttpError::Malformed(_))
-        ));
+    #[case::bad_length(b"HTTP/1.1 200 OK\r\nContent-Length: two\r\n\r\nhi".to_vec())]
+    #[case::bad_chunk(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nab\r\n0\r\n\r\n".to_vec())]
+    #[case::not_utf8(b"HTTP/1.1 200 OK\r\n\r\n\xff".to_vec())]
+    fn malformed_responses_are_errors(#[case] raw: Vec<u8>) {
+        assert!(matches!(get(raw), Err(HttpError::Malformed(_))));
     }
 
     #[test]
-    fn chunked_bodies_are_joined() {
-        let raw = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\n<root\r\n3;ext=1\r\n/>\n\r\n0\r\n\r\n";
-        assert_eq!(parse_response(raw.as_bytes()).unwrap().body, "<root/>\n");
-    }
-
-    #[rstest]
-    #[case::not_hex("zz\r\nab\r\n0\r\n\r\n")]
-    #[case::short_chunk("9\r\nab\r\n0\r\n\r\n")]
-    #[case::no_crlf_after_chunk("2\r\nabXX0\r\n\r\n")]
-    #[case::no_terminating_chunk("2\r\nab\r\n")]
-    #[case::huge_size("ffffffffffffffffff\r\nab\r\n")]
-    fn malformed_chunks_are_errors_not_panics(#[case] body: &str) {
-        let raw = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{body}");
-        assert!(matches!(
-            parse_response(raw.as_bytes()),
-            Err(HttpError::Malformed(_))
-        ));
-    }
-
-    proptest::proptest! {
-        #[test]
-        fn chunking_round_trips(
-            body in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..400),
-            sizes in proptest::collection::vec(1..64_usize, 1..16),
-        ) {
-            let mut chunked = Vec::new();
-            let mut rest = body.as_slice();
-            for size in sizes.iter().cycle() {
-                if rest.is_empty() {
-                    break;
-                }
-                let (chunk, after) = rest.split_at((*size).min(rest.len()));
-                chunked.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-                chunked.extend_from_slice(chunk);
-                chunked.extend_from_slice(b"\r\n");
-                rest = after;
-            }
-            chunked.extend_from_slice(b"0\r\n\r\n");
-            proptest::prop_assert_eq!(dechunk(&chunked).ok(), Some(body));
-        }
-    }
-
-    #[test]
-    fn non_utf8_is_an_error() {
-        assert!(matches!(
-            parse_response(b"HTTP/1.1 200 OK\r\n\r\n\xff"),
-            Err(HttpError::Malformed(_))
-        ));
+    fn an_oversized_response_is_refused() {
+        let mut raw = b"HTTP/1.1 200 OK\r\n\r\n".to_vec();
+        raw.resize(raw.len() + MAX_BYTES + 1, b'a');
+        assert!(matches!(get(raw), Err(HttpError::TooLarge)));
     }
 
     #[test]
     fn reads_a_sized_response_from_a_peer_that_does_not_close() {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let SocketAddr::V4(addr) = listener.local_addr().unwrap() else {
-            unreachable!("bound to IPv4")
-        };
-        let server = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let request = read_request(&mut stream).unwrap();
-            stream
-                .write_all(b"HTTP/1.1 200 OK\r\nCONTENT-LENGTH: 5\r\n\r\nhello")
-                .unwrap();
-            thread::sleep(Duration::from_millis(500));
-            request
-        });
+        let raw = b"HTTP/1.1 200 OK\r\nCONTENT-LENGTH: 5\r\n\r\nhello".to_vec();
+        let (addr, server) = answering(raw, "body", Duration::from_millis(500));
         let response = send(
             addr,
-            "POST",
+            "SUBSCRIBE",
             "/x",
             &[("SOAPACTION", "\"a#b\"")],
             "body",
@@ -370,23 +244,62 @@ mod tests {
         .unwrap();
         assert_eq!(response.body, "hello");
         let request = server.join().unwrap();
-        assert_eq!(
-            (
-                request.method.as_str(),
-                request.path.as_str(),
-                request.body.as_str()
-            ),
-            ("POST", "/x", "body")
+        assert!(
+            request.starts_with("SUBSCRIBE /x HTTP/1.1\r\n"),
+            "{request}"
         );
-        assert_eq!(request.header("soapaction"), Some("\"a#b\""));
+        for header in [
+            "SOAPACTION: \"a#b\"\r\n".to_owned(),
+            format!("Host: {addr}\r\n"),
+        ] {
+            assert!(
+                request.to_lowercase().contains(&header.to_lowercase()),
+                "{request}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_silent_peer_times_out() {
+        let (addr, server) = answering(Vec::new(), "\r\n\r\n", Duration::from_millis(600));
+        let answer = send(
+            addr,
+            "GET",
+            "/",
+            &[],
+            "",
+            Timeouts {
+                io: Duration::from_millis(200),
+                ..Timeouts::DEFAULT
+            },
+        );
+        assert!(matches!(answer, Err(HttpError::TimedOut)), "{answer:?}");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn an_unplugged_player_is_a_connect_error_within_the_connect_timeout() {
+        const NOBODY: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 1400);
+        let connect = Duration::from_millis(200);
+        let started = Instant::now();
+        let answer = send(
+            NOBODY,
+            "GET",
+            "/",
+            &[],
+            "",
+            Timeouts {
+                connect,
+                ..Timeouts::DEFAULT
+            },
+        );
+        assert!(matches!(answer, Err(HttpError::Connect(_))), "{answer:?}");
+        assert!(started.elapsed() < connect * 3, "{:?}", started.elapsed());
     }
 
     #[test]
     fn a_refused_connection_is_a_connect_error() {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let SocketAddr::V4(addr) = listener.local_addr().unwrap() else {
-            unreachable!("bound to IPv4")
-        };
+        let (listener, addr) = listen();
         drop(listener);
         assert!(matches!(
             send(addr, "GET", "/", &[], "", Timeouts::DEFAULT),

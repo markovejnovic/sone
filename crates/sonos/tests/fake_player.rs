@@ -1,13 +1,22 @@
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+use std::convert::Infallible;
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::response::{IntoResponse as _, Response};
+use futures_util::stream;
+use tokio::runtime;
+use tokio::sync::oneshot;
+use tokio::time::sleep;
 
 #[derive(Clone, Copy, Debug)]
 struct Spec {
@@ -93,7 +102,7 @@ pub struct Options {
     pub write_latency: Duration,
     pub slow: Vec<(&'static str, Duration)>,
     pub slow_describe: Vec<(u8, Duration)>,
-    pub subscribe_status: Option<&'static str>,
+    pub subscribe_status: Option<StatusCode>,
     pub ports: Vec<(u8, u16)>,
     pub studio_loft_volume: Option<u8>,
 }
@@ -134,7 +143,7 @@ struct Fixtures {
 
 #[derive(Debug)]
 struct Listening {
-    stop: Arc<AtomicBool>,
+    stop: oneshot::Sender<()>,
     thread: JoinHandle<()>,
 }
 
@@ -178,19 +187,13 @@ impl FakeHousehold {
         let listening = listeners
             .into_iter()
             .map(|(spec, listener)| {
-                let stop = Arc::new(AtomicBool::new(false));
-                let (fixtures, shared, stopping, options) = (
-                    Arc::clone(&fixtures),
-                    Arc::clone(&shared),
-                    Arc::clone(&stop),
-                    Arc::clone(&options),
-                );
-                let thread = thread::spawn(move || {
-                    serve(
-                        spec.octet, &listener, &fixtures, &shared, &stopping, &options,
-                    );
-                });
-                (spec.octet, Listening { stop, thread })
+                let player = Player {
+                    octet: spec.octet,
+                    fixtures: Arc::clone(&fixtures),
+                    shared: Arc::clone(&shared),
+                    options: Arc::clone(&options),
+                };
+                (spec.octet, player.listen(listener))
             })
             .collect();
         Self {
@@ -224,16 +227,16 @@ impl FakeHousehold {
         let Some(listening) = self.listening.remove(&octet) else {
             return;
         };
-        stop(&listening, self.ports[&octet]);
+        stop(listening, self.ports[&octet]);
         self.shared.off.write().unwrap().insert(octet);
     }
 
     pub fn power_off_all(&mut self) {
         let listening = std::mem::take(&mut self.listening);
-        for (octet, listening) in &listening {
-            stop(listening, self.ports[octet]);
+        for (octet, listening) in listening {
+            stop(listening, self.ports[&octet]);
+            self.shared.off.write().unwrap().insert(octet);
         }
-        self.shared.off.write().unwrap().extend(listening.keys());
     }
 
     pub fn hang(&self, octet: u8) {
@@ -301,13 +304,10 @@ impl Drop for FakeHousehold {
     }
 }
 
-fn stop(listening: &Listening, port: u16) {
+fn stop(listening: Listening, port: u16) {
     log::info!("powering off the fake on port {port}");
-    listening.stop.store(true, Ordering::Release);
-    let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, port));
-    while !listening.thread.is_finished() {
-        thread::sleep(Duration::from_millis(1));
-    }
+    drop(listening.stop);
+    listening.thread.join().unwrap();
 }
 
 fn fixture_dir() -> PathBuf {
@@ -486,179 +486,176 @@ fn captured_notifies(dir: &Path, ports: &BTreeMap<u8, u16>) -> HashMap<(u8, Stri
     notifies
 }
 
-fn serve(
+#[derive(Clone)]
+struct Player {
     octet: u8,
-    listener: &TcpListener,
-    fixtures: &Arc<Fixtures>,
-    shared: &Arc<Shared>,
-    stop: &AtomicBool,
-    options: &Arc<Options>,
-) {
-    for stream in listener.incoming() {
-        if stop.load(Ordering::Acquire) {
-            return;
-        }
-        let Ok(stream) = stream else { continue };
-        let (fixtures, shared, options) = (
-            Arc::clone(fixtures),
-            Arc::clone(shared),
-            Arc::clone(options),
-        );
-        thread::spawn(move || handle(octet, stream, &fixtures, &shared, &options));
+    fixtures: Arc<Fixtures>,
+    shared: Arc<Shared>,
+    options: Arc<Options>,
+}
+
+impl Player {
+    fn listen(self, listener: TcpListener) -> Listening {
+        let (stop, stopped) = oneshot::channel();
+        let thread = thread::spawn(move || {
+            let runtime = runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let app = Router::new().fallback(move |method, uri, headers, body| {
+                let player = self.clone();
+                async move { player.handle(method, uri, headers, body).await }
+            });
+            runtime.block_on(async {
+                listener.set_nonblocking(true).unwrap();
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                tokio::select! {
+                    served = axum::serve(listener, app) => served.unwrap(),
+                    _ = stopped => {}
+                }
+            });
+        });
+        Listening { stop, thread }
     }
-}
 
-struct Request {
-    method: String,
-    path: String,
-    headers: Vec<(String, String)>,
-    body: String,
-}
-
-impl Request {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-}
-
-fn read_request(stream: &mut TcpStream) -> Option<Request> {
-    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-    let mut raw = Vec::new();
-    let mut buf = [0_u8; 8192];
-    loop {
-        let read = stream.read(&mut buf).ok()?;
-        if read == 0 {
-            break;
-        }
-        raw.extend_from_slice(&buf[..read]);
-        let text = String::from_utf8_lossy(&raw);
-        let Some((head, body)) = text.split_once("\r\n\r\n") else {
-            continue;
+    async fn handle(&self, method: Method, uri: Uri, headers: HeaderMap, body: String) -> Response {
+        let header = |name| headers.get(name).and_then(|value| value.to_str().ok());
+        let action = header("SOAPACTION")
+            .and_then(|value| value.trim_matches('"').split_once('#'))
+            .map(|(urn, action)| (service_of(urn).to_owned(), action.to_owned()));
+        let recorded = Recorded {
+            player: self.octet,
+            method: method.to_string(),
+            path: uri.path().to_owned(),
+            action: action.as_ref().map(|(_, action)| action.clone()),
+            body: match (method.as_str(), header("SID")) {
+                ("SUBSCRIBE", Some(sid)) => format!("SID: {sid}"),
+                _ => body,
+            },
         };
-        let length = head
-            .lines()
-            .find_map(|line| {
-                line.split_once(':')
-                    .filter(|(key, _)| key.trim().eq_ignore_ascii_case("content-length"))
-            })
-            .and_then(|(_, value)| value.trim().parse::<usize>().ok())
-            .unwrap_or(0);
-        if body.len() >= length {
-            break;
+        self.shared.requests.lock().unwrap().push(recorded.clone());
+        let hung = self.shared.hung.lock().unwrap().contains(&self.octet);
+        if hung {
+            return std::future::pending().await;
+        }
+        match (method.as_str(), action) {
+            ("POST", Some((service, action))) => self.soap(&service, &action, &recorded).await,
+            ("GET", None) if uri.path() == "/xml/device_description.xml" => self.describe().await,
+            ("SUBSCRIBE", None) => self.subscribe(uri.path(), header("SID"), header("CALLBACK")),
+            ("UNSUBSCRIBE", None) => self.unsubscribe(header("SID").unwrap_or_default()),
+            _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
         }
     }
-    let text = String::from_utf8(raw).ok()?;
-    let (head, body) = text.split_once("\r\n\r\n")?;
-    let mut lines = head.split("\r\n");
-    let mut request_line = lines.next()?.split(' ');
-    let (method, path) = (
-        request_line.next()?.to_owned(),
-        request_line.next()?.to_owned(),
-    );
-    let headers = lines
-        .filter_map(|line| line.split_once(':'))
-        .map(|(key, value)| (key.trim().to_owned(), value.trim().to_owned()))
-        .collect();
-    Some(Request {
-        method,
-        path,
-        headers,
-        body: body.to_owned(),
-    })
-}
 
-fn respond(stream: &mut TcpStream, status: &str, headers: &[(&str, &str)], body: &str) {
-    let extra: String = headers
-        .iter()
-        .map(|(name, value)| [*name, ": ", value, "\r\n"].concat())
-        .collect();
-    let response = format!(
-        "HTTP/1.1 {status}\r\nCONTENT-LENGTH: {}\r\nConnection: close\r\n{extra}\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(response.as_bytes());
-}
-
-fn respond_chunked(stream: &mut TcpStream, body: &str) {
-    let mut response = b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".to_vec();
-    for chunk in body.as_bytes().chunks(1000) {
-        response.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        response.extend_from_slice(chunk);
-        response.extend_from_slice(b"\r\n");
-    }
-    response.extend_from_slice(b"0\r\n\r\n");
-    let _ = stream.write_all(&response);
-}
-
-fn handle(
-    octet: u8,
-    mut stream: TcpStream,
-    fixtures: &Fixtures,
-    shared: &Arc<Shared>,
-    options: &Options,
-) {
-    let Some(request) = read_request(&mut stream) else {
-        return;
-    };
-    let action = request
-        .header("SOAPACTION")
-        .and_then(|value| value.trim_matches('"').split_once('#'))
-        .map(|(urn, action)| (service_of(urn).to_owned(), action.to_owned()));
-    let body = match (request.method.as_str(), request.header("SID")) {
-        ("SUBSCRIBE", Some(sid)) => format!("SID: {sid}"),
-        _ => request.body.clone(),
-    };
-    shared.requests.lock().unwrap().push(Recorded {
-        player: octet,
-        method: request.method.clone(),
-        path: request.path.clone(),
-        action: action.as_ref().map(|(_, action)| action.clone()),
-        body,
-    });
-    if shared.hung.lock().unwrap().contains(&octet) {
-        return hold(&mut stream);
-    }
-    match (request.method.as_str(), action) {
-        ("POST", Some((service, action))) => soap(
-            octet,
-            &mut stream,
-            &service,
-            &action,
-            &request,
-            fixtures,
-            options,
-        ),
-        ("GET", None) if request.path == "/xml/device_description.xml" => {
-            if let Some((_, delay)) = options.slow_describe.iter().find(|(o, _)| *o == octet) {
-                thread::sleep(*delay);
-            }
-            respond_chunked(&mut stream, &fixtures.descriptions[&octet]);
+    async fn describe(&self) -> Response {
+        let slow = &self.options.slow_describe;
+        if let Some((_, delay)) = slow.iter().find(|(octet, _)| *octet == self.octet) {
+            sleep(*delay).await;
         }
-        ("SUBSCRIBE", None) => subscribe(octet, &mut stream, &request, fixtures, shared, options),
-        ("UNSUBSCRIBE", None) => {
-            let sid = request.header("SID").unwrap_or_default().to_owned();
-            let mut subscriptions = shared.subscriptions.lock().unwrap();
-            let before = subscriptions.len();
-            subscriptions.retain(|(player, _), live| !(*player == octet && *live == sid));
-            let status = if subscriptions.len() < before {
-                "200 OK"
-            } else {
-                "412 Precondition Failed"
+        let chunks: Vec<Result<Vec<u8>, Infallible>> = self.fixtures.descriptions[&self.octet]
+            .as_bytes()
+            .chunks(1000)
+            .map(|chunk| Ok(chunk.to_vec()))
+            .collect();
+        ([XML], Body::from_stream(stream::iter(chunks))).into_response()
+    }
+
+    async fn soap(&self, service: &str, action: &str, request: &Recorded) -> Response {
+        if let Some((_, delay)) = self.options.slow.iter().find(|(name, _)| *name == action) {
+            sleep(*delay).await;
+        }
+        if let Some((_, code)) = self.options.faults.iter().find(|(name, _)| *name == action) {
+            return xml(StatusCode::INTERNAL_SERVER_ERROR, fault(*code));
+        }
+        if action == "GetZoneGroupState" {
+            return xml(StatusCode::OK, self.fixtures.topology.clone());
+        }
+        if !action.starts_with("Get") {
+            sleep(self.options.write_latency).await;
+            let urn = format!("urn:schemas-upnp-org:service:{service}:1");
+            let out = match action {
+                "SetRelativeVolume" | "SetRelativeGroupVolume" => "<NewVolume>40</NewVolume>",
+                _ => "",
             };
-            drop(subscriptions);
-            respond(&mut stream, status, &[], "");
+            return xml(
+                StatusCode::OK,
+                envelope(&format!(
+                    r#"<u:{action}Response xmlns:u="{urn}">{out}</u:{action}Response>"#
+                )),
+            );
         }
-        _ => respond(&mut stream, "405 Method Not Allowed", &[], ""),
+        let argument = request.arg("Channel").or_else(|| request.arg("EQType"));
+        let reads = &self.fixtures.reads[&self.octet];
+        let captured = argument
+            .and_then(|argument| reads.get(&format!("{service}.{action}({argument})")))
+            .or_else(|| reads.get(&format!("{service}.{action}")))
+            .and_then(|entry| Some((entry[0].as_u64()?, entry[1].as_str()?.to_owned())));
+        match captured {
+            Some((200, body)) => xml(StatusCode::OK, body),
+            Some((_, body)) => xml(StatusCode::INTERNAL_SERVER_ERROR, body),
+            None => xml(StatusCode::INTERNAL_SERVER_ERROR, fault(401)),
+        }
+    }
+
+    fn subscribe(&self, path: &str, sid: Option<&str>, callback: Option<&str>) -> Response {
+        let mut subscriptions = self.shared.subscriptions.lock().unwrap();
+        if let Some(sid) = sid {
+            return if subscriptions.values().any(|live| live == sid) {
+                subscribed(sid)
+            } else {
+                StatusCode::PRECONDITION_FAILED.into_response()
+            };
+        }
+        if let Some(status) = self.options.subscribe_status {
+            return status.into_response();
+        }
+        let Some(callback) = callback.map(|value| value.trim_matches(['<', '>']).to_owned()) else {
+            return StatusCode::PRECONDITION_FAILED.into_response();
+        };
+        let sid = format!(
+            "uuid:FAKE_{}_sub{:010}",
+            self.octet,
+            NEXT_SID.fetch_add(1, Ordering::Relaxed)
+        );
+        subscriptions.insert((self.octet, callback.clone()), sid.clone());
+        drop(subscriptions);
+        let answer = subscribed(&sid);
+        let event = (self.octet, service_of_event_path(path).to_owned());
+        let body = self.fixtures.notifies.get(&event).cloned();
+        if let Some(body) = body.filter(|_| self.options.notify) {
+            let (octet, shared) = (self.octet, Arc::clone(&self.shared));
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(10));
+                let off = shared.off.read().unwrap();
+                if !off.contains(&octet) {
+                    notify(&callback, &sid, &body);
+                }
+                drop(off);
+            });
+        }
+        answer
+    }
+
+    fn unsubscribe(&self, sid: &str) -> Response {
+        let mut subscriptions = self.shared.subscriptions.lock().unwrap();
+        let before = subscriptions.len();
+        subscriptions.retain(|(player, _), live| !(*player == self.octet && live == sid));
+        if subscriptions.len() < before {
+            StatusCode::OK.into_response()
+        } else {
+            StatusCode::PRECONDITION_FAILED.into_response()
+        }
     }
 }
 
-fn hold(stream: &mut TcpStream) {
-    const AT_MOST: Duration = Duration::from_secs(10);
-    let _ = stream.set_read_timeout(Some(AT_MOST));
-    let _ = stream.read(&mut [0_u8; 1]);
+const XML: (&str, &str) = ("Content-Type", "text/xml; charset=\"utf-8\"");
+
+fn xml(status: StatusCode, body: String) -> Response {
+    (status, [XML], body).into_response()
+}
+
+fn subscribed(sid: &str) -> Response {
+    [("SID", sid), ("TIMEOUT", "Second-1800")].into_response()
 }
 
 fn service_of(urn: &str) -> &str {
@@ -677,131 +674,6 @@ fn fault(code: u16) -> String {
     ))
 }
 
-fn soap(
-    octet: u8,
-    stream: &mut TcpStream,
-    service: &str,
-    action: &str,
-    request: &Request,
-    fixtures: &Fixtures,
-    options: &Options,
-) {
-    let xml = [("CONTENT-TYPE", "text/xml; charset=\"utf-8\"")];
-    if let Some((_, delay)) = options.slow.iter().find(|(name, _)| *name == action) {
-        thread::sleep(*delay);
-    }
-    if let Some((_, code)) = options.faults.iter().find(|(name, _)| *name == action) {
-        return respond(stream, "500 Internal Server Error", &xml, &fault(*code));
-    }
-    if action == "GetZoneGroupState" {
-        return respond(stream, "200 OK", &xml, &fixtures.topology);
-    }
-    if !action.starts_with("Get") {
-        thread::sleep(options.write_latency);
-        let urn = format!("urn:schemas-upnp-org:service:{service}:1");
-        let out = match action {
-            "SetRelativeVolume" | "SetRelativeGroupVolume" => "<NewVolume>40</NewVolume>",
-            _ => "",
-        };
-        return respond(
-            stream,
-            "200 OK",
-            &xml,
-            &envelope(&format!(
-                r#"<u:{action}Response xmlns:u="{urn}">{out}</u:{action}Response>"#
-            )),
-        );
-    }
-    let recorded = Recorded {
-        player: octet,
-        method: String::new(),
-        path: String::new(),
-        action: None,
-        body: request.body.clone(),
-    };
-    let argument = recorded.arg("Channel").or_else(|| recorded.arg("EQType"));
-    let reads = &fixtures.reads[&octet];
-    let with_argument = argument.map(|argument| format!("{service}.{action}({argument})"));
-    let captured = with_argument
-        .and_then(|key| reads.get(&key))
-        .or_else(|| reads.get(&format!("{service}.{action}")))
-        .and_then(|entry| Some((entry[0].as_u64()?, entry[1].as_str()?.to_owned())));
-    match captured {
-        Some((200, body)) => respond(stream, "200 OK", &xml, &body),
-        Some((_, body)) => respond(stream, "500 Internal Server Error", &xml, &body),
-        None => respond(stream, "500 Internal Server Error", &xml, &fault(401)),
-    }
-}
-
-fn subscribe(
-    octet: u8,
-    stream: &mut TcpStream,
-    request: &Request,
-    fixtures: &Fixtures,
-    shared: &Arc<Shared>,
-    options: &Options,
-) {
-    if let Some(sid) = request.header("SID") {
-        let live = shared
-            .subscriptions
-            .lock()
-            .unwrap()
-            .values()
-            .any(|live| live == sid);
-        let status = if live {
-            "200 OK"
-        } else {
-            "412 Precondition Failed"
-        };
-        return respond(
-            stream,
-            status,
-            &[("SID", sid), ("TIMEOUT", "Second-1800")],
-            "",
-        );
-    }
-    if let Some(status) = options.subscribe_status {
-        return respond(stream, status, &[], "");
-    }
-    let Some(callback) = request
-        .header("CALLBACK")
-        .map(|value| value.trim_matches(['<', '>']).to_owned())
-    else {
-        return respond(stream, "412 Precondition Failed", &[], "");
-    };
-    let sid = format!(
-        "uuid:FAKE_{octet}_sub{:010}",
-        NEXT_SID.fetch_add(1, Ordering::Relaxed)
-    );
-    shared
-        .subscriptions
-        .lock()
-        .unwrap()
-        .insert((octet, callback.clone()), sid.clone());
-    respond(
-        stream,
-        "200 OK",
-        &[("SID", &sid), ("TIMEOUT", "Second-1800")],
-        "",
-    );
-    if !options.notify {
-        return;
-    }
-    let service = service_of_event_path(&request.path);
-    let Some(body) = fixtures.notifies.get(&(octet, service.to_owned())).cloned() else {
-        return;
-    };
-    let shared = Arc::clone(shared);
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(10));
-        let off = shared.off.read().unwrap();
-        if !off.contains(&octet) {
-            notify(&callback, &sid, &body);
-        }
-        drop(off);
-    });
-}
-
 fn service_of_event_path(path: &str) -> &str {
     path.trim_end_matches("/Event")
         .rsplit('/')
@@ -810,24 +682,23 @@ fn service_of_event_path(path: &str) -> &str {
 }
 
 pub fn notify(callback: &str, sid: &str, body: &str) {
-    let Some(rest) = callback.strip_prefix("http://") else {
-        return;
-    };
-    let Some((authority, path)) = rest.split_once('/') else {
-        return;
-    };
-    let Ok(addr) = authority.parse::<SocketAddr>() else {
-        return;
-    };
-    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(1)) else {
-        return;
-    };
-    let message = format!(
-        "NOTIFY /{path} HTTP/1.1\r\nHOST: {authority}\r\nCONTENT-TYPE: text/xml\r\nCONTENT-LENGTH: {}\r\nNT: upnp:event\r\nNTS: upnp:propchange\r\nSID: {sid}\r\nSEQ: 0\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(message.as_bytes());
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
-    let mut reply = Vec::new();
-    let _ = stream.read_to_end(&mut reply);
+    let request = ureq::http::Request::builder()
+        .method("NOTIFY")
+        .uri(callback)
+        .header("Content-Type", "text/xml")
+        .header("NT", "upnp:event")
+        .header("NTS", "upnp:propchange")
+        .header("SID", sid)
+        .header("SEQ", "0")
+        .body(body)
+        .unwrap();
+    let agent = ureq::Agent::config_builder()
+        .allow_non_standard_methods(true)
+        .proxy(None)
+        .timeout_global(Some(Duration::from_secs(1)))
+        .build()
+        .new_agent();
+    if let Err(err) = agent.run(request) {
+        log::info!("no NOTIFY to {callback}: {err}");
+    }
 }
