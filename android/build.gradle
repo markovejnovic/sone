@@ -28,6 +28,7 @@ android {
     }
 
     sourceSets {
+        main.assets.srcDir '../licenses'
         main.res.srcDir layout.buildDirectory.dir('generated/icons')
         debug.jniLibs.srcDir layout.buildDirectory.dir('rust/debug')
         demo.jniLibs.srcDir layout.buildDirectory.dir('rust/demo')

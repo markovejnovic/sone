@@ -10,6 +10,8 @@ use anyhow::{Context as _, Result, bail, ensure};
 use apple::Target;
 use xshell::{Cmd, Shell};
 
+const NOTICES: &str = "licenses/THIRD_PARTY_NOTICES.txt";
+
 const USAGE: &str = "cargo mac
 cargo linux
 cargo windows
