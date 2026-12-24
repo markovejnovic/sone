@@ -1,7 +1,8 @@
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::SocketAddrV4;
 
 use log::warn;
 use roxmltree::Node;
+use url::{Host, Url};
 
 use crate::model::{GroupId, PlayerId, RoomId};
 
@@ -199,14 +200,11 @@ fn room(
 }
 
 pub fn location_addr(location: &str) -> Option<SocketAddrV4> {
-    let authority = location.strip_prefix("http://")?.split('/').next()?;
-    match authority.split_once(':') {
-        Some((host, port)) => Some(SocketAddrV4::new(host.parse().ok()?, port.parse().ok()?)),
-        None => Some(SocketAddrV4::new(
-            authority.parse::<Ipv4Addr>().ok()?,
-            UPNP_PORT,
-        )),
-    }
+    let url = Url::parse(location).ok()?;
+    let Some(Host::Ipv4(ip)) = url.host().filter(|_| url.scheme() == "http") else {
+        return None;
+    };
+    Some(SocketAddrV4::new(ip, url.port().unwrap_or(UPNP_PORT)))
 }
 
 #[cfg(test)]

@@ -42,6 +42,7 @@ simple-easing = "1.1.2"
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "2.0.21"
 unicase = "2.10.0"
+url = "2.5.9"
 walkdir = "2.5.1"
 
 [workspace.lints.rust]
