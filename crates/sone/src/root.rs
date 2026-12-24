@@ -8,7 +8,6 @@ use gpui::{
 };
 use jiff::tz::TimeZone;
 use sone_kit::{
-    mac::{self, WakeObserver},
     memory, persist,
     vm::{Intent, Vm},
 };
@@ -53,7 +52,6 @@ struct Live {
     trace_ready: Option<Instant>,
     timer: Option<(Instant, Task<()>)>,
     _updates: Option<Task<()>>,
-    _wake: Option<(WakeObserver, Task<()>)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -190,7 +188,6 @@ impl Live {
                 ..HouseholdState::discovering()
             }
         };
-        let wake = household.is_some().then(|| watch_wake(cx));
         let updates = updates.map(|updates| {
             cx.spawn_in(window, async move |this, cx| {
                 while let Ok(update) = updates.recv_async().await {
@@ -205,7 +202,18 @@ impl Live {
                 }
             })
         });
+        let root = cx.weak_entity();
         let subscriptions = vec![
+            cx.on_system_wake(move |cx| {
+                let told = root.update(cx, |root, _| {
+                    if let Content::Live(live) = &root.content {
+                        live.woke();
+                    }
+                });
+                if told.is_err() {
+                    log::debug!("the computer woke after the window closed");
+                }
+            }),
             cx.observe_window_activation(window, |root, window, cx| {
                 if let Content::Live(live) = &mut root.content {
                     live.report_activity(window);
@@ -237,7 +245,6 @@ impl Live {
             trace_ready: timing.trace.then_some(timing.started),
             timer: None,
             _updates: updates,
-            _wake: wake,
             _subscriptions: subscriptions,
         };
         live.report_activity(window);
@@ -253,7 +260,7 @@ impl Live {
     }
 
     fn woke(&self) {
-        log::info!("the Mac woke; checking the household");
+        log::info!("the computer woke; checking the household");
         if let Some(household) = &self.household {
             household.send(Command::Resync);
         }
@@ -383,28 +390,6 @@ impl Live {
         self.arm(cx);
         cx.notify();
     }
-}
-
-fn watch_wake(cx: &Context<Root>) -> (WakeObserver, Task<()>) {
-    let (woke, wakes) = flume::unbounded();
-    let observer = mac::on_wake(move || {
-        if woke.send(()).is_err() {
-            log::debug!("the Mac woke after the household stopped listening");
-        }
-    });
-    let task = cx.spawn(async move |this, cx| {
-        while wakes.recv_async().await.is_ok() {
-            let told = this.update(cx, |root, _| {
-                if let Content::Live(live) = &root.content {
-                    live.woke();
-                }
-            });
-            if told.is_err() {
-                break;
-            }
-        }
-    });
-    (observer, task)
 }
 
 fn rooms_read(state: &HouseholdState) -> String {

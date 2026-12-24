@@ -5766,7 +5766,6 @@ version = "1.0.0"
 dependencies = [
  "atomic-write-file",
  "bitflags",
- "block2 0.6.2",
  "derive_more",
  "dirs 6.0.0",
  "gpui",

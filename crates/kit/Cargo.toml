@@ -31,7 +31,6 @@ gpui = { package = "pgpui", version = "=0.3.0-pled.2", default-features = false 
 gpui_platform = { package = "pgpui-platform", version = "=0.3.0-pled.2", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-block2.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true

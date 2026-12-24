@@ -17,12 +17,3 @@ impl fmt::Display for Report {
 pub const fn report(_window: &Window) -> Option<Report> {
     None
 }
-
-pub fn on_wake(woke: impl Fn() + Send + 'static) -> WakeObserver {
-    drop(woke);
-    WakeObserver
-}
-
-#[must_use = "dropping the observer stops the wake calls"]
-#[derive(Debug)]
-pub struct WakeObserver;

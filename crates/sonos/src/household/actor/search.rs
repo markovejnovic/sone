@@ -29,7 +29,7 @@ pub enum Search {
     Asked,
     #[display("asked to resync")]
     Resync,
-    #[display("the Mac slept for about {} s", _0.as_secs())]
+    #[display("the computer slept for about {} s", _0.as_secs())]
     Slept(Duration),
     #[display(
         "the local address towards the household went from {} to {}",
