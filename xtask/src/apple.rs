@@ -17,67 +17,120 @@ pub enum Target {
     AppStore,
 }
 
-pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
-    let (sdk, triple, subdir) = match target {
-        Target::Mac => ("macosx", None, ""),
-        Target::Simulator => ("iphonesimulator", Some("aarch64-apple-ios-sim"), "ios"),
-        Target::Device => ("iphoneos", Some("aarch64-apple-ios"), "ios-device"),
-        Target::AppStore => ("iphoneos", Some("aarch64-apple-ios"), "ios-appstore"),
-    };
-    if let Some(xcode) = env::var_os("XCODE") {
-        sh.set_var(
-            "DEVELOPER_DIR",
-            Path::new(&xcode).join("Contents/Developer"),
-        );
-    } else if env::var_os("DEVELOPER_DIR").is_none() {
-        sh.set_var(
-            "DEVELOPER_DIR",
-            "/Applications/Xcode.app/Contents/Developer",
-        );
+/// An SDK, and what the tools that take one want to know about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Platform {
+    MacOs,
+    IPhoneSimulator,
+    IPhoneOs,
+}
+
+impl Target {
+    const fn platform(self) -> Platform {
+        match self {
+            Self::Mac => Platform::MacOs,
+            Self::Simulator => Platform::IPhoneSimulator,
+            Self::Device | Self::AppStore => Platform::IPhoneOs,
+        }
     }
 
-    let signing = match target {
-        Target::Mac => Signing::Mac,
-        Target::Simulator => Signing::Simulator,
-        Target::Device | Target::AppStore => Signing::from_profile(sh)?,
-    };
-    let mac = target == Target::Mac;
-    let (source, device, minimum_key) = if mac {
-        ("assets/macos/Info.plist", "mac", "LSMinimumSystemVersion")
-    } else {
-        ("assets/ios/Info.plist", "iphone", "MinimumOSVersion")
-    };
-    let mut info = dictionary(source)?;
+    /// Where the bundle goes, below the Cargo target directory.
+    const fn out_dir(self) -> &'static str {
+        match self {
+            Self::Mac => "",
+            Self::Simulator => "ios",
+            Self::Device => "ios-device",
+            Self::AppStore => "ios-appstore",
+        }
+    }
+
+    fn signing(self, sh: &Shell) -> Result<Signing> {
+        match self {
+            Self::Mac => Ok(Signing::Mac),
+            Self::Simulator => Ok(Signing::Simulator),
+            Self::Device | Self::AppStore => Signing::from_profile(sh),
+        }
+    }
+}
+
+impl Platform {
+    const fn sdk(self) -> &'static str {
+        match self {
+            Self::MacOs => "macosx",
+            Self::IPhoneSimulator => "iphonesimulator",
+            Self::IPhoneOs => "iphoneos",
+        }
+    }
+
+    /// The Rust target, unless it is the one Cargo builds for anyway.
+    const fn triple(self) -> Option<&'static str> {
+        match self {
+            Self::MacOs => None,
+            Self::IPhoneSimulator => Some("aarch64-apple-ios-sim"),
+            Self::IPhoneOs => Some("aarch64-apple-ios"),
+        }
+    }
+
+    const fn info_plist(self) -> &'static str {
+        match self {
+            Self::MacOs => "assets/macos/Info.plist",
+            Self::IPhoneSimulator | Self::IPhoneOs => "assets/ios/Info.plist",
+        }
+    }
+
+    const fn minimum_version_key(self) -> &'static str {
+        match self {
+            Self::MacOs => "LSMinimumSystemVersion",
+            Self::IPhoneSimulator | Self::IPhoneOs => "MinimumOSVersion",
+        }
+    }
+
+    const fn device(self) -> &'static str {
+        match self {
+            Self::MacOs => "mac",
+            Self::IPhoneSimulator | Self::IPhoneOs => "iphone",
+        }
+    }
+
+    /// The name `CFBundleSupportedPlatforms` lists it by.
+    const fn bundle_name(self) -> &'static str {
+        match self {
+            Self::MacOs => "MacOSX",
+            Self::IPhoneSimulator => "iPhoneSimulator",
+            Self::IPhoneOs => "iPhoneOS",
+        }
+    }
+}
+
+/// Where the parts of an app go.
+#[derive(Debug)]
+struct Layout {
+    contents: PathBuf,
+    resources: PathBuf,
+}
+
+pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
+    let platform = target.platform();
+    let sdk = platform.sdk();
+    let device = platform.device();
+    choose_xcode(sh);
+    let signing = target.signing(sh)?;
+    let mut info = dictionary(platform.info_plist())?;
     let minimum = info
-        .get(minimum_key)
+        .get(platform.minimum_version_key())
         .and_then(Value::as_string)
-        .context(minimum_key)?;
-    if !mac {
+        .context(platform.minimum_version_key())?;
+    if platform != Platform::MacOs {
         sh.set_var("IPHONEOS_DEPLOYMENT_TARGET", minimum);
     }
-    let binary = build(sh, triple)?;
-    let root = binary
-        .ancestors()
-        .nth(if mac { 2 } else { 3 })
-        .context("Cargo target directory")?;
-    let out = sh.create_dir(root.join(subdir))?;
+    let Built { binary, target_dir } = build(sh, platform)?;
+    let out = sh.create_dir(target_dir.join(target.out_dir()))?;
     let staging = tempfile::tempdir_in(&out)?;
     let app = staging.path().join("Payload/Sone.app");
-    let (contents, resources) = if mac {
-        let contents = app.join("Contents");
-        let bin = sh.create_dir(contents.join("MacOS"))?;
-        fs::copy(binary, bin.join("Sone"))?;
-        let resources = sh.create_dir(contents.join("Resources"))?;
-        (contents, resources)
-    } else {
-        sh.create_dir(&app)?;
-        fs::copy(binary, app.join("Sone"))?;
-        fs::copy(
-            "assets/PrivacyInfo.xcprivacy",
-            app.join("PrivacyInfo.xcprivacy"),
-        )?;
-        (app.clone(), app.clone())
-    };
+    let Layout {
+        contents,
+        resources,
+    } = lay_out(sh, platform, &app, &binary)?;
 
     let icons = staging.path().join("icons.plist");
     run(cmd!(
@@ -95,8 +148,8 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
         .unwrap_or_else(|| version.into());
     info.insert("CFBundleShortVersionString".into(), version.into());
     info.insert("CFBundleVersion".into(), number.into());
-    if !mac {
-        ios_metadata(sh, &mut info, sdk)?;
+    if platform != Platform::MacOs {
+        ios_metadata(sh, &mut info, platform)?;
     }
     let plist = contents.join("Info.plist");
     Value::Dictionary(info).to_file_xml(&plist)?;
@@ -104,24 +157,70 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
 
     signing.sign(sh, &app, staging.path())?;
 
-    if target == Target::AppStore {
-        let _dir = sh.push_dir(staging.path());
-        cmd!(sh, "zip -qry Sone.ipa Payload").run()?;
-        fs::rename(staging.path().join("Sone.ipa"), out.join("Sone.ipa"))?;
-    }
+    let ipa = match target {
+        Target::AppStore => Some(archive(sh, staging.path(), &out)?),
+        Target::Mac | Target::Simulator | Target::Device => None,
+    };
     let dest = out.join("Sone.app");
     sh.remove_path(&dest)?;
     fs::rename(app, &dest)?;
-    Ok(if target == Target::AppStore {
-        out.join("Sone.ipa")
-    } else {
-        dest
+    Ok(ipa.unwrap_or(dest))
+}
+
+fn choose_xcode(sh: &Shell) {
+    if let Some(xcode) = env::var_os("XCODE") {
+        sh.set_var(
+            "DEVELOPER_DIR",
+            Path::new(&xcode).join("Contents/Developer"),
+        );
+    } else if env::var_os("DEVELOPER_DIR").is_none() {
+        sh.set_var(
+            "DEVELOPER_DIR",
+            "/Applications/Xcode.app/Contents/Developer",
+        );
+    }
+}
+
+fn lay_out(sh: &Shell, platform: Platform, app: &Path, binary: &Path) -> Result<Layout> {
+    if platform == Platform::MacOs {
+        let contents = app.join("Contents");
+        let bin = sh.create_dir(contents.join("MacOS"))?;
+        fs::copy(binary, bin.join("Sone"))?;
+        let resources = sh.create_dir(contents.join("Resources"))?;
+        return Ok(Layout {
+            contents,
+            resources,
+        });
+    }
+    sh.create_dir(app)?;
+    fs::copy(binary, app.join("Sone"))?;
+    fs::copy(
+        "assets/PrivacyInfo.xcprivacy",
+        app.join("PrivacyInfo.xcprivacy"),
+    )?;
+    Ok(Layout {
+        contents: app.to_owned(),
+        resources: app.to_owned(),
     })
 }
 
-fn build(sh: &Shell, triple: Option<&str>) -> Result<PathBuf> {
+fn archive(sh: &Shell, staging: &Path, out: &Path) -> Result<PathBuf> {
+    let _dir = sh.push_dir(staging);
+    cmd!(sh, "zip -qry Sone.ipa Payload").run()?;
+    let ipa = out.join("Sone.ipa");
+    fs::rename(staging.join("Sone.ipa"), &ipa)?;
+    Ok(ipa)
+}
+
+#[derive(Debug)]
+struct Built {
+    binary: PathBuf,
+    target_dir: PathBuf,
+}
+
+fn build(sh: &Shell, platform: Platform) -> Result<Built> {
     let cargo = sh.var_os("CARGO").context("run with cargo xtask")?;
-    let target = triple.map(|arch| format!("--target={arch}"));
+    let target = platform.triple().map(|triple| format!("--target={triple}"));
     let messages = cmd!(
         sh,
         "{cargo} build --release --locked -p sone --bin sone
@@ -134,7 +233,15 @@ fn build(sh: &Shell, triple: Option<&str>) -> Result<PathBuf> {
             && msg["target"]["name"] == "sone"
             && let Some(path) = msg["executable"].as_str()
         {
-            return Ok(path.into());
+            let binary = PathBuf::from(path);
+            // `<target>/release/sone`, with the triple before `release` when there is one.
+            let depth = if platform.triple().is_some() { 3 } else { 2 };
+            let target_dir = binary
+                .ancestors()
+                .nth(depth)
+                .context("Cargo target directory")?
+                .to_owned();
+            return Ok(Built { binary, target_dir });
         }
     }
     bail!("Cargo did not produce a Sone executable")
@@ -146,12 +253,8 @@ fn dictionary(path: impl AsRef<Path>) -> Result<Dictionary> {
         .context("expected a plist dictionary")
 }
 
-fn ios_metadata(sh: &Shell, info: &mut Dictionary, sdk: &str) -> Result<()> {
-    let platform = if sdk == "iphoneos" {
-        "iPhoneOS"
-    } else {
-        "iPhoneSimulator"
-    };
+fn ios_metadata(sh: &Shell, info: &mut Dictionary, platform: Platform) -> Result<()> {
+    let sdk = platform.sdk();
     let xcode = cmd!(sh, "xcodebuild -version").read()?;
     let (version, build) = xcode
         .strip_prefix("Xcode ")
@@ -168,7 +271,7 @@ fn ios_metadata(sh: &Shell, info: &mut Dictionary, sdk: &str) -> Result<()> {
     let sdk_build = cmd!(sh, "xcrun --sdk {sdk} --show-sdk-build-version").read()?;
     info.insert(
         "CFBundleSupportedPlatforms".into(),
-        vec![platform.into()].into(),
+        vec![platform.bundle_name().into()].into(),
     );
     info.insert(
         "BuildMachineOSBuild".into(),
@@ -184,6 +287,7 @@ fn ios_metadata(sh: &Shell, info: &mut Dictionary, sdk: &str) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug)]
 enum Signing {
     Mac,
     Simulator,
