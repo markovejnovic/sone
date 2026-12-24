@@ -1,3 +1,4 @@
+// Modified by Sone to build without the upstream readme.
 #![doc = env!("CARGO_PKG_NAME")]
 #![warn(missing_docs)]
 #![allow(clippy::type_complexity)] // Not useful, GPUI makes heavy use of callbacks

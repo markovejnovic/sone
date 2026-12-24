@@ -22,7 +22,9 @@ pub fn linux(sh: &Shell) -> Result<PathBuf> {
     let bin = sh.create_dir(root.join("bin"))?;
     let applications = sh.create_dir(root.join("share/applications"))?;
     let icons = sh.create_dir(root.join("share/icons/hicolor/512x512/apps"))?;
+    let docs = sh.create_dir(root.join("share/doc/sone"))?;
     sh.copy_file(binary, bin)?;
+    sh.copy_file(crate::NOTICES, docs)?;
     sh.copy_file(format!("assets/linux/{APP_ID}.desktop"), applications)?;
     sh.copy_file(format!("assets/linux/{APP_ID}.png"), icons)?;
     let archive = target_dir.join(format!("Sone-linux-{}.tar.gz", env::consts::ARCH));

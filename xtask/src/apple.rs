@@ -134,6 +134,7 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
         contents,
         resources,
     } = lay_out(sh, platform, &app, &binary)?;
+    sh.copy_file(crate::NOTICES, &resources)?;
 
     let icons = staging.path().join("icons.plist");
     run(cmd!(

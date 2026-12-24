@@ -180,7 +180,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, linux, windows, macos, ios]
+    needs: [check, linux, windows, macos, ios, testflight]
     runs-on: macos-26
     permissions:
       contents: write
@@ -200,7 +200,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(Sone-macos.zip Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip)
+          cp licenses/THIRD_PARTY_NOTICES.txt .
+          files=(Sone-macos.zip Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip THIRD_PARTY_NOTICES.txt)
           shasum -a 256 "${files[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS \
             --title "Sone $GITHUB_REF_NAME" --generate-notes \
