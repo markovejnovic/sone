@@ -43,27 +43,22 @@
               }
             }
           ],
-          "fill-specializations" : [
-            {
-              "idiom" : "macOS",
-              "value" : {
-                "linear-gradient" : [
-                  "extended-srgb:0.83922,0.83922,0.84706,1.00000",
-                  "extended-srgb:0.67059,0.67059,0.69020,1.00000"
-                ],
-                "orientation" : {
-                  "start" : {
-                    "x" : 0.5,
-                    "y" : 0
-                  },
-                  "stop" : {
-                    "x" : 0.5,
-                    "y" : 1
-                  }
-                }
+          "fill" : {
+            "linear-gradient" : [
+              "extended-srgb:0.83922,0.83922,0.84706,1.00000",
+              "extended-srgb:0.67059,0.67059,0.69020,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.5,
+                "y" : 0
+              },
+              "stop" : {
+                "x" : 0.5,
+                "y" : 1
               }
             }
-          ]
+          }
         }
       ],
       "name" : "Layers",
