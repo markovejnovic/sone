@@ -252,6 +252,8 @@ impl Actor {
             self.described(now);
         }
         if refound {
+            // `resync` passes over the rooms that are down, which may be back as well.
+            self.reach.probe_down(now);
             self.resync(&read);
         }
     }

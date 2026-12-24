@@ -170,12 +170,6 @@ fn a_lost_household_is_searched_for_and_reported_missing() {
         target: Target::Room(room(LIBRARY_ID)),
         change: VolumeChange::Step(VolumeStep(1)),
     });
-    let all_down = |state: &HouseholdState| {
-        state
-            .rooms
-            .iter()
-            .all(|room| matches!(room.reach, Reach::Unreachable { .. }))
-    };
     run.eventually(
         Duration::from_secs(5),
         "a search for the lost rooms",
@@ -192,6 +186,13 @@ fn a_lost_household_is_searched_for_and_reported_missing() {
     );
 }
 
+fn all_down(state: &HouseholdState) -> bool {
+    state
+        .rooms
+        .iter()
+        .all(|room| matches!(room.reach, Reach::Unreachable { .. }))
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Layout {
     Moved,
@@ -201,7 +202,10 @@ enum Layout {
 #[rstest]
 #[case::moved(Layout::Moved)]
 #[case::reshuffled(Layout::Reshuffled)]
-fn players_found_at_new_addresses_are_read_and_subscribed_there(#[case] layout: Layout) {
+fn players_found_at_new_addresses_are_read_and_subscribed_there(
+    #[case] layout: Layout,
+    #[values(false, true)] missed: bool,
+) {
     let mut run = Run::start(
         Writes::Live,
         Options {
@@ -211,27 +215,6 @@ fn players_found_at_new_addresses_are_read_and_subscribed_there(#[case] layout: 
     );
     run.ready();
     run.live();
-    let (library, gallery, studio_loft) = (
-        run.fake.port(LIBRARY),
-        run.fake.port(GALLERY),
-        run.fake.port(STUDIO_LOFT),
-    );
-    let ports = match layout {
-        Layout::Moved => vec![(LIBRARY, library)],
-        Layout::Reshuffled => vec![
-            (LIBRARY, library),
-            (STUDIO_LOFT, gallery),
-            (GALLERY, studio_loft),
-        ],
-    };
-    run.fake.power_off_all();
-    run.fake = FakeHousehold::start(Options {
-        notify: true,
-        ports,
-        studio_loft_volume: Some(12),
-        ..Options::default()
-    });
-    run.send(Command::Rediscover);
     let full: Capabilities = vec![
         (
             "Gallery".to_owned(),
@@ -249,6 +232,42 @@ fn players_found_at_new_addresses_are_read_and_subscribed_there(#[case] layout: 
             Some((true, false, false)),
         ),
     ];
+    run.eventually(Duration::from_secs(5), "every room read", |state| {
+        capabilities(state) == full
+    });
+    wait_until(
+        Duration::from_secs(2),
+        "the first ten subscriptions",
+        || run.fake.active_subscriptions() == 10,
+    );
+    let (library, gallery, studio_loft) = (
+        run.fake.port(LIBRARY),
+        run.fake.port(GALLERY),
+        run.fake.port(STUDIO_LOFT),
+    );
+    let ports = match layout {
+        Layout::Moved => vec![(LIBRARY, library)],
+        Layout::Reshuffled => vec![
+            (LIBRARY, library),
+            (STUDIO_LOFT, gallery),
+            (GALLERY, studio_loft),
+        ],
+    };
+    run.fake.power_off_all();
+    if missed {
+        run.send(Command::Volume {
+            target: Target::Room(room(LIBRARY_ID)),
+            change: VolumeChange::Step(VolumeStep(1)),
+        });
+        run.eventually(Duration::from_secs(5), "every room unreachable", all_down);
+    }
+    run.fake = FakeHousehold::start(Options {
+        notify: true,
+        ports,
+        studio_loft_volume: Some(12),
+        ..Options::default()
+    });
+    run.send(Command::Rediscover);
     let expected = vec![
         ("Gallery".to_owned(), Some(24)),
         ("Library".to_owned(), Some(18)),

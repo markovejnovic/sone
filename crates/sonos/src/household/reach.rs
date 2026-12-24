@@ -78,6 +78,13 @@ impl Reachability {
         }
     }
 
+    /// Makes every room that is down due for a probe.
+    pub fn probe_down(&mut self, now: Instant) {
+        for reach in self.rooms.values_mut().filter(|reach| reach.down.is_some()) {
+            reach.probe_at = Some(now);
+        }
+    }
+
     pub fn due_probes(&mut self, now: Instant) -> Vec<RoomId> {
         let mut due = Vec::new();
         for (room, reach) in &mut self.rooms {
