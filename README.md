@@ -1,6 +1,6 @@
 # Sone
 
-A lightweight Sonos remote for Mac, iPhone, and Android.
+A lightweight Sonos remote for Mac, Windows, Linux, iPhone, and Android.
 
 Sone talks directly to your speakers over your local network. No Sonos sign-in
 required!
@@ -28,6 +28,27 @@ You'll need a Mac with Apple silicon running macOS 14 or later.
 3. Unzip it, drag **Sone** into **Applications**, and open it.
 
 <!-- TODO Add the Mac App Store link when Sone is listed. -->
+
+### Windows
+
+You'll need 64-bit Windows 10 or 11. Download `Sone-windows.exe` from
+[GitHub Releases](https://github.com/markovejnovic/sone/releases) and open it.
+Sone isn't signed, so Windows may ask you to confirm: select **More info**,
+then **Run anyway**. If Windows Firewall asks, allow access on private networks.
+
+### Linux
+
+You'll need a 64-bit Intel or AMD computer with a Vulkan or OpenGL driver, and
+Ubuntu 24.04, Debian 13, Fedora 40, or anything newer. Download
+`Sone-linux-x86_64.tar.gz` from
+[GitHub Releases](https://github.com/markovejnovic/sone/releases) and unpack it:
+
+```sh
+mkdir -p ~/.local
+tar -xzf Sone-linux-x86_64.tar.gz -C ~/.local
+```
+
+Open **Sone** from your apps. If it isn't there, log out and back in.
 
 ### iPhone
 
@@ -59,6 +80,21 @@ macOS 15.6 or later. Open Xcode once to finish setup.
 | --- | --- | --- |
 | Mac | `cargo mac` | `target/Sone.app` |
 | iPhone Simulator | `cargo ios` | `target/ios/Sone.app` |
+
+Build for **Windows** on Windows, with
+[Rust](https://rustup.rs) and the **Desktop development with C++** workload of
+Visual Studio 2022 or its Build Tools. Build for **Linux** on Linux; on Ubuntu
+or Debian, install the libraries first:
+
+```sh
+sudo apt install build-essential pkg-config libfontconfig-dev libwayland-dev \
+  libx11-xcb-dev libxkbcommon-x11-dev
+```
+
+| Target | Build command | Output |
+| --- | --- | --- |
+| Windows | `cargo windows` | `target/Sone-windows.exe` |
+| Linux | `cargo linux` | `target/Sone-linux-x86_64.tar.gz` |
 
 **Android** builds use JDK 17, Gradle 8.11.1, Android SDK 36, Build Tools
 35.0.0, and NDK 29.0.14206865. Set `ANDROID_HOME` to your SDK folder.

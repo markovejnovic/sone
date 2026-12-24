@@ -20,6 +20,7 @@ bitflags = "2.13.2"
 crossbeam-channel = "0.5.17"
 derive_more = { version = "2.1.1", default-features = false, features = ["debug", "display", "from", "not", "try_into"] }
 dirs = "6.0.0"
+embed-resource = "3.0.12"
 env_logger = "0.11.13"
 flume = { version = "0.12.0", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }

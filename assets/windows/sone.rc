@@ -1,0 +1,22 @@
+// gpui takes the window's icon from resource 1.
+1 ICON "Sone.ico"
+
+1 VERSIONINFO
+FILEVERSION SONE_VERSION
+PRODUCTVERSION SONE_VERSION
+FILEOS 0x40004 // VOS_NT_WINDOWS32
+FILETYPE 1 // VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Sone"
+      VALUE "ProductName", "Sone"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

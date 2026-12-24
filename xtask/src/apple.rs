@@ -7,7 +7,10 @@ use anyhow::{Context as _, Result, bail};
 use plist::{Dictionary, Value};
 use xshell::{Shell, cmd};
 
-use crate::run;
+use crate::{
+    cargo::{Built, build},
+    run,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -123,7 +126,7 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
     if platform != Platform::MacOs {
         sh.set_var("IPHONEOS_DEPLOYMENT_TARGET", minimum);
     }
-    let Built { binary, target_dir } = build(sh, platform)?;
+    let Built { binary, target_dir } = build(sh, platform.triple())?;
     let out = sh.create_dir(target_dir.join(target.out_dir()))?;
     let staging = tempfile::tempdir_in(&out)?;
     let app = staging.path().join("Payload/Sone.app");
@@ -211,41 +214,6 @@ fn archive(sh: &Shell, staging: &Path, out: &Path) -> Result<PathBuf> {
     let ipa = out.join("Sone.ipa");
     fs::rename(staging.join("Sone.ipa"), &ipa)?;
     Ok(ipa)
-}
-
-#[derive(Debug)]
-struct Built {
-    binary: PathBuf,
-    target_dir: PathBuf,
-}
-
-fn build(sh: &Shell, platform: Platform) -> Result<Built> {
-    let cargo = sh.var_os("CARGO").context("run with cargo xtask")?;
-    let target = platform.triple().map(|triple| format!("--target={triple}"));
-    let messages = cmd!(
-        sh,
-        "{cargo} build --release --locked -p sone --bin sone
-        --message-format=json-render-diagnostics {target...}"
-    )
-    .read()?;
-    for line in messages.lines().rev() {
-        let msg: serde_json::Value = serde_json::from_str(line)?;
-        if msg["reason"] == "compiler-artifact"
-            && msg["target"]["name"] == "sone"
-            && let Some(path) = msg["executable"].as_str()
-        {
-            let binary = PathBuf::from(path);
-            // `<target>/release/sone`, with the triple before `release` when there is one.
-            let depth = if platform.triple().is_some() { 3 } else { 2 };
-            let target_dir = binary
-                .ancestors()
-                .nth(depth)
-                .context("Cargo target directory")?
-                .to_owned();
-            return Ok(Built { binary, target_dir });
-        }
-    }
-    bail!("Cargo did not produce a Sone executable")
 }
 
 fn dictionary(path: impl AsRef<Path>) -> Result<Dictionary> {

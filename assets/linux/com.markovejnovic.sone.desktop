@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sone
+Comment=Remote for the Sonos speakers on this network
+Exec=sone
+Icon=com.markovejnovic.sone
+Categories=AudioVideo;Audio;
+Keywords=Sonos;speaker;volume;
+StartupWMClass=com.markovejnovic.sone

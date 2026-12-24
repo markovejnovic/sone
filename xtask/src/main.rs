@@ -1,5 +1,7 @@
 mod android;
 mod apple;
+mod cargo;
+mod desktop;
 
 use std::{env, io, io::Write as _, path::Path, process::Command};
 
@@ -9,6 +11,8 @@ use apple::Target;
 use xshell::{Cmd, Shell};
 
 const USAGE: &str = "cargo mac
+cargo linux
+cargo windows
 cargo ios [simulator|device|appstore]
 cargo android [debug|demo|release]";
 
@@ -22,13 +26,20 @@ fn main() -> Result<()> {
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     let output = match args.as_slice() {
         ["mac"] => apple::bundle(&sh, Target::Mac)?,
+        ["linux"] => desktop::linux(&sh)?,
+        ["windows"] => desktop::windows(&sh)?,
         ["ios"] | ["ios", "simulator"] => apple::bundle(&sh, Target::Simulator)?,
         ["ios", "device"] => apple::bundle(&sh, Target::Device)?,
         ["ios", "appstore"] => apple::bundle(&sh, Target::AppStore)?,
         ["android"] | ["android", "debug"] => android::package(&sh, Variant::Debug)?,
         ["android", "demo"] => android::package(&sh, Variant::Demo)?,
         ["android", "release"] => android::package(&sh, Variant::Release)?,
-        [] | ["--help" | "-h"] | ["mac" | "ios" | "android", "--help" | "-h"] => {
+        []
+        | ["--help" | "-h"]
+        | [
+            "mac" | "linux" | "windows" | "ios" | "android",
+            "--help" | "-h",
+        ] => {
             writeln!(io::stdout(), "{USAGE}")?;
             return Ok(());
         }

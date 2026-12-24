@@ -6076,6 +6076,7 @@ name = "sone"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "embed-resource",
  "env_logger",
  "flume",
  "gpui",

@@ -1,5 +1,11 @@
 [alias]
 xtask = "run --quiet --locked -p xtask --"
 mac = "xtask mac"
+linux = "xtask linux"
+windows = "xtask windows"
 ios = "xtask ios"
 android = "xtask android"
+
+# Sone.exe is a single file, and a fresh Windows has no vcruntime140.dll.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
