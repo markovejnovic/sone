@@ -71,7 +71,7 @@ mod tests {
     use crate::model::PlayerId;
 
     fn room(id: &str) -> RoomId {
-        RoomId::new(PlayerId::new(format!("RINCON_{id}")).unwrap())
+        RoomId::new(PlayerId::try_new(format!("RINCON_{id}")).unwrap())
     }
 
     #[rstest]

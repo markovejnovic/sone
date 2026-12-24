@@ -661,7 +661,7 @@ mod tests {
     use super::*;
 
     fn set(v: u8) -> Write {
-        Write::Volume(Change::Set(Volume::new(v).unwrap()))
+        Write::Volume(Change::Set(Volume::try_new(v).unwrap()))
     }
 
     #[rstest]

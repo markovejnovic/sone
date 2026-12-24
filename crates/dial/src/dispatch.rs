@@ -2,8 +2,8 @@ use std::time::Instant;
 
 use dial_kit::vm::{Control, Direction, Gesture, Intent, Page};
 use dial_sonos::{
-    Change, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown, Source, Tone,
-    TransportOp, Volume,
+    Actions, Change, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown,
+    Source, Tone, TransportOp, Volume,
 };
 
 use crate::{
@@ -330,8 +330,8 @@ impl Edit<'_, '_> {
 
     fn skip(&self, op: TransportOp) -> Vec<Command> {
         let offered = self.here.transport().is_some_and(|transport| match op {
-            TransportOp::Previous => transport.actions.previous,
-            TransportOp::Next => transport.actions.next,
+            TransportOp::Previous => transport.actions.contains(Actions::PREVIOUS),
+            TransportOp::Next => transport.actions.contains(Actions::NEXT),
             TransportOp::PlayPause => false,
         });
         if !offered {
@@ -389,7 +389,7 @@ impl Edit<'_, '_> {
         }
         let coordinator = self.here.coordinator();
         let snapshot = !self.ui.in_burst(&coordinator, self.now.instant)
-            && from.is_none_or(|from| from.get() > 0);
+            && from.is_none_or(|from| from.into_inner() > 0);
         self.ui.burst = Some(Burst {
             coordinator,
             last: self.now.instant,
@@ -448,7 +448,7 @@ mod tests {
     };
 
     fn volume(value: u8) -> Volume {
-        Volume::new(value).unwrap()
+        Volume::try_new(value).unwrap()
     }
 
     fn run(state: &HouseholdState, selected: &str, intents: Vec<Intent>) -> Vec<Command> {
@@ -473,17 +473,17 @@ mod tests {
     #[case::previous_not_offered(BEDROOM, Intent::Previous, vec![])]
     #[case::pause_all(KITCHEN, Intent::PauseAll, vec![Command::PauseAll])]
     #[case::search_again(KITCHEN, Intent::SearchAgain, vec![Command::Rediscover])]
-    #[case::bass(LIVING_ROOM, Intent::Bass(Gesture::Set(3)), vec![Command::Bass { room: id(LIVING_ROOM), value: Tone::new(3).unwrap() }])]
-    #[case::treble(LIVING_ROOM, Intent::Treble(Gesture::Set(-4)), vec![Command::Treble { room: id(LIVING_ROOM), value: Tone::new(-4).unwrap() }])]
+    #[case::bass(LIVING_ROOM, Intent::Bass(Gesture::Set(3)), vec![Command::Bass { room: id(LIVING_ROOM), value: Tone::try_new(3).unwrap() }])]
+    #[case::treble(LIVING_ROOM, Intent::Treble(Gesture::Set(-4)), vec![Command::Treble { room: id(LIVING_ROOM), value: Tone::try_new(-4).unwrap() }])]
     #[case::tone_begin(LIVING_ROOM, Intent::Bass(Gesture::Begin), vec![])]
-    #[case::balance(BEDROOM, Intent::Balance(Gesture::Set(-3)), vec![Command::Balance { room: id(BEDROOM), value: Tone::new(-3).unwrap() }])]
+    #[case::balance(BEDROOM, Intent::Balance(Gesture::Set(-3)), vec![Command::Balance { room: id(BEDROOM), value: Tone::try_new(-3).unwrap() }])]
     #[case::loudness(BEDROOM, Intent::Loudness(true), vec![Command::Loudness { room: id(BEDROOM), on: true }])]
     #[case::night(LIVING_ROOM, Intent::Night(false), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Night(false) }])]
     #[case::speech(LIVING_ROOM, Intent::Speech(true), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Speech(true) }])]
     #[case::surround(LIVING_ROOM, Intent::Surround(false), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Surround(false) }])]
-    #[case::surround_level_tv(LIVING_ROOM, Intent::SurroundLevel(Gesture::Set(4)), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::SurroundLevel(SurroundTarget::Tv, dial_sonos::Level::new(4).unwrap()) }])]
+    #[case::surround_level_tv(LIVING_ROOM, Intent::SurroundLevel(Gesture::Set(4)), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::SurroundLevel(SurroundTarget::Tv, dial_sonos::Level::try_new(4).unwrap()) }])]
     #[case::sub(BEDROOM, Intent::Sub(false), vec![Command::Eq { room: id(BEDROOM), eq: Eq::Sub(false) }])]
-    #[case::sub_level(BEDROOM, Intent::SubLevel(Gesture::Set(-2)), vec![Command::Eq { room: id(BEDROOM), eq: Eq::SubGain(dial_sonos::Level::new(-2).unwrap()) }])]
+    #[case::sub_level(BEDROOM, Intent::SubLevel(Gesture::Set(-2)), vec![Command::Eq { room: id(BEDROOM), eq: Eq::SubGain(dial_sonos::Level::try_new(-2).unwrap()) }])]
     #[case::open_sound(LIVING_ROOM, Intent::TogglePage(Page::Sound), vec![])]
     #[case::commit_without_entry(LIVING_ROOM, Intent::CommitEntry, vec![])]
     fn intent_sends_exactly(
@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn group_at_zero_keeps_the_ratios_it_had() {
         let mut state = grouped();
-        state.groups[1].volume = Volume::new(0);
+        state.groups[1].volume = Volume::try_new(0).ok();
         assert_eq!(
             run(&state, LIVING_ROOM, vec![Intent::VolumeStep(1)]),
             [group_volume(Change::Step(1))]

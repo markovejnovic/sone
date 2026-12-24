@@ -253,7 +253,7 @@ fn execute(job: &Job, writes: Writes) -> Result<Outcome, JobError> {
                 debug!(
                     "POST {} {}#{} {} -> {outcome} in {} ms",
                     job.addr,
-                    action.service.name(),
+                    action.service.into_str(),
                     action.name,
                     action.summary(),
                     started.elapsed().as_millis()
@@ -331,7 +331,7 @@ fn gena_request(
     debug!(
         "{method} {} {} -> {} in {} ms",
         job.addr,
-        service.name(),
+        service.into_str(),
         response.status,
         started.elapsed().as_millis()
     );

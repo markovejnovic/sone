@@ -311,12 +311,12 @@ impl RoomRead {
     pub fn change(self, args: &Args) -> RenderingChange {
         let mut change = RenderingChange::default();
         let (name, channel, arg) = match self {
-            Self::Volume(channel) => ("Volume", Some(channel.as_str()), "CurrentVolume"),
+            Self::Volume(channel) => ("Volume", Some(channel.into_str()), "CurrentVolume"),
             Self::Mute => ("Mute", None, "CurrentMute"),
             Self::Bass => ("Bass", None, "CurrentBass"),
             Self::Treble => ("Treble", None, "CurrentTreble"),
             Self::Loudness => ("Loudness", None, "CurrentLoudness"),
-            Self::Eq(eq) => (eq.as_str(), None, "CurrentValue"),
+            Self::Eq(eq) => (eq.into_str(), None, "CurrentValue"),
         };
         if let Some(value) = args.get(arg) {
             change.apply(name, channel, value);
@@ -418,11 +418,11 @@ mod tests {
     const WROTE: u8 = 90;
 
     fn room_id() -> RoomId {
-        RoomId::new(PlayerId::new("RINCON_02AABBCC311101400").expect("a valid player id"))
+        RoomId::new(PlayerId::try_new("RINCON_02AABBCC311101400").expect("a valid player id"))
     }
 
     fn volume(v: u8) -> Volume {
-        Volume::new(v).expect("a volume in 0..=100")
+        Volume::try_new(v).expect("a volume in 0..=100")
     }
 
     fn room_volume(v: u8) -> RenderingChange {

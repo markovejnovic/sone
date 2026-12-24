@@ -92,7 +92,7 @@ fn dump(state: &HouseholdState) {
             "  {} led by {}: {members:?}, group volume {:?}, group mute {:?}",
             group.id.as_str(),
             name(&group.coordinator),
-            group.volume.map(dial_sonos::Volume::get),
+            group.volume.map(dial_sonos::Volume::into_inner),
             group.mute
         );
         let Some(transport) = &group.transport else {
@@ -124,13 +124,13 @@ fn print_room(room: &Room) {
     };
     println!(
         "    volume {} mute {} bass {} treble {} loudness {}",
-        rendering.volume.get(),
+        rendering.volume.into_inner(),
         rendering.mute,
-        rendering.bass.get(),
-        rendering.treble.get(),
+        rendering.bass.into_inner(),
+        rendering.treble.into_inner(),
         rendering.loudness
     );
-    let balance = rendering.balance.map(dial_sonos::Tone::get);
+    let balance = rendering.balance.map(dial_sonos::Tone::into_inner);
     println!(
         "    capabilities: home theatre {:?}, sub {:?}, balance {balance:?}",
         rendering.home_theatre, rendering.sub

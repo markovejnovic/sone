@@ -23,7 +23,7 @@ use crate::command::{Command, Update};
 use crate::model::PlayerId;
 
 fn player_endpoint(uuid: &str, location: &str) -> Option<(PlayerId, SocketAddrV4)> {
-    let player = PlayerId::new(uuid).ok()?;
+    let player = PlayerId::try_new(uuid).ok()?;
     let addr = crate::wire::topology::location_addr(location)?;
     Some((player, addr))
 }

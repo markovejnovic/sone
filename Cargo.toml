@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0.105"
 atomic-write-file = "0.3.1"
+bitflags = "2.13.2"
 block2 = "0.6.2"
 dial-art = { path = "crates/art" }
 dial-kit = { path = "crates/kit" }
@@ -27,6 +28,7 @@ gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] 
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 log = "0.4.35"
 lru = { version = "0.19.2", default-features = false }
+nutype = "0.8.1"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSButton", "NSControl", "NSView", "NSGraphics", "NSAppearance", "NSWorkspace", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry", "NSNotification", "NSOperation", "NSString", "block2", "objc2-core-foundation", "std"] }
@@ -39,6 +41,7 @@ serde_json = "1.0.157"
 simple-easing = "1.1.2"
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "2.0.21"
+unicase = "2.10.0"
 walkdir = "2.5.1"
 
 [workspace.lints.rust]

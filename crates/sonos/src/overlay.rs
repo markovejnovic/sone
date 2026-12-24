@@ -1,10 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
+use derive_more::{From, TryInto, TryIntoError};
+
 use crate::command::ControlKey;
 use crate::model::{Level, PlayMode, Tone, Volume};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, From, TryInto)]
+#[try_into(error(ShownMismatch, |err: TryIntoError<Shown>| ShownMismatch(err.input)))]
 pub enum Shown {
     Volume(Volume),
     Flag(bool),
@@ -16,35 +19,6 @@ pub enum Shown {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("an overlay value of another kind: {0:?}")]
 pub struct ShownMismatch(pub Shown);
-
-macro_rules! shown_kind {
-    ($($variant:ident($ty:ty)),* $(,)?) => {$(
-        impl From<$ty> for Shown {
-            fn from(value: $ty) -> Self {
-                Self::$variant(value)
-            }
-        }
-
-        impl TryFrom<Shown> for $ty {
-            type Error = ShownMismatch;
-
-            fn try_from(shown: Shown) -> Result<Self, ShownMismatch> {
-                match shown {
-                    Shown::$variant(value) => Ok(value),
-                    other => Err(ShownMismatch(other)),
-                }
-            }
-        }
-    )*};
-}
-
-shown_kind!(
-    Volume(Volume),
-    Flag(bool),
-    Tone(Tone),
-    Level(Level),
-    PlayMode(PlayMode),
-);
 
 #[derive(Clone, Debug, Default)]
 pub struct Overlay {
@@ -127,12 +101,12 @@ mod tests {
 
     fn key() -> ControlKey {
         ControlKey::Volume(RoomId::new(
-            PlayerId::new("RINCON_02AABBCC311101400").unwrap(),
+            PlayerId::try_new("RINCON_02AABBCC311101400").unwrap(),
         ))
     }
 
     fn volume(v: u8) -> Shown {
-        Shown::Volume(Volume::new(v).unwrap())
+        Shown::Volume(Volume::try_new(v).unwrap())
     }
 
     #[rstest]

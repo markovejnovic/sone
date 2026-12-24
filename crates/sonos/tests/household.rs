@@ -36,7 +36,7 @@ fn capture_logs() {
 }
 
 fn room(id: &str) -> RoomId {
-    RoomId::new(PlayerId::new(id).unwrap())
+    RoomId::new(PlayerId::try_new(id).unwrap())
 }
 
 #[track_caller]
@@ -242,7 +242,7 @@ fn reaches_ready_with_three_rooms_and_their_makeup() {
     assert_eq!(studio_loft.reach, Reach::Ok);
     assert_eq!(
         studio_loft.rendering.as_ref().unwrap().volume,
-        Volume::new(32).unwrap()
+        Volume::try_new(32).unwrap()
     );
     let transports: Vec<(String, TransportState, Source)> = state
         .groups
@@ -351,7 +351,7 @@ fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
     let started = Instant::now();
     for (step, at) in (0..100_u8).zip((0..).map(|n| started + MOVE_EVERY * n)) {
         thread::sleep(at.saturating_duration_since(Instant::now()));
-        let volume = Volume::new(100 - step).unwrap();
+        let volume = Volume::try_new(100 - step).unwrap();
         run.send(Command::Volume {
             target: target.clone(),
             change: Change::Set(volume),
@@ -578,7 +578,7 @@ fn dry_run_sends_no_write_request() {
     let commands = [
         Command::Volume {
             target: Target::Room(studio_loft.clone()),
-            change: Change::Set(Volume::new(70).unwrap()),
+            change: Change::Set(Volume::try_new(70).unwrap()),
         },
         Command::Volume {
             target: Target::Group(library.clone()),
@@ -590,11 +590,11 @@ fn dry_run_sends_no_write_request() {
         },
         Command::Bass {
             room: library.clone(),
-            value: dial_sonos::Tone::new(3).unwrap(),
+            value: dial_sonos::Tone::try_new(3).unwrap(),
         },
         Command::Balance {
             room: gallery.clone(),
-            value: dial_sonos::Tone::new(-4).unwrap(),
+            value: dial_sonos::Tone::try_new(-4).unwrap(),
         },
         Command::Eq {
             room: studio_loft.clone(),
@@ -627,5 +627,5 @@ fn dry_run_sends_no_write_request() {
         .room(&studio_loft)
         .and_then(|room| room.rendering.as_ref())
         .map(|rendering| rendering.volume);
-    assert_eq!(volume, Volume::new(32));
+    assert_eq!(volume, Volume::try_new(32).ok());
 }

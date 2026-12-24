@@ -54,7 +54,7 @@ pub fn scene(name: &str) -> Option<Vm> {
 #[must_use]
 #[expect(clippy::expect_used)]
 pub fn id(raw: &str) -> RoomId {
-    RoomId::new(PlayerId::new(raw).expect("the scenes' ids are RINCON_ ids"))
+    RoomId::new(PlayerId::try_new(raw).expect("the scenes' ids are RINCON_ ids"))
 }
 
 #[must_use]
@@ -155,7 +155,7 @@ pub fn grouped() -> HouseholdState {
         .find(|group| group.coordinator == id(LIVING_ROOM))
     {
         living_room.members.push(id(KITCHEN));
-        living_room.volume = Volume::new(32);
+        living_room.volume = Volume::try_new(32).ok();
     }
     state.rooms.swap(1, 2);
     state
@@ -242,7 +242,7 @@ pub fn transport(state: TransportState, source: Source, actions: Actions) -> Tra
         source,
         track: None,
         play_mode: PlayMode::default(),
-        valid: ValidModes::NONE,
+        valid: ValidModes::empty(),
         crossfade: false,
         sleep: None,
     }
@@ -255,7 +255,7 @@ pub fn group(members: &[&str], volume: u8, transport: Transport) -> Group {
         id: GroupId::new(format!("{coordinator}:1")),
         coordinator: id(coordinator),
         members: members.iter().map(|raw| id(raw)).collect(),
-        volume: Volume::new(volume),
+        volume: Volume::try_new(volume).ok(),
         mute: Some(false),
         transport: Some(transport),
     }
@@ -263,14 +263,16 @@ pub fn group(members: &[&str], volume: u8, transport: Transport) -> Group {
 
 #[must_use]
 pub fn actions(offered: &[&str]) -> Actions {
-    let has = |action| offered.contains(&action);
-    Actions {
-        play: has("play"),
-        pause: has("pause"),
-        stop: has("stop"),
-        next: has("skip"),
-        previous: has("skip"),
-    }
+    offered
+        .iter()
+        .map(|action| match *action {
+            "play" => Actions::PLAY,
+            "pause" => Actions::PAUSE,
+            "stop" => Actions::STOP,
+            "skip" => Actions::NEXT | Actions::PREVIOUS,
+            _ => Actions::empty(),
+        })
+        .collect()
 }
 
 #[cfg(test)]

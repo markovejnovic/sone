@@ -1,9 +1,13 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
+use jiff::civil::Time;
+use unicase::UniCase;
+
 use crate::command::TransportOp;
 use crate::model::{
-    Group, Makeup, RoomId, Source, Tone, Transport, TransportState, TvInput, ValidModes, Volume,
+    Actions, Group, Makeup, RoomId, Source, Tone, Transport, TransportState, TvInput, ValidModes,
+    Volume,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -13,22 +17,19 @@ pub struct Placed<'a> {
     pub coordinator: &'a RoomId,
 }
 
-pub fn tray_order(rooms: &[Placed<'_>]) -> Vec<RoomId> {
+pub fn tray_order<'a>(rooms: &[Placed<'a>]) -> Vec<RoomId> {
     let name_of = |id: &RoomId| {
         rooms
             .iter()
             .find(|room| room.id == id)
             .map(|room| room.name)
     };
-    let key = |room: &Placed<'_>| {
-        let leader = name_of(room.coordinator)
-            .unwrap_or(room.name)
-            .to_lowercase();
+    let key = |room: &Placed<'a>| {
         (
-            leader,
+            UniCase::new(name_of(room.coordinator).unwrap_or(room.name)),
             room.coordinator.clone(),
             room.id != room.coordinator,
-            room.name.to_lowercase(),
+            UniCase::new(room.name),
             room.id.clone(),
         )
     };
@@ -101,15 +102,15 @@ pub const fn is_playing(state: TransportState) -> bool {
 pub const fn play_pause(transport: &Transport) -> Option<PlayPause> {
     let actions = transport.actions;
     if !is_playing(transport.state) {
-        return if actions.play {
+        return if actions.contains(Actions::PLAY) {
             Some(PlayPause::Play)
         } else {
             None
         };
     }
-    if actions.pause {
+    if actions.contains(Actions::PAUSE) {
         Some(PlayPause::Pause)
-    } else if actions.stop {
+    } else if actions.contains(Actions::STOP) {
         Some(PlayPause::Stop)
     } else {
         None
@@ -120,8 +121,10 @@ pub fn transport_action(op: TransportOp, transport: &Transport) -> Option<Transp
     let actions = transport.actions;
     match op {
         TransportOp::PlayPause => play_pause(transport).map(TransportAction::from),
-        TransportOp::Previous if actions.previous => Some(TransportAction::Previous),
-        TransportOp::Next if actions.next => Some(TransportAction::Next),
+        TransportOp::Previous if actions.contains(Actions::PREVIOUS) => {
+            Some(TransportAction::Previous)
+        }
+        TransportOp::Next if actions.contains(Actions::NEXT) => Some(TransportAction::Next),
         TransportOp::Previous | TransportOp::Next => None,
     }
 }
@@ -177,14 +180,14 @@ pub fn classify_source(uri: &str) -> Source {
 
 pub const fn derived_valid_modes(source: &Source) -> ValidModes {
     match source {
-        Source::Queue => ValidModes::ALL,
+        Source::Queue => ValidModes::all(),
         Source::Tv(_)
         | Source::LineIn
         | Source::Spotify
         | Source::AirPlay
         | Source::Radio
         | Source::Other(_)
-        | Source::Nothing => ValidModes::NONE,
+        | Source::Nothing => ValidModes::empty(),
     }
 }
 
@@ -199,35 +202,19 @@ pub fn parse_sleep(text: &str) -> Result<Option<Duration>, SleepFormatError> {
     if text.is_empty() {
         return Ok(None);
     }
-    let invalid = || SleepFormatError(text.to_owned());
-    let mut parts = text.split(':').map(|part| part.parse::<u64>().ok());
-    let (Some(Some(hours)), Some(Some(minutes)), Some(Some(seconds)), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(invalid());
-    };
-    if minutes >= 60 || seconds >= 60 {
-        return Err(invalid());
-    }
-    let total = hours
-        .checked_mul(3600)
-        .and_then(|h| h.checked_add(minutes * 60 + seconds))
-        .ok_or_else(invalid)?;
-    Ok(Some(Duration::from_secs(total)))
+    let time = Time::strptime("%H:%M:%S", text).map_err(|_| SleepFormatError(text.to_owned()))?;
+    Ok(Some(time.duration_since(Time::midnight()).unsigned_abs()))
 }
 
 pub fn format_sleep(duration: Duration) -> String {
-    let total = duration.min(SLEEP_MAX).as_secs();
-    format!(
-        "{}:{:02}:{:02}",
-        total / 3600,
-        total % 3600 / 60,
-        total % 60
-    )
+    Time::midnight()
+        .saturating_add(duration.min(SLEEP_MAX))
+        .strftime("%-H:%M:%S")
+        .to_string()
 }
 
 pub fn balance(lf: Volume, rf: Volume) -> Tone {
-    let steps_down = |channel: Volume| (100 - i32::from(channel.get()) + 5) / 10;
+    let steps_down = |channel: Volume| (100 - i32::from(channel.into_inner()) + 5) / 10;
     match lf.cmp(&rf) {
         Ordering::Greater => Tone::clamped(-steps_down(rf)),
         Ordering::Less => Tone::clamped(steps_down(lf)),
@@ -236,8 +223,8 @@ pub fn balance(lf: Volume, rf: Volume) -> Tone {
 }
 
 pub fn balance_channels(balance: Tone) -> (Volume, Volume) {
-    let down = Volume::clamped(100 - 10 * i32::from(balance.get().unsigned_abs()));
-    match balance.get().cmp(&0) {
+    let down = Volume::clamped(100 - 10 * i32::from(balance.into_inner().unsigned_abs()));
+    match balance.into_inner().cmp(&0) {
         Ordering::Less => (Volume::MAX, down),
         Ordering::Greater => (down, Volume::MAX),
         Ordering::Equal => (Volume::MAX, Volume::MAX),
@@ -245,8 +232,8 @@ pub fn balance_channels(balance: Tone) -> (Volume, Volume) {
 }
 
 pub fn by_name(a: (&str, &RoomId), b: (&str, &RoomId)) -> Ordering {
-    a.0.to_lowercase()
-        .cmp(&b.0.to_lowercase())
+    UniCase::new(a.0)
+        .cmp(&UniCase::new(b.0))
         .then_with(|| a.1.cmp(b.1))
 }
 
@@ -256,10 +243,10 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::model::{Actions, Model, PlayMode, PlayerId};
+    use crate::model::{Model, PlayMode, PlayerId};
 
     fn room(id: &str) -> RoomId {
-        RoomId::new(PlayerId::new(format!("RINCON_{id}")).unwrap())
+        RoomId::new(PlayerId::try_new(format!("RINCON_{id}")).unwrap())
     }
 
     #[test]
@@ -338,20 +325,13 @@ mod tests {
     }
 
     fn transport(state: TransportState, actions: &str) -> Transport {
-        let has = |token| actions.split(',').any(|a| a.trim() == token);
         Transport {
             state,
-            actions: Actions {
-                play: has("Play"),
-                pause: has("Pause"),
-                stop: has("Stop"),
-                next: has("Next"),
-                previous: has("Previous"),
-            },
+            actions: crate::wire::values::actions(actions),
             source: Source::Nothing,
             track: None,
             play_mode: PlayMode::default(),
-            valid: ValidModes::NONE,
+            valid: ValidModes::empty(),
             crossfade: false,
             sleep: None,
         }
@@ -519,8 +499,8 @@ mod tests {
     #[case::rounds_to_the_nearest_step(100, 76, -2)]
     fn balance_from_channels(#[case] lf: u8, #[case] rf: u8, #[case] expected: i8) {
         assert_eq!(
-            balance(Volume::new(lf).unwrap(), Volume::new(rf).unwrap()),
-            Tone::new(expected).unwrap()
+            balance(Volume::try_new(lf).unwrap(), Volume::try_new(rf).unwrap()),
+            Tone::try_new(expected).unwrap()
         );
     }
 
@@ -533,7 +513,7 @@ mod tests {
 
         #[test]
         fn balance_round_trips(value in -10..=10_i8) {
-            let tone = Tone::new(value).unwrap();
+            let tone = Tone::try_new(value).unwrap();
             let (lf, rf) = balance_channels(tone);
             prop_assert_eq!(balance(lf, rf), tone);
         }

@@ -159,7 +159,7 @@ impl Live {
     fn start(household: Started, timing: Timing, window: &mut Window, cx: &Context<Root>) -> Self {
         let remembered = persist::load()
             .and_then(|saved| saved.room)
-            .and_then(|raw| match dial_sonos::PlayerId::new(raw) {
+            .and_then(|raw| match dial_sonos::PlayerId::try_new(raw) {
                 Ok(player) => Some(RoomId::new(player)),
                 Err(err) => {
                     log::warn!("ignoring the remembered room: {err}");
@@ -405,7 +405,7 @@ fn rooms_read(state: &HouseholdState) -> String {
             let volume = room
                 .rendering
                 .as_ref()
-                .map_or_else(|| "?".to_owned(), |r| r.volume.get().to_string());
+                .map_or_else(|| "?".to_owned(), |r| r.volume.into_inner().to_string());
             let transport = state
                 .group_of(&room.id)
                 .and_then(|group| group.transport.as_ref())

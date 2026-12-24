@@ -117,7 +117,10 @@ mod tests {
 
     #[test]
     fn set_volume_writes_arguments_in_scpd_order() {
-        let body = envelope(&actions::set_volume(Channel::Lf, Volume::new(90).unwrap()));
+        let body = envelope(&actions::set_volume(
+            Channel::Lf,
+            Volume::try_new(90).unwrap(),
+        ));
         assert!(body.contains(
             "<InstanceID>0</InstanceID><Channel>LF</Channel><DesiredVolume>90</DesiredVolume>"
         ));

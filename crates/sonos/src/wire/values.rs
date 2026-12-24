@@ -9,40 +9,32 @@ pub fn flag(text: &str) -> Option<bool> {
 }
 
 pub fn volume(text: &str) -> Option<Volume> {
-    Volume::new(text.trim().parse().ok()?)
+    Volume::try_new(text.trim().parse().ok()?).ok()
 }
 
 pub fn tone(text: &str) -> Option<Tone> {
-    Tone::new(text.trim().parse().ok()?)
+    Tone::try_new(text.trim().parse().ok()?).ok()
 }
 
 pub fn level(text: &str) -> Option<Level> {
-    Level::new(text.trim().parse().ok()?)
+    Level::try_new(text.trim().parse().ok()?).ok()
 }
 
 pub fn transport_state(text: &str) -> Option<TransportState> {
-    match text.trim() {
-        "PLAYING" => Some(TransportState::Playing),
-        "PAUSED_PLAYBACK" => Some(TransportState::Paused),
-        "STOPPED" => Some(TransportState::Stopped),
-        "TRANSITIONING" => Some(TransportState::Transitioning),
-        _ => None,
-    }
+    text.trim().parse().ok()
 }
 
 pub fn actions(text: &str) -> Actions {
-    let mut actions = Actions::default();
-    for token in text.split(',').map(str::trim) {
-        match token {
-            "Play" => actions.play = true,
-            "Pause" => actions.pause = true,
-            "Stop" => actions.stop = true,
-            "Next" => actions.next = true,
-            "Previous" => actions.previous = true,
-            _ => {}
-        }
-    }
-    actions
+    text.split(',')
+        .map(|token| match token.trim() {
+            "Play" => Actions::PLAY,
+            "Pause" => Actions::PAUSE,
+            "Stop" => Actions::STOP,
+            "Next" => Actions::NEXT,
+            "Previous" => Actions::PREVIOUS,
+            _ => Actions::empty(),
+        })
+        .collect()
 }
 
 pub fn play_mode(text: &str) -> Option<PlayMode> {
@@ -59,17 +51,15 @@ pub fn play_mode(text: &str) -> Option<PlayMode> {
 }
 
 pub fn valid_modes(text: &str) -> ValidModes {
-    let mut valid = ValidModes::NONE;
-    for token in text.split(',').map(str::trim) {
-        match token {
-            "SHUFFLE" => valid.shuffle = true,
-            "REPEAT" => valid.repeat = true,
-            "REPEATONE" | "REPEAT_ONE" => valid.repeat_one = true,
-            "CROSSFADE" => valid.crossfade = true,
-            _ => {}
-        }
-    }
-    valid
+    text.split(',')
+        .map(|token| match token.trim() {
+            "SHUFFLE" => ValidModes::SHUFFLE,
+            "REPEAT" => ValidModes::REPEAT,
+            "REPEATONE" | "REPEAT_ONE" => ValidModes::REPEAT_ONE,
+            "CROSSFADE" => ValidModes::CROSSFADE,
+            _ => ValidModes::empty(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -79,13 +69,13 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case::tv("Set, Play", Actions { play: true, ..Actions::default() })]
-    #[case::line_in("Set, Stop, Play", Actions { play: true, stop: true, ..Actions::default() })]
+    #[case::tv("Set, Play", Actions::PLAY)]
+    #[case::line_in("Set, Stop, Play", Actions::PLAY | Actions::STOP)]
     #[case::queue(
         "Set, Stop, Pause, Play, X_DLNA_SeekTime, Next, Previous, X_DLNA_SeekTrackNr",
-        Actions { play: true, pause: true, stop: true, next: true, previous: true }
+        Actions::all()
     )]
-    #[case::empty("", Actions::default())]
+    #[case::empty("", Actions::empty())]
     fn actions_parse(#[case] text: &str, #[case] expected: Actions) {
         assert_eq!(actions(text), expected);
     }
@@ -104,8 +94,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::empty("", ValidModes::NONE)]
-    #[case::queue("SHUFFLE,REPEAT,REPEATONE,CROSSFADE", ValidModes::ALL)]
+    #[case::empty("", ValidModes::empty())]
+    #[case::queue("SHUFFLE,REPEAT,REPEATONE,CROSSFADE", ValidModes::all())]
     fn valid_modes_parse(#[case] text: &str, #[case] expected: ValidModes) {
         assert_eq!(valid_modes(text), expected);
     }

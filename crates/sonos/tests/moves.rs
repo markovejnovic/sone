@@ -26,7 +26,7 @@ fn volumes(state: &HouseholdState) -> Vec<(String, Option<u8>)> {
             let volume = room
                 .rendering
                 .as_ref()
-                .map(|rendering| rendering.volume.get());
+                .map(|rendering| rendering.volume.into_inner());
             (room.name.clone(), volume)
         })
         .collect()

@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use strum::IntoStaticStr;
+
 use super::services::Service;
 use crate::model::{Level, PlayMode, PlayerId, Repeat, Tone, Volume};
 use crate::plan::{TransportAction, format_sleep};
@@ -33,24 +35,18 @@ impl Action {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr)]
+#[strum(const_into_str)]
 pub enum Channel {
     Master,
+    #[strum(serialize = "LF")]
     Lf,
+    #[strum(serialize = "RF")]
     Rf,
 }
 
-impl Channel {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Master => "Master",
-            Self::Lf => "LF",
-            Self::Rf => "RF",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr)]
+#[strum(const_into_str)]
 pub enum EqType {
     NightMode,
     DialogLevel,
@@ -59,20 +55,6 @@ pub enum EqType {
     MusicSurroundLevel,
     SubEnable,
     SubGain,
-}
-
-impl EqType {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::NightMode => "NightMode",
-            Self::DialogLevel => "DialogLevel",
-            Self::SurroundEnable => "SurroundEnable",
-            Self::SurroundLevel => "SurroundLevel",
-            Self::MusicSurroundLevel => "MusicSurroundLevel",
-            Self::SubEnable => "SubEnable",
-            Self::SubGain => "SubGain",
-        }
-    }
 }
 
 fn action(service: Service, name: &'static str, extra: Vec<(&'static str, String)>) -> Action {
@@ -102,7 +84,7 @@ fn flag(on: bool) -> String {
 }
 
 fn channel(channel: Channel) -> (&'static str, String) {
-    ("Channel", channel.as_str().to_owned())
+    ("Channel", channel.into_str().to_owned())
 }
 
 pub const fn get_zone_group_state() -> Action {
@@ -120,7 +102,10 @@ pub fn get_volume(on: Channel) -> Action {
 pub fn set_volume(on: Channel, volume: Volume) -> Action {
     rc(
         "SetVolume",
-        vec![channel(on), ("DesiredVolume", volume.get().to_string())],
+        vec![
+            channel(on),
+            ("DesiredVolume", volume.into_inner().to_string()),
+        ],
     )
 }
 
@@ -147,7 +132,10 @@ pub fn get_bass() -> Action {
 }
 
 pub fn set_bass(bass: Tone) -> Action {
-    rc("SetBass", vec![("DesiredBass", bass.get().to_string())])
+    rc(
+        "SetBass",
+        vec![("DesiredBass", bass.into_inner().to_string())],
+    )
 }
 
 pub fn get_treble() -> Action {
@@ -157,7 +145,7 @@ pub fn get_treble() -> Action {
 pub fn set_treble(treble: Tone) -> Action {
     rc(
         "SetTreble",
-        vec![("DesiredTreble", treble.get().to_string())],
+        vec![("DesiredTreble", treble.into_inner().to_string())],
     )
 }
 
@@ -173,14 +161,14 @@ pub fn set_loudness(on: bool) -> Action {
 }
 
 pub fn get_eq(eq: EqType) -> Action {
-    rc("GetEQ", vec![("EQType", eq.as_str().to_owned())])
+    rc("GetEQ", vec![("EQType", eq.into_str().to_owned())])
 }
 
 pub fn set_eq_flag(eq: EqType, on: bool) -> Action {
     rc(
         "SetEQ",
         vec![
-            ("EQType", eq.as_str().to_owned()),
+            ("EQType", eq.into_str().to_owned()),
             ("DesiredValue", flag(on)),
         ],
     )
@@ -190,8 +178,8 @@ pub fn set_eq_level(eq: EqType, level: Level) -> Action {
     rc(
         "SetEQ",
         vec![
-            ("EQType", eq.as_str().to_owned()),
-            ("DesiredValue", level.get().to_string()),
+            ("EQType", eq.into_str().to_owned()),
+            ("DesiredValue", level.into_inner().to_string()),
         ],
     )
 }
@@ -277,7 +265,7 @@ pub fn get_group_volume() -> Action {
 pub fn set_group_volume(volume: Volume) -> Action {
     grc(
         "SetGroupVolume",
-        vec![("DesiredVolume", volume.get().to_string())],
+        vec![("DesiredVolume", volume.into_inner().to_string())],
     )
 }
 
@@ -318,7 +306,7 @@ mod tests {
     use super::*;
 
     fn volume(v: u8) -> Volume {
-        Volume::new(v).unwrap()
+        Volume::try_new(v).unwrap()
     }
 
     #[rstest]
@@ -327,7 +315,7 @@ mod tests {
     #[case::eq(set_eq_flag(EqType::NightMode, true), "NightMode 1")]
     #[case::sleep(configure_sleep_timer(Some(Duration::from_mins(30))), "0:30:00")]
     #[case::sleep_off(configure_sleep_timer(None), "\"\"")]
-    #[case::join(join(&PlayerId::new("RINCON_02AABBCC311101400").unwrap()), "x-rincon:RINCON_02AABBCC311101400")]
+    #[case::join(join(&PlayerId::try_new("RINCON_02AABBCC311101400").unwrap()), "x-rincon:RINCON_02AABBCC311101400")]
     #[case::play(transport(TransportAction::Play), "")]
     fn summaries_name_the_value(#[case] action: Action, #[case] summary: &str) {
         assert_eq!(action.summary(), summary);

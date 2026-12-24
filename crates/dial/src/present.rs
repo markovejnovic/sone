@@ -8,8 +8,8 @@ use dial_kit::vm::{
     RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, With,
 };
 use dial_sonos::{
-    ControlKey, Events, HouseholdState, Model, Overlay, PlayPause, Reach, Room, RoomId, Shown,
-    Source, Transport, TvInput,
+    Actions, ControlKey, Events, HouseholdState, Model, Overlay, PlayPause, Reach, Room, RoomId,
+    Shown, Source, Transport, TvInput,
 };
 use gpui::SharedString;
 use jiff::{Timestamp, tz::TimeZone};
@@ -115,7 +115,7 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
         PictureState::Muted
     } else {
         PictureState::Playing {
-            volume: rendering.map_or(0, |r| r.volume.get()),
+            volume: rendering.map_or(0, |r| r.volume.into_inner()),
         }
     };
     TrayKey {
@@ -192,7 +192,7 @@ fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
 
 fn shown_volume(view: &View, here: &Here) -> Option<u8> {
     let confirmed = here.confirmed_volume()?;
-    Some(view.shown(&here.volume_key(), confirmed).get())
+    Some(view.shown(&here.volume_key(), confirmed).into_inner())
 }
 
 fn shown_mute(view: &View, here: &Here) -> bool {
@@ -334,9 +334,9 @@ fn transport_keys(here: &Here) -> TransportKeys {
         None => Center::Disabled,
     };
     TransportKeys {
-        previous: transport.actions.previous,
+        previous: transport.actions.contains(Actions::PREVIOUS),
         center,
-        next: transport.actions.next,
+        next: transport.actions.contains(Actions::NEXT),
     }
 }
 
@@ -363,11 +363,12 @@ fn sound_page(view: &View, here: &Here) -> SoundPage {
     let target = here.surround_target();
     SoundPage {
         bass: rendering.map_or(0, |r| {
-            view.shown(&ControlKey::Bass(room.clone()), r.bass).get()
+            view.shown(&ControlKey::Bass(room.clone()), r.bass)
+                .into_inner()
         }),
         treble: rendering.map_or(0, |r| {
             view.shown(&ControlKey::Treble(room.clone()), r.treble)
-                .get()
+                .into_inner()
         }),
         loudness: rendering
             .is_some_and(|r| view.shown(&ControlKey::Loudness(room.clone()), r.loudness)),
@@ -386,18 +387,18 @@ fn sound_page(view: &View, here: &Here) -> SoundPage {
                                 dial_sonos::SurroundTarget::Music => ht.surround_music,
                             },
                         )
-                        .get(),
+                        .into_inner(),
                 },
             }),
         balance: rendering.and_then(|r| r.balance).map(|balance| {
             view.shown(&ControlKey::Balance(room.clone()), balance)
-                .get()
+                .into_inner()
         }),
         sub: rendering.and_then(|r| r.sub).map(|sub| Channel {
             on: view.shown(&ControlKey::Sub(room.clone()), sub.on),
             level: view
                 .shown(&ControlKey::SubGain(room.clone()), sub.gain)
-                .get(),
+                .into_inner(),
         }),
     }
 }
@@ -624,7 +625,7 @@ pub mod tests {
         let mut overlay = Overlay::default();
         overlay.set(
             ControlKey::Volume(id(LIVING_ROOM)),
-            dial_sonos::Volume::new(55).unwrap(),
+            dial_sonos::Volume::try_new(55).unwrap(),
             at.instant,
         );
         let shown = |instant| {

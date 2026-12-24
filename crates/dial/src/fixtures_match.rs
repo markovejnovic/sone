@@ -138,7 +138,7 @@ fn grouped() -> HouseholdState {
     for group in &mut state.groups {
         if group.coordinator == id(LIVING_ROOM) {
             group.members.push(id(KITCHEN));
-            group.volume = Volume::new(32);
+            group.volume = Volume::try_new(32).ok();
         }
     }
     state.rooms.swap(1, 2);

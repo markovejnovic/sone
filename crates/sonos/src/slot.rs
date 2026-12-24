@@ -88,7 +88,7 @@ mod tests {
     use super::*;
 
     fn set(v: u8) -> Change<Volume> {
-        Change::Set(Volume::new(v).unwrap())
+        Change::Set(Volume::try_new(v).unwrap())
     }
 
     #[rstest]
@@ -149,7 +149,7 @@ mod tests {
                         completion.is_none(),
                         "sent at {now} ms with a request in flight"
                     );
-                    sends.push((now, volume.get()));
+                    sends.push((now, volume.into_inner()));
                     let rtt = rtt_ms
                         .get(sends.len() % rtt_ms.len().max(1))
                         .copied()

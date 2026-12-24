@@ -1,149 +1,90 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::time::SystemTime;
+
+use bitflags::bitflags;
+use nutype::nutype;
+use strum::EnumString;
 
 use crate::command::ControlKey;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[nutype(
+    validate(with = check_player_id, error = InvalidPlayerId),
+    derive(Clone, Debug, Display, Deref, PartialEq, Eq, Hash, PartialOrd, Ord)
+)]
 pub struct PlayerId(String);
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} is not a Sonos player id (RINCON_ followed by letters, digits and underscores)")]
 pub struct InvalidPlayerId(pub String);
 
-impl PlayerId {
-    const PREFIX: &str = "RINCON_";
-
-    pub fn new(id: impl Into<String>) -> Result<Self, InvalidPlayerId> {
-        let id = id.into();
-        let valid = id.strip_prefix(Self::PREFIX).is_some_and(|rest| {
-            !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        });
-        if valid {
-            Ok(Self(id))
-        } else {
-            Err(InvalidPlayerId(id))
-        }
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
+fn check_player_id(id: &str) -> Result<(), InvalidPlayerId> {
+    let valid = id.strip_prefix("RINCON_").is_some_and(|rest| {
+        !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    });
+    if valid {
+        Ok(())
+    } else {
+        Err(InvalidPlayerId(id.to_owned()))
     }
 }
 
-impl fmt::Display for PlayerId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[nutype(derive(Clone, Debug, Display, Deref, PartialEq, Eq, Hash, PartialOrd, Ord))]
 pub struct RoomId(PlayerId);
 
 impl RoomId {
     #[must_use]
-    pub const fn new(visible_player: PlayerId) -> Self {
-        Self(visible_player)
-    }
-
-    #[must_use]
-    pub const fn player(&self) -> &PlayerId {
-        &self.0
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        self.0.as_str()
+    pub fn player(&self) -> &PlayerId {
+        self
     }
 }
 
-impl fmt::Display for RoomId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[nutype(derive(Clone, Debug, Deref, PartialEq, Eq, Hash, PartialOrd, Ord))]
 pub struct GroupId(String);
 
-impl GroupId {
-    #[must_use]
-    pub fn new(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Volume(u8);
-
-impl Volume {
-    pub const MAX: Self = Self(100);
-
-    #[must_use]
-    pub const fn new(volume: u8) -> Option<Self> {
-        if volume <= Self::MAX.0 {
-            Some(Self(volume))
-        } else {
-            None
-        }
-    }
-
-    #[must_use]
-    pub const fn get(self) -> u8 {
-        self.0
-    }
-
-    #[must_use]
-    pub fn saturating_step(self, by: i16) -> Self {
-        Self::clamped(i32::from(self.0) + i32::from(by))
-    }
-
-    #[must_use]
-    pub fn clamped(value: i32) -> Self {
-        let clamped = value.clamp(0, i32::from(Self::MAX.0));
-        Self(u8::try_from(clamped).unwrap_or(Self::MAX.0))
-    }
-}
-
-macro_rules! ranged_i8 {
-    ($(#[$doc:meta])* $name:ident, $min:literal, $max:literal) => {
-        $(#[$doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-        pub struct $name(i8);
+// rustfmt indents the attribute further on every run.
+#[rustfmt::skip]
+macro_rules! ranged {
+    ($name:ident($inner:ty), $min:literal, $max:literal) => {
+        #[nutype(
+            const_fn,
+            validate(greater_or_equal = $min, less_or_equal = $max),
+            derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)
+        )]
+        pub struct $name($inner);
 
         impl $name {
-            pub const MIN: Self = Self($min);
-            pub const MAX: Self = Self($max);
-            pub const ZERO: Self = Self(0);
+            pub const MIN: Self = Self::literal($min);
+            pub const MAX: Self = Self::literal($max);
+            pub const ZERO: Self = Self::literal(0);
 
-            #[must_use]
-            pub const fn new(value: i8) -> Option<Self> {
-                if value >= $min && value <= $max { Some(Self(value)) } else { None }
-            }
-
-            #[must_use]
-            pub const fn get(self) -> i8 {
-                self.0
+            const fn literal(value: $inner) -> Self {
+                match Self::try_new(value) {
+                    Ok(value) => value,
+                    Err(_) => unreachable!(),
+                }
             }
 
             #[must_use]
             pub fn clamped(value: i32) -> Self {
-                let clamped = value.clamp($min, $max);
-                Self(i8::try_from(clamped).unwrap_or(0))
+                <$inner>::try_from(value.clamp($min, $max))
+                    .ok()
+                    .and_then(|value| Self::try_new(value).ok())
+                    .unwrap_or(Self::ZERO)
             }
         }
     };
 }
 
-ranged_i8!(Tone, -10, 10);
+ranged!(Volume(u8), 0, 100);
+ranged!(Tone(i8), -10, 10);
+ranged!(Level(i8), -15, 15);
 
-ranged_i8!(Level, -15, 15);
+impl Volume {
+    #[must_use]
+    pub fn saturating_step(self, by: i16) -> Self {
+        Self::clamped(i32::from(self.into_inner()) + i32::from(by))
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Model {
@@ -340,22 +281,25 @@ impl Transport {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumString)]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum TransportState {
     Playing,
+    #[strum(serialize = "PAUSED_PLAYBACK")]
     Paused,
     Stopped,
     Transitioning,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[expect(clippy::struct_excessive_bools)]
-pub struct Actions {
-    pub play: bool,
-    pub pause: bool,
-    pub stop: bool,
-    pub next: bool,
-    pub previous: bool,
+bitflags! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct Actions: u8 {
+        const PLAY = 1 << 0;
+        const PAUSE = 1 << 1;
+        const STOP = 1 << 2;
+        const NEXT = 1 << 3;
+        const PREVIOUS = 1 << 4;
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -379,28 +323,14 @@ pub enum Repeat {
     One,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[expect(clippy::struct_excessive_bools)]
-pub struct ValidModes {
-    pub shuffle: bool,
-    pub repeat: bool,
-    pub repeat_one: bool,
-    pub crossfade: bool,
-}
-
-impl ValidModes {
-    pub const ALL: Self = Self {
-        shuffle: true,
-        repeat: true,
-        repeat_one: true,
-        crossfade: true,
-    };
-    pub const NONE: Self = Self {
-        shuffle: false,
-        repeat: false,
-        repeat_one: false,
-        crossfade: false,
-    };
+bitflags! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct ValidModes: u8 {
+        const SHUFFLE = 1 << 0;
+        const REPEAT = 1 << 1;
+        const REPEAT_ONE = 1 << 2;
+        const CROSSFADE = 1 << 3;
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

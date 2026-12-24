@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -93,16 +92,26 @@ pub enum Purpose {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Display)]
 pub enum Search {
+    #[display("asked to search")]
     Asked,
+    #[display("asked to resync")]
     Resync,
+    #[display("the Mac slept for about {} s", _0.as_secs())]
     Slept(Duration),
+    #[display(
+        "the local address towards the household went from {} to {}",
+        ip_or_none(*from),
+        ip_or_none(*to)
+    )]
     Moved {
         from: Option<Ipv4Addr>,
         to: Option<Ipv4Addr>,
     },
+    #[display("every room is unreachable")]
     AllDown,
+    #[display("the last search found nobody")]
     Retry,
 }
 
@@ -115,23 +124,8 @@ impl Search {
     }
 }
 
-impl fmt::Display for Search {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let ip = |ip: &Option<Ipv4Addr>| ip.map_or_else(|| "none".to_owned(), |ip| ip.to_string());
-        match self {
-            Self::Asked => f.write_str("asked to search"),
-            Self::Resync => f.write_str("asked to resync"),
-            Self::Slept(slept) => write!(f, "the Mac slept for about {} s", slept.as_secs()),
-            Self::Moved { from, to } => write!(
-                f,
-                "the local address towards the household went from {} to {}",
-                ip(from),
-                ip(to)
-            ),
-            Self::AllDown => f.write_str("every room is unreachable"),
-            Self::Retry => f.write_str("the last search found nobody"),
-        }
-    }
+fn ip_or_none(ip: Option<Ipv4Addr>) -> String {
+    ip.map_or_else(|| "none".to_owned(), |ip| ip.to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -486,7 +480,7 @@ impl Actor {
                     debug!(
                         "UNSUBSCRIBE {} {} failed: {err}",
                         key.player,
-                        key.service.name()
+                        key.service.into_str()
                     );
                 }
             }
@@ -1354,7 +1348,11 @@ impl Actor {
         let port = self.gena.port();
         let target = |key: &SubKey, addr: SocketAddrV4| SubTarget {
             addr,
-            callback: format!("http://{ip}:{port}/{}/{}", key.player, key.service.name()),
+            callback: format!(
+                "http://{ip}:{port}/{}/{}",
+                key.player,
+                key.service.into_str()
+            ),
         };
         let mut desired = BTreeMap::new();
         let mut want = |player: &PlayerId, service: Service, addr: SocketAddrV4| {
@@ -1442,7 +1440,7 @@ impl Actor {
         }
         let room = RoomId::new(key.player.clone());
         let here = self.is_at(&room, addr);
-        let (player, service) = (&key.player, key.service.name());
+        let (player, service) = (&key.player, key.service.into_str());
         match result {
             Ok(Outcome::Subscribed { sid }) => {
                 if here {
@@ -1502,7 +1500,7 @@ impl Actor {
         debug!(
             "NOTIFY {} {} seq {:?}",
             key.player,
-            key.service.name(),
+            key.service.into_str(),
             notification.seq
         );
         let room = RoomId::new(key.player);
@@ -1772,7 +1770,7 @@ fn callback_target(path: &str) -> Option<(PlayerId, Service)> {
     let (Some(player), Some(service), None) = (parts.next(), parts.next(), parts.next()) else {
         return None;
     };
-    Some((PlayerId::new(player).ok()?, Service::from_name(service)?))
+    Some((PlayerId::try_new(player).ok()?, service.parse().ok()?))
 }
 
 fn local_ip_towards(player: SocketAddrV4) -> std::io::Result<Ipv4Addr> {

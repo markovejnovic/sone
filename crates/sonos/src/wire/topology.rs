@@ -81,7 +81,7 @@ fn parse_group(group: Node<'_, '_>, topology: &mut Topology) {
     let id = GroupId::new(group.attribute("ID").unwrap_or_default());
     let Some(coordinator) = group
         .attribute("Coordinator")
-        .and_then(|id| PlayerId::new(id).ok())
+        .and_then(|id| PlayerId::try_new(id).ok())
     else {
         warn!("skipping zone group {id:?}: no valid Coordinator");
         return;
@@ -133,7 +133,7 @@ fn parse_group(group: Node<'_, '_>, topology: &mut Topology) {
 
 fn player(node: Node<'_, '_>, satellite: bool) -> Option<Player> {
     let uuid = node.attribute("UUID").unwrap_or_default();
-    let Ok(id) = PlayerId::new(uuid) else {
+    let Ok(id) = PlayerId::try_new(uuid) else {
         warn!("skipping a topology member with UUID {uuid:?}");
         return None;
     };
@@ -218,7 +218,7 @@ mod tests {
     use crate::wire::tests::fixture_text;
 
     fn room_id(id: &str) -> RoomId {
-        RoomId::new(PlayerId::new(id).unwrap())
+        RoomId::new(PlayerId::try_new(id).unwrap())
     }
 
     #[fixture]

@@ -29,7 +29,7 @@ pub fn parse(xml: &str) -> Result<Description, DescriptionError> {
             .unwrap_or_default()
     };
     let udn = field("UDN");
-    let id = PlayerId::new(udn.strip_prefix("uuid:").unwrap_or(udn))?;
+    let id = PlayerId::try_new(udn.strip_prefix("uuid:").unwrap_or(udn))?;
     Ok(Description {
         id,
         model: Model::from_description(field("modelNumber"), field("displayName")),
@@ -62,7 +62,7 @@ mod tests {
         assert_eq!(
             description,
             Description {
-                id: PlayerId::new(id).unwrap(),
+                id: PlayerId::try_new(id).unwrap(),
                 model,
                 software: software.to_owned()
             }

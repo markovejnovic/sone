@@ -112,11 +112,11 @@ mod tests {
     use crate::model::PlayerId;
 
     fn room() -> RoomId {
-        RoomId::new(PlayerId::new("RINCON_02AABBCC211301400").unwrap())
+        RoomId::new(PlayerId::try_new("RINCON_02AABBCC211301400").unwrap())
     }
 
     fn other() -> RoomId {
-        RoomId::new(PlayerId::new("RINCON_02AABBCC311101400").unwrap())
+        RoomId::new(PlayerId::try_new("RINCON_02AABBCC311101400").unwrap())
     }
 
     #[test]

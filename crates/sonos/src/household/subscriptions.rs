@@ -285,7 +285,7 @@ mod tests {
 
     fn key(service: Service) -> SubKey {
         SubKey {
-            player: PlayerId::new("RINCON_02AABBCC211301400").unwrap(),
+            player: PlayerId::try_new("RINCON_02AABBCC211301400").unwrap(),
             service,
         }
     }

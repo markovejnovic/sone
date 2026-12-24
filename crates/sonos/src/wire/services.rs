@@ -1,19 +1,16 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+use strum::{EnumString, IntoStaticStr};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, EnumString, IntoStaticStr)]
+#[strum(const_into_str)]
 pub enum Service {
     RenderingControl,
     GroupRenderingControl,
+    #[strum(serialize = "AVTransport")]
     AvTransport,
     ZoneGroupTopology,
 }
 
 impl Service {
-    pub const ALL: [Self; 4] = [
-        Self::RenderingControl,
-        Self::GroupRenderingControl,
-        Self::AvTransport,
-        Self::ZoneGroupTopology,
-    ];
-
     pub const fn control_path(self) -> &'static str {
         match self {
             Self::RenderingControl => "/MediaRenderer/RenderingControl/Control",
@@ -39,18 +36,5 @@ impl Service {
             Self::AvTransport => "urn:schemas-upnp-org:service:AVTransport:1",
             Self::ZoneGroupTopology => "urn:schemas-upnp-org:service:ZoneGroupTopology:1",
         }
-    }
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::RenderingControl => "RenderingControl",
-            Self::GroupRenderingControl => "GroupRenderingControl",
-            Self::AvTransport => "AVTransport",
-            Self::ZoneGroupTopology => "ZoneGroupTopology",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|service| service.name() == name)
     }
 }

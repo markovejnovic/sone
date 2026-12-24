@@ -178,7 +178,7 @@ mod tests {
     use crate::wire::tests::notify_body;
 
     fn level(v: i8) -> Option<Level> {
-        Level::new(v)
+        Level::try_new(v).ok()
     }
 
     #[test]
@@ -187,12 +187,12 @@ mod tests {
         assert_eq!(
             change,
             RenderingChange {
-                volume: Volume::new(32),
-                volume_lf: Volume::new(100),
-                volume_rf: Volume::new(100),
+                volume: Volume::try_new(32).ok(),
+                volume_lf: Volume::try_new(100).ok(),
+                volume_rf: Volume::try_new(100).ok(),
                 mute: Some(false),
-                bass: Tone::new(0),
-                treble: Tone::new(0),
+                bass: Tone::try_new(0).ok(),
+                treble: Tone::try_new(0).ok(),
                 loudness: Some(true),
                 night: Some(false),
                 speech: Some(false),
@@ -206,8 +206,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::library("005", Volume::new(18))]
-    #[case::gallery("007", Volume::new(24))]
+    #[case::library("005", Volume::try_new(18).ok())]
+    #[case::gallery("007", Volume::try_new(24).ok())]
     fn speakers_without_home_theatre_report_no_night_mode(
         #[case] capture: &str,
         #[case] volume: Option<Volume>,
@@ -254,19 +254,19 @@ mod tests {
     #[case::library_spotify_paused(
         "008",
         TransportState::Paused,
-        Actions { play: true, stop: true, ..Actions::default() },
+        Actions::PLAY | Actions::STOP,
         "x-sonos-vli:RINCON_02AABBCC211301400:2,spotify:00000000000000000000000000000001"
     )]
     #[case::studio_loft_tv_playing(
         "002",
         TransportState::Playing,
-        Actions { play: true, ..Actions::default() },
+        Actions::PLAY,
         "x-sonos-htastream:RINCON_02AABBCC311101400:spdif"
     )]
     #[case::gallery_line_in_paused(
         "010",
         TransportState::Paused,
-        Actions { play: true, stop: true, ..Actions::default() },
+        Actions::PLAY | Actions::STOP,
         "x-rincon-stream:RINCON_02AABBCC121601400:0"
     )]
     fn transport_events_decode(
@@ -288,7 +288,7 @@ mod tests {
                 Some(state),
                 Some(actions),
                 Some(uri),
-                Some(ValidModes::NONE),
+                Some(ValidModes::empty()),
                 Some(0)
             )
         );

@@ -6,12 +6,16 @@ publish.workspace = true
 autotests = false
 
 [dependencies]
+bitflags.workspace = true
 derive_more.workspace = true
 flume.workspace = true
+jiff.workspace = true
 log.workspace = true
+nutype.workspace = true
 roxmltree.workspace = true
 strum.workspace = true
 thiserror.workspace = true
+unicase.workspace = true
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 dispatch2.workspace = true
