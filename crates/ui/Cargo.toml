@@ -12,6 +12,7 @@ dial-art.workspace = true
 dial-kit.workspace = true
 log.workspace = true
 simple-easing.workspace = true
+strum.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 gpui.workspace = true

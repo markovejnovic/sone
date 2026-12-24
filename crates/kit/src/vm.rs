@@ -1,11 +1,13 @@
 use std::{ops::Range, time::Instant};
 
 use gpui::SharedString;
+use strum::{IntoStaticStr, VariantArray};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RoomKey(pub SharedString);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr, VariantArray)]
+#[strum(serialize_all = "kebab-case", const_into_str)]
 pub enum Art {
     Five,
     FivePair,
@@ -20,35 +22,6 @@ pub enum Art {
 }
 
 impl Art {
-    pub const ALL: [Self; 10] = [
-        Self::Five,
-        Self::FivePair,
-        Self::OneSl,
-        Self::OneSlPair,
-        Self::Play1,
-        Self::Play1Pair,
-        Self::Playbar,
-        Self::Sub,
-        Self::Generic,
-        Self::GenericPair,
-    ];
-
-    #[must_use]
-    pub const fn stem(self) -> &'static str {
-        match self {
-            Self::Five => "five",
-            Self::FivePair => "five-pair",
-            Self::OneSl => "one-sl",
-            Self::OneSlPair => "one-sl-pair",
-            Self::Play1 => "play1",
-            Self::Play1Pair => "play1-pair",
-            Self::Playbar => "playbar",
-            Self::Sub => "sub",
-            Self::Generic => "generic",
-            Self::GenericPair => "generic-pair",
-        }
-    }
-
     #[must_use]
     pub const fn sits_low(self) -> bool {
         match self {

@@ -1203,6 +1203,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "strum",
  "thiserror 2.0.21",
  "walkdir",
 ]
@@ -1234,6 +1235,7 @@ dependencies = [
  "roxmltree",
  "rstest",
  "serde_json",
+ "strum",
  "thiserror 2.0.21",
 ]
 
@@ -1251,6 +1253,7 @@ dependencies = [
  "proptest",
  "rstest",
  "simple-easing",
+ "strum",
 ]
 
 [[package]]

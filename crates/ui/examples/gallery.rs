@@ -22,6 +22,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, FontWeight, Hsla, IntoElement,
     ParentElement as _, Render, SharedString, Styled as _, Window, div, point, px, size,
 };
+use strum::VariantArray as _;
 
 const CANVAS: (f32, f32) = (1500., 940.);
 const KEYS_X: f32 = 16.;
@@ -420,14 +421,14 @@ fn display_sizes(sheet: &mut Column, theme: &Theme) {
             let visible = display.art.visible.size;
             let (w, h) = (f32::from(visible.width), f32::from(visible.height));
             let picture = Picture::place(
-                SharedString::from(format!("display-{}", art.stem())),
+                SharedString::from(format!("display-{}", art.into_str())),
                 art,
                 display.art.square,
                 point(px(PAD), px(PAD)),
             )
             .state(PictureState::Playing { volume: 40 });
             sheet.push(face(x, sheet.y, w + 2. * PAD, h + 2. * PAD, theme).child(picture));
-            let label = format!("{} S {:.0}", art.stem(), f32::from(display.art.square));
+            let label = format!("{} S {:.0}", art.into_str(), f32::from(display.art.square));
             sheet.push(note(x, sheet.y + h + 2. * PAD + 2., label, theme));
             x += w + 2. * PAD + 12.;
             tallest = tallest.max(h + 2. * PAD);
@@ -750,8 +751,8 @@ fn rulers(sheet: &mut Column, theme: &Theme) {
 
 fn icons(sheet: &mut Column, theme: &Theme) {
     let mut slot = (0., 0.);
-    for glyph in Icon::ALL {
-        let glyph = icon(glyph, px(22.), theme.ink);
+    for glyph in Icon::VARIANTS {
+        let glyph = icon(*glyph, px(22.), theme.ink);
         sheet.push(at(sheet.x + slot.0 * 40., sheet.y + slot.1 * 34.).child(glyph));
         slot = if slot.0 >= 5. {
             (0., slot.1 + 1.)

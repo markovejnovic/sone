@@ -363,9 +363,9 @@ fn rasterise(
 }
 
 fn art_file(art: Art) -> Option<&'static ArtFile> {
-    let file = by_stem(art.stem());
+    let file = by_stem(art.into_str());
     if file.is_none() {
-        log::error!("dial-art has no drawing {:?}", art.stem());
+        log::error!("dial-art has no drawing {:?}", art.into_str());
     }
     file
 }
@@ -663,6 +663,8 @@ fn image(
 
 #[cfg(test)]
 mod tests {
+    use strum::VariantArray as _;
+
     use super::*;
     use rstest::rstest;
     use std::time::Duration;
@@ -700,8 +702,8 @@ mod tests {
 
     #[test]
     fn every_art_has_a_drawing() {
-        for art in Art::ALL {
-            assert!(art_file(art).is_some(), "{} has no drawing", art.stem());
+        for &art in Art::VARIANTS {
+            assert!(art_file(art).is_some(), "{} has no drawing", art.into_str());
         }
     }
 
