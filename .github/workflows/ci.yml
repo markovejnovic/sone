@@ -105,7 +105,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       - name: Bundle
-        run: cargo mac
+        run: cargo mac dmg
         env:
           SONE_SIGN_IDENTITY: ${{ env.RELEASE == 'true' && 'Developer ID Application' || '-' }}
           SONE_BUILD: ${{ github.run_number }}
@@ -115,13 +115,10 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      - name: Zip
-        if: env.RELEASE != 'true'
-        run: ditto -c -k --keepParent target/Sone.app target/Sone-macos.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Sone-macos
-          path: target/Sone-macos.zip
+          path: target/Sone-macos.dmg
           if-no-files-found: error
 
   ios:
@@ -201,8 +198,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp licenses/THIRD_PARTY_NOTICES.txt .
-          files=(Sone-macos.zip Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip THIRD_PARTY_NOTICES.txt)
+          files=(Sone-macos.dmg Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip THIRD_PARTY_NOTICES.txt)
           shasum -a 256 "${files[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS \
             --title "Sone $GITHUB_REF_NAME" --generate-notes \
-            --notes "Sone-macos.zip is signed with Developer ID and notarized: unzip it and open Sone.app. Sone-windows.exe is not signed. Unpack Sone-linux-x86_64.tar.gz into ~/.local. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."
+            --notes "Sone-macos.dmg is signed with Developer ID and notarized: open it and drag Sone into Applications. Sone-windows.exe is not signed. Unpack Sone-linux-x86_64.tar.gz into ~/.local. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."

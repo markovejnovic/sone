@@ -257,6 +257,13 @@ fn ios_metadata(sh: &Shell, info: &mut Dictionary, platform: Platform) -> Result
     Ok(())
 }
 
+/// The identity to sign Mac downloads with, if any; without one, Sone is signed ad hoc.
+pub fn developer_id() -> Option<String> {
+    env::var("SONE_SIGN_IDENTITY")
+        .ok()
+        .filter(|v| !v.is_empty() && v != "-")
+}
+
 #[derive(Debug)]
 enum Signing {
     Mac,
@@ -309,11 +316,9 @@ impl Signing {
     fn sign(self, sh: &Shell, app: &Path, staging: &Path) -> Result<()> {
         match self {
             Self::Mac => {
-                let identity = env::var("SONE_SIGN_IDENTITY")
-                    .ok()
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or_else(|| "-".into());
-                let timestamp = (identity != "-").then_some("--timestamp");
+                let developer_id = developer_id();
+                let timestamp = developer_id.is_some().then_some("--timestamp");
+                let identity = developer_id.as_deref().unwrap_or("-");
                 cmd!(
                     sh,
                     "codesign --force --options runtime {timestamp...} --sign {identity} {app}"

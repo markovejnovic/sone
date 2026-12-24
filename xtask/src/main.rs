@@ -2,6 +2,7 @@ mod android;
 mod apple;
 mod cargo;
 mod desktop;
+mod dmg;
 
 use std::{env, io, io::Write as _, path::Path, process::Command};
 
@@ -12,7 +13,7 @@ use xshell::{Cmd, Shell};
 
 const NOTICES: &str = "licenses/THIRD_PARTY_NOTICES.txt";
 
-const USAGE: &str = "cargo mac
+const USAGE: &str = "cargo mac [dmg]
 cargo linux
 cargo windows
 cargo ios [simulator|device|appstore]
@@ -28,6 +29,7 @@ fn main() -> Result<()> {
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     let output = match args.as_slice() {
         ["mac"] => apple::bundle(&sh, Target::Mac)?,
+        ["mac", "dmg"] => dmg::pack(&sh, &apple::bundle(&sh, Target::Mac)?)?,
         ["linux"] => desktop::linux(&sh)?,
         ["windows"] => desktop::windows(&sh)?,
         ["ios"] | ["ios", "simulator"] => apple::bundle(&sh, Target::Simulator)?,

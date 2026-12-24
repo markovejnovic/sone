@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 640 400">
+  <!-- Finder draws Sone at (160, 168) and Applications at (480, 168); see xtask/src/dmg.rs. -->
+  <!-- Keep it light: Finder's labels are black over a picture, in dark mode too. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7F5F1"/>
+      <stop offset="1" stop-color="#E3E0D9"/>
+    </linearGradient>
+    <linearGradient id="groove" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B9B5AC"/>
+      <stop offset="1" stop-color="#D2CEC6"/>
+    </linearGradient>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F25A26"/>
+      <stop offset="1" stop-color="#E04414"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A3936"/>
+      <stop offset="1" stop-color="#252423"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#face)"/>
+  <g transform="translate(248 168)">
+    <rect y="-2" width="144" height="6" rx="3" fill="#FFFFFF" fill-opacity=".8"/>
+    <rect y="-3" width="144" height="6" rx="3" fill="url(#groove)"/>
+    <rect y="-3" width="90" height="6" rx="3" fill="url(#fill)"/>
+    <path d="M.5 22v8M72 22v8M143.5 22v8" stroke="#66625C" stroke-opacity=".6"/>
+    <path d="M14.4 22v5M28.8 22v5M43.2 22v5M57.6 22v5M86.4 22v5M100.8 22v5M115.2 22v5M129.6 22v5" stroke="#66625C" stroke-opacity=".35"/>
+    <g transform="translate(90 0)">
+      <!-- sips draws no filters, so the shadow is a stack of outlines. -->
+      <g fill="#1A1A19" fill-opacity=".035">
+        <rect x="-22" y="-14" width="44" height="32" rx="9"/>
+        <rect x="-22.7" y="-14.25" width="45.4" height="33.1" rx="9.6"/>
+        <rect x="-23.4" y="-14.5" width="46.8" height="34.2" rx="10.2"/>
+        <rect x="-24.1" y="-14.75" width="48.2" height="35.3" rx="10.8"/>
+        <rect x="-24.8" y="-15" width="49.6" height="36.4" rx="11.4"/>
+        <rect x="-25.5" y="-15.25" width="51" height="37.5" rx="12"/>
+        <rect x="-26.2" y="-15.5" width="52.4" height="38.6" rx="12.6"/>
+        <rect x="-26.9" y="-15.75" width="53.8" height="39.7" rx="13.2"/>
+        <rect x="-27.6" y="-16" width="55.2" height="40.8" rx="13.8"/>
+      </g>
+      <rect x="-22" y="-16" width="44" height="32" rx="9" fill="url(#cap)"/>
+      <rect x="-21.5" y="-15.5" width="43" height="31" rx="8.5" fill="none" stroke="#FFFAF0" stroke-opacity=".14"/>
+      <path d="M-9 0h17m-6.5-6.5 6.5 6.5-6.5 6.5" fill="none" stroke="#F3F1EC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

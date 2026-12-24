@@ -25,8 +25,8 @@ the Sonos speaker protocol and implementing a cross-platform Rust app.
 You'll need a Mac with Apple silicon running macOS 14 or later.
 
 1. Open [GitHub Releases](https://github.com/markovejnovic/sone/releases).
-2. Under **Assets** in the latest release, download `Sone-macos.zip`.
-3. Unzip it, drag **Sone** into **Applications**, and open it.
+2. Under **Assets** in the latest release, download `Sone-macos.dmg`.
+3. Open it, drag **Sone** into **Applications**, and open **Sone**.
 
 <!-- TODO Add the Mac App Store link when Sone is listed. -->
 
