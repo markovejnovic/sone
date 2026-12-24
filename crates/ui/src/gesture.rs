@@ -207,24 +207,6 @@ fn notch_steps(notches: f32) -> i16 {
     if notches < 0. { -steps } else { steps }
 }
 
-pub const REPEAT_AFTER: Duration = Duration::from_millis(400);
-pub const REPEAT_EVERY: Duration = Duration::from_millis(80);
-pub const REPEAT_FASTER_AFTER: Duration = Duration::from_millis(1500);
-
-#[must_use]
-pub const fn repeat_at(n: u32) -> Duration {
-    REPEAT_AFTER.saturating_add(REPEAT_EVERY.saturating_mul(n))
-}
-
-#[must_use]
-pub fn hold_step(held: Duration, big: bool) -> i16 {
-    match (big, held >= REPEAT_FASTER_AFTER) {
-        (true, _) => 5,
-        (false, true) => 2,
-        (false, false) => 1,
-    }
-}
-
 #[cfg(test)]
 #[allow(
     clippy::cast_precision_loss,
@@ -402,28 +384,6 @@ mod tests {
         let mut steps = ScrollSteps::default();
         steps.feed(Scroll::Points(7.), TouchPhase::Moved);
         assert_eq!(steps.feed(Scroll::Points(2.), TouchPhase::Started), 0);
-    }
-
-    #[rstest]
-    #[case::first(0, 400)]
-    #[case::second(1, 480)]
-    #[case::fourteenth(13, 1440)]
-    fn repeats_fire_after_400_then_every_80(#[case] n: u32, #[case] ms: u64) {
-        assert_eq!(repeat_at(n), Duration::from_millis(ms));
-    }
-
-    #[rstest]
-    #[case::press(0, false, 1)]
-    #[case::early_repeat(1499, false, 1)]
-    #[case::faster(1500, false, 2)]
-    #[case::shift(0, true, 5)]
-    #[case::shift_held(2000, true, 5)]
-    fn hold_steps_double_after_one_and_a_half_seconds(
-        #[case] ms: u64,
-        #[case] big: bool,
-        #[case] expected: i16,
-    ) {
-        assert_eq!(hold_step(Duration::from_millis(ms), big), expected);
     }
 
     fn path() -> impl Strategy<Value = Vec<(f32, bool)>> {

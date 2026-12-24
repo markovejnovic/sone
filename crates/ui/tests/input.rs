@@ -19,7 +19,6 @@ actions!(harness, [FocusNext]);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Report {
     Pressed,
-    Held(i16),
     Tone(Gesture<i8>),
     Volume(Gesture<u8>),
     Step(i16),
@@ -255,29 +254,25 @@ fn clicking_a_fader_leaves_the_arrows_alone(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Report::Tone(Gesture::Set(-1))]);
 }
 
-fn key(hold: bool, disabled: bool) -> impl Fn(&Log) -> AnyElement {
+fn key(disabled: bool) -> impl Fn(&Log) -> AnyElement {
     move |log| {
         let log = log.clone();
-        let key = Key::new("key", Kind::Raised)
+        Key::new("key", Kind::Raised)
             .legend("KEY")
             .disabled(disabled)
+            .on_press(move |_, _| log.push(Report::Pressed))
             .absolute()
             .left(px(20.))
             .top(px(20.))
             .w(px(68.))
-            .h(px(57.));
-        let key = if hold {
-            key.on_hold(move |step, _, _| log.push(Report::Held(step)))
-        } else {
-            key.on_press(move |_, _| log.push(Report::Pressed))
-        };
-        key.into_any_element()
+            .h(px(57.))
+            .into_any_element()
     }
 }
 
 #[gpui::test]
 fn key_fires_on_release_inside(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, key(false, false));
+    let (log, cx) = open(cx, key(false));
     cx.simulate_mouse_down(at(50., 50.), LEFT, Modifiers::default());
     assert_eq!(log.take(), [], "nothing fires on the press");
     cx.simulate_mouse_up(at(50., 50.), LEFT, Modifiers::default());
@@ -286,7 +281,7 @@ fn key_fires_on_release_inside(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn dragging_off_a_key_cancels_it(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, key(false, false));
+    let (log, cx) = open(cx, key(false));
     cx.simulate_mouse_down(at(50., 50.), LEFT, Modifiers::default());
     cx.simulate_mouse_move(at(300., 300.), LEFT, Modifiers::default());
     cx.simulate_mouse_up(at(300., 300.), LEFT, Modifiers::default());
@@ -295,7 +290,7 @@ fn dragging_off_a_key_cancels_it(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn clicking_a_key_leaves_focus_alone(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, key(false, false));
+    let (log, cx) = open(cx, key(false));
     cx.simulate_click(at(50., 50.), Modifiers::default());
     cx.simulate_keystrokes("enter");
     let enter = Keystroke::parse("enter").expect("a valid keystroke");
@@ -305,7 +300,7 @@ fn clicking_a_key_leaves_focus_alone(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn disabled_key_ignores_presses(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, key(false, true));
+    let (log, cx) = open(cx, key(true));
     cx.simulate_click(at(50., 50.), Modifiers::default());
     cx.simulate_keystrokes("tab enter");
     assert_eq!(log.take(), []);
@@ -313,41 +308,11 @@ fn disabled_key_ignores_presses(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn return_activates_the_tabbed_key(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, key(false, false));
+    let (log, cx) = open(cx, key(false));
     cx.simulate_keystrokes("tab enter");
     let enter = Keystroke::parse("enter").expect("a valid keystroke");
     cx.simulate_event(KeyUpEvent { keystroke: enter });
     assert_eq!(log.take(), [Report::Pressed]);
-}
-
-#[gpui::test]
-fn held_key_repeats_and_speeds_up(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, key(true, false));
-    let clock = cx.executor();
-    cx.simulate_mouse_down(at(50., 50.), LEFT, Modifiers::default());
-    assert_eq!(log.take(), [Report::Held(1)]);
-    clock.advance_clock(Duration::from_millis(399));
-    assert_eq!(log.take(), []);
-    clock.advance_clock(Duration::from_millis(1));
-    assert_eq!(log.take(), [Report::Held(1)]);
-    clock.advance_clock(Duration::from_millis(80));
-    assert_eq!(log.take(), [Report::Held(1)]);
-    clock.advance_clock(Duration::from_millis(1040));
-    let reports = log.take();
-    assert_eq!(reports.len(), 13, "{reports:?}");
-    assert_eq!(reports.last(), Some(&Report::Held(2)));
-    cx.simulate_mouse_up(at(50., 50.), LEFT, Modifiers::default());
-    clock.advance_clock(Duration::from_secs(2));
-    assert_eq!(log.take(), []);
-}
-
-#[gpui::test]
-fn held_shift_steps_five(cx: &mut TestAppContext) {
-    let (log, cx) = open(cx, key(true, false));
-    cx.simulate_mouse_down(at(50., 50.), LEFT, shift());
-    cx.executor().advance_clock(Duration::from_millis(400));
-    cx.simulate_mouse_up(at(50., 50.), LEFT, shift());
-    assert_eq!(log.take(), [Report::Held(5), Report::Held(5)]);
 }
 
 fn display() -> impl Fn(&Log) -> AnyElement {

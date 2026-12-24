@@ -23,8 +23,6 @@ pub const QUANTUM_PT: f32 = 8.;
 pub const SETTLE: Duration = Duration::from_millis(150);
 pub const MAX_RASTERS: usize = 16;
 pub const MAX_BYTES: usize = 2_500_000;
-#[deprecated(note = "a raster is in use while the frame being drawn draws it; nothing reads this")]
-pub const IN_USE: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Variant {

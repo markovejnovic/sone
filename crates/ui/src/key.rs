@@ -4,16 +4,15 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Background, BoxShadow, ClickEvent, Div, ElementId, Entity, Hsla,
-    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement,
-    Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Task, Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
+    AnyElement, App, Background, BoxShadow, Div, ElementId, Entity, Hsla, InteractiveElement as _,
+    IntoElement, MouseButton, MouseUpEvent, ParentElement, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, linear_color_stop,
+    linear_gradient, prelude::FluentBuilder as _, px,
 };
 use sone_kit::theme::Theme;
 
 use crate::{
     flash::flash_lit,
-    gesture::{hold_step, repeat_at},
     icon::{Icon, icon},
     legend::{Caps, caps},
     motion::{self, child_id},
@@ -35,23 +34,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    #[must_use]
-    pub const fn ink(self, disabled: bool, primary: bool, theme: &Theme) -> Hsla {
-        if disabled {
-            return theme.ink_3;
-        }
-        match self {
-            Self::Raised
-            | Self::Selected
-            | Self::Latch { on: true }
-            | Self::Glyph { open: true } => theme.ink,
-            Self::Latch { on: false } if primary => theme.ink,
-            Self::Latch { on: false } | Self::Plate | Self::Glyph { open: false } => theme.ink_2,
-            Self::Accent => theme.acc_ink,
-            Self::Ghost => theme.ink_3,
-        }
-    }
-
     #[must_use]
     pub const fn radius(self) -> Pixels {
         match self {
@@ -99,7 +81,6 @@ pub enum Pose {
 }
 
 type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
-type OnHold = Rc<dyn Fn(i16, &mut Window, &mut App)>;
 
 #[derive(derive_more::Debug, IntoElement)]
 pub struct Key {
@@ -108,7 +89,6 @@ pub struct Key {
     #[debug(skip)]
     base: Div,
     disabled: bool,
-    primary: bool,
     flash: Option<Instant>,
     icon: Option<Icon>,
     icon_size: Option<Pixels>,
@@ -117,8 +97,6 @@ pub struct Key {
     tooltip: Option<SharedString>,
     #[debug(skip)]
     on_press: Option<OnPress>,
-    #[debug(skip)]
-    on_hold: Option<OnHold>,
     #[debug(skip)]
     pose: Option<Pose>,
 }
@@ -131,7 +109,6 @@ impl Key {
             kind,
             base: div().flex().items_center().justify_center(),
             disabled: false,
-            primary: false,
             flash: None,
             icon: None,
             icon_size: None,
@@ -139,7 +116,6 @@ impl Key {
             stacked: false,
             tooltip: None,
             on_press: None,
-            on_hold: None,
             pose: None,
         }
     }
@@ -147,12 +123,6 @@ impl Key {
     #[must_use]
     pub const fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
-        self
-    }
-
-    #[must_use]
-    pub const fn primary(mut self) -> Self {
-        self.primary = true;
         self
     }
 
@@ -199,21 +169,13 @@ impl Key {
     }
 
     #[must_use]
-    pub fn on_hold(mut self, step: impl Fn(i16, &mut Window, &mut App) + 'static) -> Self {
-        self.on_hold = Some(Rc::new(step));
-        self
-    }
-
-    #[must_use]
     pub const fn pose(mut self, pose: Pose) -> Self {
         self.pose = Some(pose);
         self
     }
 
     const fn takes_input(&self) -> bool {
-        !self.disabled
-            && self.kind.takes_input()
-            && (self.on_press.is_some() || self.on_hold.is_some())
+        !self.disabled && self.kind.takes_input() && self.on_press.is_some()
     }
 }
 
@@ -233,7 +195,6 @@ impl ParentElement for Key {
 struct Press {
     down: bool,
     released: Option<Instant>,
-    repeat: Option<Task<()>>,
 }
 
 impl RenderOnce for Key {
@@ -248,14 +209,16 @@ impl RenderOnce for Key {
             Some(Pose::Hover | Pose::Focused) => 0.,
             None => press.as_ref().map_or(0., |press| depth(press, window, cx)),
         };
-        let face = Face::of(
-            self.kind,
-            self.disabled,
-            self.pose == Some(Pose::Hover),
-            &theme,
-        )
-        .mix(&Face::pressed(self.kind, self.disabled, &theme), depth);
-        let ink = self.kind.ink(self.disabled, self.primary, &theme);
+        let look = Look {
+            kind: self.kind,
+            disabled: self.disabled,
+        };
+        let face = if self.pose == Some(Pose::Hover) {
+            look.hovered(&theme)
+        } else {
+            look.resting(&theme).mix(&look.pressed(&theme), depth)
+        };
+        let ink = look.ink(&theme);
         let flashing = self
             .flash
             .map(|since| flash_lit(since, &self.id, window, cx));
@@ -267,7 +230,7 @@ impl RenderOnce for Key {
         let label = self.label(ink, icon_ink);
         let focus_ring = focus_shadows(&face.shadows, &theme);
         let hover = (live && depth == 0. && self.kind.hovers() && self.pose.is_none())
-            .then(|| Face::of(self.kind, self.disabled, true, &theme).fill);
+            .then(|| look.hovered(&theme).fill);
         let shadows = if self.pose == Some(Pose::Focused) {
             focus_ring.clone()
         } else {
@@ -292,32 +255,19 @@ impl RenderOnce for Key {
             .when_some(hover, |key, fill| key.hover(move |style| style.bg(fill)))
             .on_mouse_down(MouseButton::Left, {
                 let press = press.clone();
-                let on_hold = self.on_hold.clone();
-                move |event: &MouseDownEvent, window, cx| {
+                move |_, window, cx| {
                     window.prevent_default();
-                    let repeat = on_hold.as_ref().map(|step| {
-                        step(hold_step(Duration::ZERO, event.modifiers.shift), window, cx);
-                        hold(step.clone(), event.modifiers.shift, window, cx)
-                    });
                     press.update(cx, |press, cx| {
                         press.down = true;
                         press.released = None;
-                        press.repeat = repeat;
                         cx.notify();
                     });
                 }
             })
             .on_mouse_up(MouseButton::Left, release(&press))
             .on_mouse_up_out(MouseButton::Left, release(&press))
-            .on_click({
-                let (on_press, on_hold) = (self.on_press, self.on_hold);
-                move |event: &ClickEvent, window, cx| match (&on_press, &on_hold) {
-                    (Some(action), _) => action(window, cx),
-                    (None, Some(step)) if matches!(event, ClickEvent::Keyboard(_)) => {
-                        step(1, window, cx);
-                    }
-                    (None, _) => {}
-                }
+            .when_some(self.on_press, |key, press| {
+                key.on_click(move |_, window, cx| press(window, cx))
             })
     }
 }
@@ -395,27 +345,9 @@ fn release(press: &Entity<Press>) -> impl Fn(&MouseUpEvent, &mut Window, &mut Ap
             }
             press.down = false;
             press.released = Some(motion::now(cx));
-            press.repeat = None;
             cx.notify();
         });
     }
-}
-
-fn hold(step: OnHold, big: bool, window: &Window, cx: &App) -> Task<()> {
-    let clock = cx.background_executor().clone();
-    let pressed = clock.now();
-    window.spawn(cx, async move |cx| {
-        let mut n = 0u32;
-        loop {
-            let wait = (pressed + repeat_at(n)).saturating_duration_since(clock.now());
-            clock.timer(wait).await;
-            let amount = hold_step(clock.now().saturating_duration_since(pressed), big);
-            if cx.update(|window, cx| step(amount, window, cx)).is_err() {
-                return;
-            }
-            n = n.saturating_add(1);
-        }
-    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -426,57 +358,85 @@ struct Face {
     shadows: Vec<BoxShadow>,
 }
 
-impl Face {
-    fn of(kind: Kind, disabled: bool, hover: bool, theme: &Theme) -> Self {
-        let raised = |top, bot, edge: BoxShadow| {
-            Self::new(
+/// A key's drawing, before anyone touches it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Look {
+    kind: Kind,
+    disabled: bool,
+}
+
+impl Look {
+    const fn ink(self, theme: &Theme) -> Hsla {
+        if self.disabled {
+            return theme.ink_3;
+        }
+        match self.kind {
+            Kind::Raised
+            | Kind::Selected
+            | Kind::Latch { on: true }
+            | Kind::Glyph { open: true } => theme.ink,
+            Kind::Latch { on: false } | Kind::Plate | Kind::Glyph { open: false } => theme.ink_2,
+            Kind::Accent => theme.acc_ink,
+            Kind::Ghost => theme.ink_3,
+        }
+    }
+
+    fn resting(self, theme: &Theme) -> Face {
+        self.lifted(theme.key_top, theme.key_bot, theme)
+    }
+
+    fn hovered(self, theme: &Theme) -> Face {
+        match self.kind {
+            Kind::Glyph { open: false } if !self.disabled => {
+                Face::flat(theme.glyph_hover, Vec::new())
+            }
+            Kind::Raised | Kind::Latch { on: false } | Kind::Selected => {
+                self.lifted(theme.key_hover_top, theme.key_hover_bot, theme)
+            }
+            Kind::Glyph { .. }
+            | Kind::Latch { on: true }
+            | Kind::Accent
+            | Kind::Plate
+            | Kind::Ghost => self.resting(theme),
+        }
+    }
+
+    fn lifted(self, top: Hsla, bot: Hsla, theme: &Theme) -> Face {
+        let raised = |top, bot, edge: BoxShadow, light: Hsla| {
+            Face::new(
                 top,
                 bot,
                 vec![
                     edge,
-                    inner(0., 1., 0., theme.key_hi),
+                    inner(0., 1., 0., light),
                     outer(0., 1., 1., theme.key_shadow_1),
                     outer(0., 2., 5., theme.key_shadow_2),
                 ],
             )
         };
-        let edge = ring(0.5, theme.key_edge);
-        let (top, bot) = if hover && kind.hovers() {
-            (theme.key_hover_top, theme.key_hover_bot)
-        } else {
-            (theme.key_top, theme.key_bot)
-        };
-        match kind {
-            Kind::Accent if disabled => raised(top, bot, edge),
-            Kind::Accent => Self::new(
+        match self.kind {
+            Kind::Accent if !self.disabled => raised(
                 theme.acc_top,
                 theme.acc_bot,
-                vec![
-                    ring(0.5, theme.acc_edge),
-                    inner(0., 1., 0., theme.acc_hi),
-                    outer(0., 1., 1., theme.key_shadow_1),
-                    outer(0., 2., 5., theme.key_shadow_2),
-                ],
+                ring(0.5, theme.acc_edge),
+                theme.acc_hi,
             ),
-            Kind::Raised | Kind::Latch { on: false } => raised(top, bot, edge),
-            Kind::Selected => raised(top, bot, ring(1.5, theme.sel)),
-            Kind::Latch { on: true } | Kind::Glyph { open: true } => {
-                Self::pressed(kind, disabled, theme)
+            Kind::Accent | Kind::Raised | Kind::Latch { on: false } => {
+                raised(top, bot, ring(0.5, theme.key_edge), theme.key_hi)
             }
-            Kind::Glyph { open: false } if hover && !disabled => {
-                Self::flat(theme.glyph_hover, Vec::new())
-            }
-            Kind::Glyph { open: false } => Self::flat(gpui::transparent_black(), Vec::new()),
-            Kind::Plate => Self::flat(theme.plate, vec![ring(1., theme.ink_4)]),
-            Kind::Ghost => Self::flat(gpui::transparent_black(), vec![ring(1., theme.ink_4)]),
+            Kind::Selected => raised(top, bot, ring(1.5, theme.sel), theme.key_hi),
+            Kind::Latch { on: true } | Kind::Glyph { open: true } => self.pressed(theme),
+            Kind::Glyph { open: false } => Face::flat(gpui::transparent_black(), Vec::new()),
+            Kind::Plate => Face::flat(theme.plate, vec![ring(1., theme.ink_4)]),
+            Kind::Ghost => Face::flat(gpui::transparent_black(), vec![ring(1., theme.ink_4)]),
         }
     }
 
-    fn pressed(kind: Kind, disabled: bool, theme: &Theme) -> Self {
-        let sunk = |top, bot, edge| {
-            Self::new(
-                top,
-                bot,
+    fn pressed(self, theme: &Theme) -> Face {
+        let sunk = |edge| {
+            Face::new(
+                theme.key_down_top,
+                theme.key_down_bot,
                 vec![
                     edge,
                     inner(0., 1.5, 3., theme.key_shadow_1),
@@ -484,10 +444,8 @@ impl Face {
                 ],
             )
         };
-        let edge = ring(0.5, theme.key_edge);
-        match kind {
-            Kind::Accent if disabled => sunk(theme.key_down_top, theme.key_down_bot, edge),
-            Kind::Accent => Self::new(
+        match self.kind {
+            Kind::Accent if !self.disabled => Face::new(
                 theme.acc_bot,
                 theme.acc_bot,
                 vec![
@@ -495,16 +453,18 @@ impl Face {
                     outer(0., 1., 0., theme.key_hi),
                 ],
             ),
-            Kind::Raised | Kind::Latch { .. } => sunk(theme.key_down_top, theme.key_down_bot, edge),
-            Kind::Selected => sunk(theme.key_down_top, theme.key_down_bot, ring(1.5, theme.sel)),
-            Kind::Glyph { .. } => Self::flat(
+            Kind::Accent | Kind::Raised | Kind::Latch { .. } => sunk(ring(0.5, theme.key_edge)),
+            Kind::Selected => sunk(ring(1.5, theme.sel)),
+            Kind::Glyph { .. } => Face::flat(
                 theme.glyph_down,
                 vec![inner(0., 1., 2., theme.display_inset_1)],
             ),
-            Kind::Plate | Kind::Ghost => Self::of(kind, disabled, false, theme),
+            Kind::Plate | Kind::Ghost => self.resting(theme),
         }
     }
+}
 
+impl Face {
     fn new(top: Hsla, bot: Hsla, shadows: Vec<BoxShadow>) -> Self {
         Self {
             fill: gradient(top, bot),
@@ -579,49 +539,57 @@ mod tests {
     use super::*;
     use rstest::rstest;
 
+    const fn live(kind: Kind) -> Look {
+        Look {
+            kind,
+            disabled: false,
+        }
+    }
+
+    const DISABLED_ACCENT: Look = Look {
+        kind: Kind::Accent,
+        disabled: true,
+    };
+
     #[rstest]
-    #[case::raised(Kind::Raised, false, false, Theme::dark().ink)]
-    #[case::latch_off(Kind::Latch { on: false }, false, false, Theme::dark().ink_2)]
-    #[case::mute_off(Kind::Latch { on: false }, false, true, Theme::dark().ink)]
-    #[case::latch_on(Kind::Latch { on: true }, false, false, Theme::dark().ink)]
-    #[case::accent(Kind::Accent, false, false, Theme::dark().acc_ink)]
-    #[case::glyph(Kind::Glyph { open: false }, false, false, Theme::dark().ink_2)]
-    #[case::glyph_open(Kind::Glyph { open: true }, false, false, Theme::dark().ink)]
-    #[case::plate(Kind::Plate, false, false, Theme::dark().ink_2)]
-    #[case::disabled_accent(Kind::Accent, true, false, Theme::dark().ink_3)]
-    fn legend_ink_follows_the_key_table(
-        #[case] kind: Kind,
-        #[case] disabled: bool,
-        #[case] primary: bool,
-        #[case] expected: Hsla,
-    ) {
-        assert_eq!(kind.ink(disabled, primary, &Theme::dark()), expected);
+    #[case::raised(live(Kind::Raised), Theme::dark().ink)]
+    #[case::latch_off(live(Kind::Latch { on: false }), Theme::dark().ink_2)]
+    #[case::latch_on(live(Kind::Latch { on: true }), Theme::dark().ink)]
+    #[case::accent(live(Kind::Accent), Theme::dark().acc_ink)]
+    #[case::glyph(live(Kind::Glyph { open: false }), Theme::dark().ink_2)]
+    #[case::glyph_open(live(Kind::Glyph { open: true }), Theme::dark().ink)]
+    #[case::plate(live(Kind::Plate), Theme::dark().ink_2)]
+    #[case::disabled_accent(DISABLED_ACCENT, Theme::dark().ink_3)]
+    fn legend_ink_follows_the_key_table(#[case] look: Look, #[case] expected: Hsla) {
+        assert_eq!(look.ink(&Theme::dark()), expected);
     }
 
-    #[test]
-    fn disabled_accent_turns_raised() {
-        let theme = Theme::dark();
-        let disabled = Face::of(Kind::Accent, true, false, &theme);
-        assert_eq!(disabled, Face::of(Kind::Raised, false, false, &theme));
+    #[rstest]
+    #[case::disabled_accent_turns_raised(
+        DISABLED_ACCENT.resting(&Theme::dark()),
+        live(Kind::Raised).resting(&Theme::dark())
+    )]
+    #[case::latched_rests_pressed(
+        live(Kind::Latch { on: true }).resting(&Theme::dark()),
+        live(Kind::Latch { on: true }).pressed(&Theme::dark())
+    )]
+    #[case::accent_ignores_the_pointer(
+        live(Kind::Accent).hovered(&Theme::dark()),
+        live(Kind::Accent).resting(&Theme::dark())
+    )]
+    fn faces_match(#[case] face: Face, #[case] expected: Face) {
+        assert_eq!(face, expected);
     }
 
-    #[test]
-    fn latched_rests_pressed() {
+    #[rstest]
+    #[case::up(0., live(Kind::Raised).resting(&Theme::dark()))]
+    #[case::down(1., live(Kind::Raised).pressed(&Theme::dark()))]
+    fn mix_ends_on_either_look(#[case] t: f32, #[case] expected: Face) {
         let theme = Theme::dark();
+        let raised = live(Kind::Raised);
         assert_eq!(
-            Face::of(Kind::Latch { on: true }, false, false, &theme),
-            Face::pressed(Kind::Latch { on: true }, false, &theme)
+            raised.resting(&theme).mix(&raised.pressed(&theme), t),
+            expected
         );
-    }
-
-    #[rstest]
-    #[case::up(0.)]
-    #[case::down(1.)]
-    fn mix_ends_on_either_look(#[case] t: f32) {
-        let theme = Theme::dark();
-        let up = Face::of(Kind::Raised, false, false, &theme);
-        let down = Face::pressed(Kind::Raised, false, &theme);
-        let expected = if t == 0. { up.clone() } else { down.clone() };
-        assert_eq!(up.mix(&down, t), expected);
     }
 }

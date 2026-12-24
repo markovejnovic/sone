@@ -46,7 +46,6 @@ const LIVE_DISPLAY_H: f32 = 110.;
 struct Gallery {
     tone: i8,
     volume: u8,
-    steps: i32,
     launched: Instant,
 }
 
@@ -93,14 +92,9 @@ impl Live {
         }
     }
 
-    fn on_hold(&self) -> impl Fn(i16, &mut Window, &mut App) + 'static {
-        let this = self.this.clone();
-        move |step, _, cx| {
-            this.update(cx, |gallery, cx| {
-                gallery.steps += i32::from(step);
-                cx.notify();
-            });
-        }
+    fn on_plus(&self) -> impl Fn(&mut Window, &mut App) + 'static {
+        let step = self.on_step();
+        move |window, cx| step(1, window, cx)
     }
 }
 
@@ -113,10 +107,7 @@ impl Render for Gallery {
             volume: self.volume,
             launched: self.launched,
         };
-        let status = format!(
-            "LIVE tone {}, volume {}, + steps {}",
-            self.tone, self.volume, self.steps
-        );
+        let status = format!("LIVE tone {}, volume {}", self.tone, self.volume);
         div()
             .size_full()
             .relative()
@@ -216,7 +207,7 @@ fn keys(theme: &Theme, live: &Live) -> Vec<AnyElement> {
             .on_press(nop),
     );
     column.y += KEY + G;
-    column.caption("LIVE: hover, press, hold +", theme);
+    column.caption("LIVE: hover, press +", theme);
     live_keys(&mut column, live);
     column.out
 }
@@ -237,7 +228,7 @@ fn operating_rows(sheet: &mut Column) {
     let held = |id: &'static str, i: f32, glyph: Icon| {
         key(id, Kind::Raised, col(x, i), y, COL, KEY)
             .icon(glyph)
-            .on_hold(|_, _, _| {})
+            .on_press(nop)
     };
     sheet.push(held("minus", 0., Icon::Minus));
     sheet.push(mute("mute", false, false, col(x, 1.), y));
@@ -252,7 +243,6 @@ fn mute(id: &'static str, muted: bool, disabled: bool, x: f32, y: f32) -> Key {
         (Icon::Speaker, "MUTE")
     };
     key(id, Kind::Latch { on: muted }, x, y, span(2.), KEY)
-        .primary()
         .icon(glyph)
         .legend(legend)
         .tooltip("Mute (M)")
@@ -386,7 +376,7 @@ fn live_keys(sheet: &mut Column, live: &Live) {
         key("live-plus", Kind::Raised, col(x, 3.), y, COL, KEY)
             .icon(Icon::Plus)
             .tooltip("Volume up (↑)")
-            .on_hold(live.on_hold()),
+            .on_press(live.on_plus()),
     );
     sheet.y = y + KEY + G;
 }
@@ -772,7 +762,6 @@ fn main() {
             cx.new(|_| Gallery {
                 tone: 2,
                 volume: 40,
-                steps: 0,
                 launched: Instant::now(),
             })
             .into()
