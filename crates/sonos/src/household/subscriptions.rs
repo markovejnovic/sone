@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::net::SocketAddrV4;
 use std::time::{Duration, Instant};
 
+use backon::{BackoffBuilder as _, ExponentialBuilder};
+
 use crate::model::PlayerId;
 use crate::wire::services::Service;
 
@@ -273,8 +275,15 @@ impl Subscriptions {
 }
 
 fn retry_after(failures: u32) -> Duration {
-    let doublings = failures.saturating_sub(1).min(4);
-    RETRY_AFTER.saturating_mul(1 << doublings).min(RETRY_MAX)
+    let retries = usize::try_from(failures.saturating_sub(1)).unwrap_or(usize::MAX);
+    ExponentialBuilder::new()
+        .with_min_delay(RETRY_AFTER)
+        .with_max_delay(RETRY_MAX)
+        .with_factor(2.)
+        .without_max_times()
+        .build()
+        .nth(retries)
+        .unwrap_or(RETRY_MAX)
 }
 
 #[cfg(test)]

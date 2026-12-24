@@ -489,6 +489,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "backon"
+version = "1.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb749c29d5eec277b9d87fa91883d43b3c11057adf8c4c6e1a257943ecbcdf9b"
+dependencies = [
+ "fastrand",
+]
+
+[[package]]
 name = "backtrace"
 version = "0.3.77"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1229,6 +1238,7 @@ dependencies = [
 name = "dial-sonos"
 version = "0.1.0"
 dependencies = [
+ "backon",
  "bitflags",
  "derive_more",
  "dispatch2",

@@ -6,6 +6,7 @@ publish.workspace = true
 autotests = false
 
 [dependencies]
+backon.workspace = true
 bitflags.workspace = true
 derive_more.workspace = true
 flume.workspace = true
