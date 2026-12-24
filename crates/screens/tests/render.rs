@@ -14,7 +14,7 @@ use sone_kit::{
         level_layout, metrics, page_layout, title_row,
     },
     theme::Theme,
-    vm::{Caption, Channel, Current, Line, SourceTag, Vm},
+    vm::{Caption, Channel, Current, Flag, Line, SourceTag, Vm},
 };
 use sone_screens::{Screen, bind_keys};
 use sone_units::{Level, Volume};
@@ -451,14 +451,14 @@ fn header_name_keeps_the_members(#[case] window: (f32, f32)) {
 }
 
 #[rstest]
-#[case::default_size(&["MUTE", "NIGHT", "SPEECH"], (320., 540.))]
-#[case::smallest(&["MUTE", "NIGHT", "SPEECH"], (300., 480.))]
-#[case::smallest_night(&["NIGHT"], (300., 480.))]
-fn header_flags_give_way_to_the_name(#[case] flags: &[&'static str], #[case] window: (f32, f32)) {
+#[case::default_size(&[Flag::Night, Flag::Speech], (320., 540.))]
+#[case::smallest(&[Flag::Night, Flag::Speech], (300., 480.))]
+#[case::smallest_night(&[Flag::Night], (300., 480.))]
+fn header_flags_give_way_to_the_name(#[case] flags: &[Flag], #[case] window: (f32, f32)) {
     const WHOLE_NAME: f32 = 80.;
     let theme = Theme::dark();
     let mut vm = Fixture::Grouped.vm();
-    current(&mut vm).flags = flags.iter().map(|flag| (*flag).into()).collect();
+    current(&mut vm).flags = flags.to_vec();
     let row = Area::in_window(title_row(px(window.0)).header);
     let shot = Shot::take("header-flags", vm, window);
     let Some(name) = shot.ink(row, solid(theme.ink)) else {

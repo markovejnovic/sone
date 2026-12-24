@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use sone_kit::vm::{Control, Digit, Direction, Gesture, Intent, Page};
 use sone_sonos::{
-    Actions, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown, Source,
+    Actions, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, Room, RoomId, Shown, Source,
     TransportOp, Volume, VolumeChange, VolumeStep,
 };
 
@@ -12,72 +12,135 @@ use crate::{
     ui_state::{Burst, Entry, UiState},
 };
 
-pub fn dispatch(
-    intent: Intent,
-    state: &HouseholdState,
-    overlay: &mut Overlay,
-    ui: &mut UiState,
-    now: &Now,
-) -> Vec<Command> {
+/// What an intent may read and change.
+#[derive(Debug)]
+pub struct Desk<'a> {
+    pub state: &'a HouseholdState,
+    pub overlay: &'a mut Overlay,
+    pub ui: &'a mut UiState,
+    pub now: &'a Now,
+}
+
+pub fn dispatch(intent: Intent, desk: Desk<'_>) -> Vec<Command> {
+    let Desk { state, ui, now, .. } = &desk;
+    let (state, at) = (*state, now.instant);
     match intent {
         Intent::SelectRoom(key) => {
-            if let Some(room) = state.rooms.iter().find(|room| room_key(&room.id) == key) {
-                select(ui, &room.id);
-            }
-            Vec::new()
+            let room = state.rooms.iter().find(|room| room_key(&room.id) == key);
+            select(desk.ui, room);
         }
         Intent::StepRoom(direction) => {
-            step_room(state, ui, direction);
-            Vec::new()
+            let room = room_beside(state, ui, direction);
+            select(desk.ui, room);
         }
-        Intent::RoomAt(index) => {
-            if let Some(room) = state.rooms.get(index) {
-                select(ui, &room.id);
-            }
-            Vec::new()
+        Intent::RoomAt(index) => select(desk.ui, state.rooms.get(index)),
+        Intent::Back => back(desk.ui),
+        Intent::Digit(digit) => type_digit(desk.ui, digit, at),
+        Intent::DeleteDigit => delete_digit(desk.ui, at),
+        Intent::StartEntry => desk.ui.entry = Some(Entry::new(at)),
+        Intent::SearchAgain => return vec![Command::Rediscover],
+        Intent::PauseAll => return vec![Command::PauseAll],
+        Intent::TogglePage(page) => return desk.edit(|edit| edit.toggle_page(page)),
+        Intent::PlayPause => return desk.edit(Edit::play_pause),
+        Intent::Previous => {
+            return desk.edit(|edit| edit.skip(Actions::PREVIOUS, TransportOp::Previous));
         }
-        Intent::Back => {
-            back(ui);
-            Vec::new()
+        Intent::Next => return desk.edit(|edit| edit.skip(Actions::NEXT, TransportOp::Next)),
+        Intent::VolumeStep(by) => return desk.edit(|edit| edit.step_volume(by)),
+        Intent::Volume(gesture) => return desk.edit(|edit| edit.volume(gesture)),
+        Intent::CommitEntry => return desk.edit(Edit::commit_entry),
+        Intent::ToggleMute => return desk.edit(Edit::toggle_mute),
+        Intent::Bass(gesture) => {
+            return desk.drag(gesture, |edit, value| {
+                edit.set(ControlKey::Bass, value, |room| Command::Bass {
+                    room,
+                    value,
+                })
+            });
         }
-        Intent::Digit(digit) => {
-            type_digit(ui, digit, now.instant);
-            Vec::new()
+        Intent::Treble(gesture) => {
+            return desk.drag(gesture, |edit, value| {
+                edit.set(ControlKey::Treble, value, |room| Command::Treble {
+                    room,
+                    value,
+                })
+            });
         }
-        Intent::DeleteDigit => {
-            delete_digit(ui, now.instant);
-            Vec::new()
+        Intent::Balance(gesture) => {
+            return desk.drag(gesture, |edit, value| {
+                edit.set(ControlKey::Balance, value, |room| Command::Balance {
+                    room,
+                    value,
+                })
+            });
         }
-        Intent::StartEntry => {
-            ui.entry = Some(Entry::new(now.instant));
-            Vec::new()
+        Intent::Loudness(on) => {
+            return desk.edit(|edit| {
+                edit.set(ControlKey::Loudness, on, |room| Command::Loudness {
+                    room,
+                    on,
+                })
+            });
         }
-        Intent::SearchAgain => vec![Command::Rediscover],
-        Intent::PauseAll => vec![Command::PauseAll],
-        intent => {
-            let Some(here) = Here::current(state, ui) else {
-                return Vec::new();
-            };
-            let mut edit = Edit {
-                here: &here,
-                state,
-                overlay,
-                ui,
-                now,
-            };
-            edit.apply(&intent)
+        Intent::Night(on) => {
+            return desk.edit(|edit| edit.eq(ControlKey::Night, on, Eq::Night(on)));
+        }
+        Intent::Speech(on) => {
+            return desk.edit(|edit| edit.eq(ControlKey::Speech, on, Eq::Speech(on)));
+        }
+        Intent::Surround(on) => {
+            return desk.edit(|edit| edit.eq(ControlKey::Surround, on, Eq::Surround(on)));
+        }
+        Intent::Sub(on) => return desk.edit(|edit| edit.eq(ControlKey::Sub, on, Eq::Sub(on))),
+        Intent::SurroundLevel(gesture) => {
+            return desk.drag(gesture, |edit, value| {
+                let eq = Eq::SurroundLevel(edit.here.surround_target(), value);
+                edit.eq(ControlKey::SurroundLevel, value, eq)
+            });
+        }
+        Intent::SubLevel(gesture) => {
+            return desk.drag(gesture, |edit, value| {
+                edit.eq(ControlKey::SubGain, value, Eq::SubGain(value))
+            });
+        }
+    }
+    Vec::new()
+}
+
+impl<'a> Desk<'a> {
+    /// Edits the current room; without one that answers, nothing happens.
+    fn edit(self, change: impl FnOnce(&mut Edit<'a>) -> Vec<Command>) -> Vec<Command> {
+        let Some(here) = Here::current(self.state, self.ui).filter(|here| !here.offline()) else {
+            return Vec::new();
+        };
+        change(&mut Edit {
+            here,
+            state: self.state,
+            overlay: self.overlay,
+            ui: self.ui,
+            now: self.now,
+        })
+    }
+
+    fn drag<T>(
+        self,
+        gesture: Gesture<T>,
+        change: impl FnOnce(&mut Edit<'a>, T) -> Vec<Command>,
+    ) -> Vec<Command> {
+        match gesture {
+            Gesture::Set(value) => self.edit(|edit| change(edit, value)),
+            Gesture::Begin | Gesture::End => Vec::new(),
         }
     }
 }
 
-pub fn on_fault(
-    control: &ControlKey,
-    room: &RoomId,
-    state: &HouseholdState,
-    overlay: &mut Overlay,
-    ui: &mut UiState,
-    now: &Now,
-) {
+pub fn on_fault(control: &ControlKey, room: &RoomId, desk: Desk<'_>) {
+    let Desk {
+        state,
+        overlay,
+        ui,
+        now,
+    } = desk;
     overlay.clear(control);
     if matches!(control, ControlKey::GroupVolume(_)) {
         ui.burst = None;
@@ -145,28 +208,28 @@ const fn flashed(control: &ControlKey) -> Option<Control> {
     })
 }
 
-fn select(ui: &mut UiState, room: &RoomId) {
-    if ui.selected.as_ref() != Some(room) {
+fn select(ui: &mut UiState, room: Option<&Room>) {
+    let Some(room) = room else {
+        return;
+    };
+    if ui.selected.as_ref() != Some(&room.id) {
         ui.entry = None;
     }
-    ui.selected = Some(room.clone());
+    ui.selected = Some(room.id.clone());
 }
 
-fn step_room(state: &HouseholdState, ui: &mut UiState, direction: Direction) {
+fn room_beside<'a>(
+    state: &'a HouseholdState,
+    ui: &UiState,
+    direction: Direction,
+) -> Option<&'a Room> {
     let count = state.rooms.len();
-    if count == 0 {
-        return;
-    }
-    let at = current_room(state, ui)
-        .and_then(|current| state.rooms.iter().position(|room| room.id == current.id))
-        .unwrap_or(0);
-    let next = match direction {
+    let current = current_room(state, ui)?;
+    let at = state.rooms.iter().position(|room| room.id == current.id)?;
+    state.rooms.get(match direction {
         Direction::Next => (at + 1) % count,
         Direction::Previous => (at + count - 1) % count,
-    };
-    if let Some(room) = state.rooms.get(next) {
-        select(ui, &room.id);
-    }
+    })
 }
 
 fn type_digit(ui: &mut UiState, digit: Digit, now: Instant) {
@@ -186,81 +249,37 @@ fn back(ui: &mut UiState) {
     ui.page = Page::Keypad;
 }
 
-struct Edit<'a, 'b> {
-    here: &'b Here<'a>,
-    state: &'b HouseholdState,
-    overlay: &'b mut Overlay,
-    ui: &'b mut UiState,
-    now: &'b Now,
+struct Edit<'a> {
+    here: Here<'a>,
+    state: &'a HouseholdState,
+    overlay: &'a mut Overlay,
+    ui: &'a mut UiState,
+    now: &'a Now,
 }
 
-impl Edit<'_, '_> {
-    fn apply(&mut self, intent: &Intent) -> Vec<Command> {
-        if self.here.offline() {
-            return Vec::new();
-        }
-        let room = self.here.id();
-        match *intent {
-            Intent::TogglePage(page) => {
-                self.ui.page = if self.ui.page == page {
-                    Page::Keypad
-                } else {
-                    page
-                };
-                Vec::new()
-            }
-            Intent::PlayPause => self.play_pause(),
-            Intent::Previous => self.skip(TransportOp::Previous),
-            Intent::Next => self.skip(TransportOp::Next),
-            Intent::VolumeStep(by) => self.step_volume(by),
-            Intent::Volume(gesture) => self.volume(gesture),
-            Intent::CommitEntry => self.commit_entry(),
-            Intent::ToggleMute => self.toggle_mute(),
-            Intent::Bass(Gesture::Set(value)) => {
-                self.set(ControlKey::Bass(room.clone()), value);
-                vec![Command::Bass { room, value }]
-            }
-            Intent::Treble(Gesture::Set(value)) => {
-                self.set(ControlKey::Treble(room.clone()), value);
-                vec![Command::Treble { room, value }]
-            }
-            Intent::Balance(Gesture::Set(value)) => {
-                self.set(ControlKey::Balance(room.clone()), value);
-                vec![Command::Balance { room, value }]
-            }
-            Intent::Loudness(on) => {
-                self.set(ControlKey::Loudness(room.clone()), on);
-                vec![Command::Loudness { room, on }]
-            }
-            Intent::Night(on) => self.eq(ControlKey::Night(room), on, Eq::Night(on)),
-            Intent::Speech(on) => self.eq(ControlKey::Speech(room), on, Eq::Speech(on)),
-            Intent::Surround(on) => self.eq(ControlKey::Surround(room), on, Eq::Surround(on)),
-            Intent::Sub(on) => self.eq(ControlKey::Sub(room), on, Eq::Sub(on)),
-            Intent::SurroundLevel(Gesture::Set(value)) => {
-                let eq = Eq::SurroundLevel(self.here.surround_target(), value);
-                self.eq(ControlKey::SurroundLevel(room), value, eq)
-            }
-            Intent::SubLevel(Gesture::Set(value)) => {
-                self.eq(ControlKey::SubGain(room), value, Eq::SubGain(value))
-            }
-            Intent::Bass(Gesture::Begin | Gesture::End)
-            | Intent::Treble(Gesture::Begin | Gesture::End)
-            | Intent::Balance(Gesture::Begin | Gesture::End)
-            | Intent::SurroundLevel(Gesture::Begin | Gesture::End)
-            | Intent::SubLevel(Gesture::Begin | Gesture::End)
-            | Intent::Digit(_)
-            | Intent::DeleteDigit
-            | Intent::StartEntry
-            | Intent::SelectRoom(_)
-            | Intent::StepRoom(_)
-            | Intent::RoomAt(_)
-            | Intent::Back
-            | Intent::SearchAgain
-            | Intent::PauseAll => Vec::new(),
-        }
+impl Edit<'_> {
+    fn toggle_page(&mut self, page: Page) -> Vec<Command> {
+        self.ui.page = if self.ui.page == page {
+            Page::Keypad
+        } else {
+            page
+        };
+        Vec::new()
     }
 
-    fn set(&mut self, key: ControlKey, value: impl Into<Shown>) {
+    /// Shows `value` at once and asks the room for it.
+    fn set(
+        &mut self,
+        key: fn(RoomId) -> ControlKey,
+        value: impl Into<Shown>,
+        command: impl FnOnce(RoomId) -> Command,
+    ) -> Vec<Command> {
+        let room = self.here.id();
+        self.show(key(room.clone()), value);
+        vec![command(room)]
+    }
+
+    fn show(&mut self, key: ControlKey, value: impl Into<Shown>) {
         self.overlay.set(key, value, self.now.instant);
     }
 
@@ -269,12 +288,13 @@ impl Edit<'_, '_> {
             .shown(key, confirmed, &self.state.busy, self.now.instant)
     }
 
-    fn eq(&mut self, key: ControlKey, value: impl Into<Shown>, eq: Eq) -> Vec<Command> {
-        self.set(key, value);
-        vec![Command::Eq {
-            room: self.here.id(),
-            eq,
-        }]
+    fn eq(
+        &mut self,
+        key: fn(RoomId) -> ControlKey,
+        value: impl Into<Shown>,
+        eq: Eq,
+    ) -> Vec<Command> {
+        self.set(key, value, |room| Command::Eq { room, eq })
     }
 
     fn play_pause(&mut self) -> Vec<Command> {
@@ -294,12 +314,11 @@ impl Edit<'_, '_> {
         }]
     }
 
-    fn skip(&self, op: TransportOp) -> Vec<Command> {
-        let offered = self.here.transport().is_some_and(|transport| match op {
-            TransportOp::Previous => transport.actions.contains(Actions::PREVIOUS),
-            TransportOp::Next => transport.actions.contains(Actions::NEXT),
-            TransportOp::PlayPause => false,
-        });
+    fn skip(&self, needs: Actions, op: TransportOp) -> Vec<Command> {
+        let offered = self
+            .here
+            .transport()
+            .is_some_and(|transport| transport.actions.contains(needs));
         if !offered {
             return Vec::new();
         }
@@ -345,7 +364,7 @@ impl Edit<'_, '_> {
         change: VolumeChange,
     ) -> Vec<Command> {
         self.ui.entry = None;
-        self.set(self.here.volume_key(), to);
+        self.show(self.here.volume_key(), to);
         let write = |change| Command::Volume {
             target: self.here.target(),
             change,
@@ -387,7 +406,7 @@ impl Edit<'_, '_> {
         let key = self.here.mute_key();
         let shown = self.shown(&key, confirmed);
         self.ui.entry = None;
-        self.set(key, !shown);
+        self.show(key, !shown);
         vec![Command::Mute {
             target: self.here.target(),
             on: !shown,
@@ -396,7 +415,6 @@ impl Edit<'_, '_> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use std::time::Duration;
 
@@ -420,13 +438,27 @@ mod tests {
         Intent::Digit(Digit::try_new(value).unwrap())
     }
 
+    const fn desk<'a>(
+        state: &'a HouseholdState,
+        overlay: &'a mut Overlay,
+        ui: &'a mut UiState,
+        now: &'a Now,
+    ) -> Desk<'a> {
+        Desk {
+            state,
+            overlay,
+            ui,
+            now,
+        }
+    }
+
     fn run(state: &HouseholdState, selected: &str, intents: Vec<Intent>) -> Vec<Command> {
         let at = now();
         let mut overlay = Overlay::default();
         let mut ui = ui(selected, &at);
         intents
             .into_iter()
-            .flat_map(|intent| dispatch(intent, state, &mut overlay, &mut ui, &at))
+            .flat_map(|intent| dispatch(intent, desk(state, &mut overlay, &mut ui, &at)))
             .collect()
     }
 
@@ -496,7 +528,7 @@ mod tests {
         assert_eq!(run(&grouped(), LIVING_ROOM, intents), expected);
     }
 
-    #[test]
+    #[rstest]
     fn group_at_zero_keeps_the_ratios_it_had() {
         let mut state = grouped();
         state.groups[1].volume = Volume::try_new(0).ok();
@@ -520,22 +552,16 @@ mod tests {
         let mut ui = ui(LIVING_ROOM, &at);
         dispatch(
             Intent::VolumeStep(VolumeStep(1)),
-            &state,
-            &mut overlay,
-            &mut ui,
-            &at,
+            desk(&state, &mut overlay, &mut ui, &at),
         );
         let commands = dispatch(
             Intent::VolumeStep(VolumeStep(1)),
-            &state,
-            &mut overlay,
-            &mut ui,
-            &later,
+            desk(&state, &mut overlay, &mut ui, &later),
         );
         assert_eq!(commands.contains(&snapshot()), snapshots, "{commands:?}");
     }
 
-    #[test]
+    #[rstest]
     fn failed_group_write_snapshots_again() {
         let at = now();
         let state = grouped();
@@ -543,26 +569,17 @@ mod tests {
         let mut ui = ui(LIVING_ROOM, &at);
         dispatch(
             Intent::VolumeStep(VolumeStep(1)),
-            &state,
-            &mut overlay,
-            &mut ui,
-            &at,
+            desk(&state, &mut overlay, &mut ui, &at),
         );
         let control = ControlKey::GroupVolume(id(LIVING_ROOM));
         on_fault(
             &control,
             &id(LIVING_ROOM),
-            &state,
-            &mut overlay,
-            &mut ui,
-            &at,
+            desk(&state, &mut overlay, &mut ui, &at),
         );
         let commands = dispatch(
             Intent::VolumeStep(VolumeStep(1)),
-            &state,
-            &mut overlay,
-            &mut ui,
-            &at,
+            desk(&state, &mut overlay, &mut ui, &at),
         );
         assert_eq!(commands.first(), Some(&snapshot()));
     }
@@ -577,7 +594,7 @@ mod tests {
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
         for intent in [Intent::StartEntry, digit(4), intent] {
-            dispatch(intent, &household(), &mut overlay, &mut ui, &at);
+            dispatch(intent, desk(&household(), &mut overlay, &mut ui, &at));
         }
         assert_eq!(ui.entry, None);
     }
@@ -602,7 +619,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn steps_add_to_the_shown_volume_before_any_echo() {
         let at = now();
         let state = household();
@@ -611,10 +628,7 @@ mod tests {
         for _ in 0..10 {
             dispatch(
                 Intent::VolumeStep(VolumeStep(1)),
-                &state,
-                &mut overlay,
-                &mut ui,
-                &at,
+                desk(&state, &mut overlay, &mut ui, &at),
             );
         }
         assert_eq!(
@@ -637,7 +651,7 @@ mod tests {
         let at = now();
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
-        dispatch(intent, &state, &mut overlay, &mut ui, &at);
+        dispatch(intent, desk(&state, &mut overlay, &mut ui, &at));
         let current = present(&state, &overlay, &ui, &at).current.unwrap();
         assert_eq!(
             (current.volume.value, current.muted),
@@ -645,12 +659,15 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn space_on_tv_explains_instead_of_sending() {
         let at = now();
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
-        let commands = dispatch(Intent::PlayPause, &household(), &mut overlay, &mut ui, &at);
+        let commands = dispatch(
+            Intent::PlayPause,
+            desk(&household(), &mut overlay, &mut ui, &at),
+        );
         assert_eq!(commands, []);
         assert_eq!(
             ui.message(at.instant).map(AsRef::as_ref),
@@ -667,32 +684,29 @@ mod tests {
         let mut ui = ui(LIVING_ROOM, &at);
         dispatch(
             Intent::StepRoom(direction),
-            &household(),
-            &mut overlay,
-            &mut ui,
-            &at,
+            desk(&household(), &mut overlay, &mut ui, &at),
         );
         assert_eq!(ui.selected, Some(id(expected)));
     }
 
-    #[test]
+    #[rstest]
     fn escape_cancels_typing_then_page() {
         let at = now();
         let state = household();
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
         for intent in [Intent::TogglePage(Page::Sound), digit(3)] {
-            dispatch(intent, &state, &mut overlay, &mut ui, &at);
+            dispatch(intent, desk(&state, &mut overlay, &mut ui, &at));
         }
         let mut back = || {
-            dispatch(Intent::Back, &state, &mut overlay, &mut ui, &at);
+            dispatch(Intent::Back, desk(&state, &mut overlay, &mut ui, &at));
             (ui.entry.is_some(), ui.page)
         };
         assert_eq!(back(), (false, Page::Sound));
         assert_eq!(back(), (false, Page::Keypad));
     }
 
-    #[test]
+    #[rstest]
     fn offline_room_takes_no_commands() {
         let mut state = household();
         state.rooms[1].reach = Reach::Unreachable { since: noon() };
@@ -725,7 +739,11 @@ mod tests {
         let mut overlay = Overlay::default();
         overlay.set(control.clone(), volume(60), at.instant);
         let mut ui = ui(KITCHEN, &at);
-        on_fault(&control, control.room(), &state, &mut overlay, &mut ui, &at);
+        on_fault(
+            &control,
+            control.room(),
+            desk(&state, &mut overlay, &mut ui, &at),
+        );
         assert_eq!(overlay.get(&control), None);
         let flashes: Vec<Control> = ui.flashes.iter().map(|flash| flash.control).collect();
         assert_eq!(flashes, flashed.into_iter().collect::<Vec<_>>());

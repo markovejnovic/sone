@@ -6,12 +6,12 @@ use std::{
 use gpui::SharedString;
 use jiff::{Timestamp, tz::TimeZone};
 use sone_kit::vm::{
-    Art, Caption, Center, Channel, Current, HomeTheatre, Line, Page, Phase, PictureState, RoomKey,
-    SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
+    Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 use sone_sonos::{
-    Actions, ControlKey, Events, HouseholdState, Model, Overlay, PlayPause, Reach, Room, RoomId,
-    Shown, Source, Transport, TvInput,
+    Actions, ControlKey, Events, HouseholdState, Makeup, Model, Overlay, PlayPause, Reach, Room,
+    RoomId, Shown, Source, Transport, TvInput,
 };
 use sone_units::{Tone, Volume};
 
@@ -77,8 +77,8 @@ pub fn room_key(id: &RoomId) -> RoomKey {
 }
 
 #[must_use]
-pub const fn art(main: &Model, pair: bool) -> Art {
-    match (main, pair) {
+pub const fn art(makeup: &Makeup) -> Art {
+    match (&makeup.main, makeup.pair) {
         (Model::Five, false) => Art::Five,
         (Model::Five, true) => Art::FivePair,
         (Model::OneSl, false) => Art::OneSl,
@@ -121,7 +121,7 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
     TrayKey {
         room: room_key(&room.id),
         name: room.name.clone().into(),
-        art: art(&room.makeup.main, room.makeup.pair),
+        art: art(&room.makeup),
         picture,
         selected: selected.is_some_and(|selected| selected.id == room.id),
     }
@@ -168,11 +168,8 @@ fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
             first: first.name.clone().into(),
             count: here.others.len(),
         }),
-        art: art(&room.makeup.main, room.makeup.pair),
-        behind: here
-            .others
-            .first()
-            .map(|first| art(&first.makeup.main, first.makeup.pair)),
+        art: art(&room.makeup),
+        behind: here.others.first().map(|first| art(&first.makeup)),
         picture: picture(here, muted, volume),
         flags: flags(home_theatre),
         volume: VolumeReadout {
@@ -219,15 +216,14 @@ fn caption(here: &Here) -> Option<Caption> {
     here.grouped().then_some(Caption::GroupVolume)
 }
 
-fn flags(home_theatre: Option<HomeTheatre>) -> Vec<SharedString> {
-    [
-        home_theatre.filter(|ht| ht.night).map(|_| "NIGHT"),
-        home_theatre.filter(|ht| ht.speech).map(|_| "SPEECH"),
-    ]
-    .into_iter()
-    .flatten()
-    .map(SharedString::new_static)
-    .collect()
+fn flags(home_theatre: Option<HomeTheatre>) -> Vec<Flag> {
+    let Some(HomeTheatre { night, speech, .. }) = home_theatre else {
+        return Vec::new();
+    };
+    [night.then_some(Flag::Night), speech.then_some(Flag::Speech)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 fn now_playing(transport: Option<&Transport>) -> Line {
@@ -283,35 +279,31 @@ fn streamed(transport: &Transport, tag: SourceTag) -> Line {
     }
 }
 
-fn source_name(source: &Source) -> Option<String> {
-    Some(
-        match source {
-            Source::Tv(_) => "TV",
-            Source::LineIn => "Line-In",
-            Source::Spotify => "Spotify",
-            Source::AirPlay => "AirPlay",
-            Source::Queue => "the queue",
-            Source::Radio => "radio",
-            Source::Other(scheme) => scheme,
-            Source::Nothing => return None,
-        }
-        .to_owned(),
-    )
+fn source_name(source: &Source) -> Option<&str> {
+    Some(match source {
+        Source::Tv(_) => "TV",
+        Source::LineIn => "Line-In",
+        Source::Spotify => "Spotify",
+        Source::AirPlay => "AirPlay",
+        Source::Queue => "the queue",
+        Source::Radio => "radio",
+        Source::Other(scheme) => scheme,
+        Source::Nothing => return None,
+    })
 }
 
-fn plate(source: &Source) -> SharedString {
+fn plate(source: &Source) -> Plate {
     match source {
-        Source::Tv(_) => SharedString::new_static("TV AUDIO"),
-        Source::LineIn => SharedString::new_static("LINE-IN"),
+        Source::Tv(_) => Plate::Tv,
+        Source::LineIn => Plate::LineIn,
         Source::Spotify
         | Source::AirPlay
         | Source::Queue
         | Source::Radio
         | Source::Other(_)
-        | Source::Nothing => source_name(source).map_or_else(
-            || SharedString::new_static("PLAYING"),
-            |name| name.to_uppercase().into(),
-        ),
+        | Source::Nothing => {
+            source_name(source).map_or(Plate::Unnamed, |name| Plate::Source(name.to_owned().into()))
+        }
     }
 }
 
@@ -342,7 +334,7 @@ pub fn unpausable(transport: &Transport) -> Option<String> {
     if !transport.is_playing() || transport.play_pause().is_some() {
         return None;
     }
-    let name = source_name(&transport.source).unwrap_or_else(|| "This source".to_owned());
+    let name = source_name(&transport.source).unwrap_or("This source");
     Some(format!("{name} can’t be paused, use Mute (M)"))
 }
 
@@ -405,7 +397,10 @@ fn clock(at: SystemTime, zone: &TimeZone) -> String {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "the lint only excuses private test modules"
+)]
 pub mod tests {
     use std::time::Duration;
 
@@ -429,10 +424,6 @@ pub mod tests {
         SystemTime::UNIX_EPOCH + Duration::from_hours(499_380)
     }
 
-    fn texts(flags: &[SharedString]) -> Vec<&str> {
-        flags.iter().map(AsRef::as_ref).collect()
-    }
-
     fn vm(state: &HouseholdState, selected: &str) -> Vm {
         let at = now();
         present(state, &Overlay::default(), &ui(selected, &at), &at)
@@ -442,18 +433,18 @@ pub mod tests {
         vm(state, selected).current.unwrap()
     }
 
-    #[test]
+    #[rstest]
     fn living_room_on_tv_shows_the_plate_and_night_sound() {
         let current = current_of(&household(), LIVING_ROOM);
         assert_eq!(
             current.transport,
             TransportKeys {
                 previous: false,
-                center: Center::Plate(SharedString::new_static("TV AUDIO")),
+                center: Center::Plate(Plate::Tv),
                 next: false,
             }
         );
-        assert_eq!(texts(&current.flags), ["NIGHT"]);
+        assert_eq!(current.flags, [Flag::Night]);
         let home_theatre = current.sound.home_theatre.unwrap();
         assert_eq!(
             home_theatre.surround,
@@ -478,7 +469,7 @@ pub mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn bedroom_on_line_in_offers_play_balance_and_sub() {
         let current = current_of(&household(), BEDROOM);
         assert_eq!(
@@ -502,7 +493,7 @@ pub mod tests {
         assert_eq!(current.picture, PictureState::Paused);
     }
 
-    #[test]
+    #[rstest]
     fn kitchen_on_spotify_offers_play_and_skips() {
         let current = current_of(&household(), KITCHEN);
         assert_eq!(current.transport.center, Center::Play);
@@ -518,7 +509,7 @@ pub mod tests {
         assert_eq!(current.art, Art::OneSl);
     }
 
-    #[test]
+    #[rstest]
     fn spotify_track_shows_title_and_artist() {
         let mut state = household();
         let kitchen = state
@@ -542,7 +533,7 @@ pub mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn grouped_rooms_show_the_group() {
         let state = grouped();
         let vm = vm(&state, LIVING_ROOM);
@@ -562,24 +553,24 @@ pub mod tests {
         assert_eq!(current.volume.value, Some(Volume::clamped(32)));
     }
 
-    #[test]
+    #[rstest]
     fn group_member_names_its_leader() {
         let current = current_of(&grouped(), KITCHEN);
         assert_eq!(current.with.unwrap().first.as_ref(), "Living Room");
         assert_eq!(current.volume.value, Some(Volume::clamped(32)));
     }
 
-    #[test]
+    #[rstest]
     fn muted_room_greys_its_numeral() {
         let mut state = household();
         state.rooms[2].rendering.as_mut().unwrap().mute = true;
         let current = current_of(&state, LIVING_ROOM);
         assert!(current.muted);
         assert_eq!(current.picture, PictureState::Muted);
-        assert_eq!(texts(&current.flags), ["NIGHT"]);
+        assert_eq!(current.flags, [Flag::Night]);
     }
 
-    #[test]
+    #[rstest]
     fn flags_run_in_priority_order() {
         let mut state = household();
         let living_room = state.rooms[2].rendering.as_mut().unwrap();
@@ -588,10 +579,10 @@ pub mod tests {
             ht.speech = true;
         }
         let current = current_of(&state, LIVING_ROOM);
-        assert_eq!(texts(&current.flags), ["NIGHT", "SPEECH"]);
+        assert_eq!(current.flags, [Flag::Night, Flag::Speech]);
     }
 
-    #[test]
+    #[rstest]
     fn unreachable_room_is_offline_but_selectable() {
         let at = now();
         let mut state = household();
@@ -612,7 +603,7 @@ pub mod tests {
         assert!(current.offline());
     }
 
-    #[test]
+    #[rstest]
     fn blocked_events_show_polling() {
         let mut state = household();
         state.events = Events::Polling;
@@ -620,7 +611,7 @@ pub mod tests {
         assert!(!vm(&household(), LIVING_ROOM).polling);
     }
 
-    #[test]
+    #[rstest]
     fn overlay_wins_while_the_write_is_quiet() {
         let at = now();
         let state = household();
@@ -661,7 +652,7 @@ pub mod tests {
         assert!(vm.tray.is_empty() && vm.current.is_none());
     }
 
-    #[test]
+    #[rstest]
     fn without_a_choice_the_playing_room_is_current() {
         let at = now();
         let ui = UiState::new(
@@ -670,6 +661,15 @@ pub mod tests {
         );
         let vm = present(&household(), &Overlay::default(), &ui, &at);
         assert_eq!(vm.current.unwrap().name.as_ref(), "Living Room");
+    }
+
+    fn speakers(main: Model, pair: bool) -> Makeup {
+        Makeup {
+            main,
+            pair,
+            surrounds: None,
+            sub: false,
+        }
     }
 
     fn era_100() -> Model {
@@ -688,7 +688,7 @@ pub mod tests {
     #[case::other(era_100(), Art::Generic)]
     #[case::unknown(Model::Unknown, Art::Generic)]
     fn art_follows_the_model(#[case] model: Model, #[case] expected: Art) {
-        assert_eq!(art(&model, false), expected);
+        assert_eq!(art(&speakers(model, false)), expected);
     }
 
     #[rstest]
@@ -697,10 +697,10 @@ pub mod tests {
     #[case::play1(Model::Play1, Art::Play1Pair)]
     #[case::other(era_100(), Art::GenericPair)]
     fn stereo_pair_draws_two_speakers(#[case] model: Model, #[case] expected: Art) {
-        assert_eq!(art(&model, true), expected);
+        assert_eq!(art(&speakers(model, true)), expected);
     }
 
-    #[test]
+    #[rstest]
     fn lone_pair_is_drawn_as_its_pair_everywhere() {
         let vm = vm(&household_b(), LIVING_ROOM_B);
         let pair = Art::OneSlPair;

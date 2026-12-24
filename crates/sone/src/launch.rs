@@ -152,7 +152,10 @@ fn seeds(raw: &str) -> anyhow::Result<Vec<SocketAddrV4>> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(
+    clippy::panic,
+    reason = "the lint only excuses test functions, not their helpers"
+)]
 mod tests {
     use super::*;
     use rstest::rstest;

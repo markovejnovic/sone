@@ -3,9 +3,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use rstest::rstest;
 use walkdir::WalkDir;
 
-#[test]
+#[rstest]
 fn no_source_holds_a_middle_dot() {
     let dot = char::from_u32(0xB7).expect("U+00B7 is a char");
     let escape = format!("\\u{{{}}}", "b7");

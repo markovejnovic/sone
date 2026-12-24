@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, Bounds, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
-use sone_kit::theme::Theme;
+use sone_kit::{theme::Theme, vm::Flag};
 use sone_ui::{
     legend::{Caps, caps},
     tooltip::Tooltip,
@@ -29,7 +29,7 @@ pub struct Header<'a> {
     pub size: Pixels,
     pub line_height: Pixels,
     pub status: Option<Status>,
-    pub flags: &'a [SharedString],
+    pub flags: &'a [Flag],
 }
 
 impl Header<'_> {
@@ -37,9 +37,10 @@ impl Header<'_> {
         let status = self.status.as_ref().map_or(px(0.), |status| {
             px(GAP_BETWEEN_FLAGS) + text::caps_width(status.word, Caps::Flag, window).ceil()
         });
-        let widths: Vec<Pixels> = self.flags[..self.flags.len().min(3)]
+        let widths: Vec<Pixels> = self
+            .flags
             .iter()
-            .map(|flag| text::caps_width(flag, Caps::Flag, window).ceil())
+            .map(|flag| text::caps_width(flag.into_str(), Caps::Flag, window).ceil())
             .collect();
         let kept = self.fitting(bounds.size.width, status, &widths, window);
         let last_gap = if kept > 0 && self.status.is_none() {
@@ -56,7 +57,7 @@ impl Header<'_> {
         let flags = self.flags[..kept]
             .iter()
             .rev()
-            .map(|flag| caps(Caps::Flag, flag.clone(), theme.ink_2).into_any_element());
+            .map(|flag| caps(Caps::Flag, flag.into_str(), theme.ink_2).into_any_element());
         place(div(), bounds)
             .flex()
             .items_center()

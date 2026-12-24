@@ -189,7 +189,7 @@ mod tests {
         assert_eq!(ui.message(start + after).is_some(), shown);
     }
 
-    #[test]
+    #[rstest]
     fn expire_drops_only_what_is_due() {
         let start = launched();
         let mut ui = UiState::new(None, start);
@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(ui.entry, None);
     }
 
-    #[test]
+    #[rstest]
     fn next_deadline_is_the_earliest_future_one() {
         let start = launched();
         let mut ui = UiState::new(None, start);

@@ -18,7 +18,7 @@ use sone_sonos::{
 };
 
 use crate::{
-    dispatch::{dispatch, on_fault, on_notice},
+    dispatch::{Desk, dispatch, on_fault, on_notice},
     here::current_room,
     launch::Timing,
     present::{Now, present},
@@ -94,7 +94,15 @@ impl Root {
         };
         let now = live.now();
         let before = live.ui.selected.clone();
-        let commands = dispatch(intent, &live.state, &mut live.overlay, &mut live.ui, &now);
+        let commands = dispatch(
+            intent,
+            Desk {
+                state: &live.state,
+                overlay: &mut live.overlay,
+                ui: &mut live.ui,
+                now: &now,
+            },
+        );
         if let Some(household) = &live.household {
             for command in commands {
                 household.send(command);
@@ -270,10 +278,12 @@ impl Live {
                 on_fault(
                     &control,
                     &room,
-                    &self.state,
-                    &mut self.overlay,
-                    &mut self.ui,
-                    &now,
+                    Desk {
+                        state: &self.state,
+                        overlay: &mut self.overlay,
+                        ui: &mut self.ui,
+                        now: &now,
+                    },
                 );
             }
             Update::Notice(notice) => on_notice(&notice, &self.state, &mut self.ui, &now),
@@ -405,7 +415,7 @@ fn rooms_read(state: &HouseholdState) -> String {
             let volume = room
                 .rendering
                 .as_ref()
-                .map_or_else(|| "?".to_owned(), |r| r.volume.into_inner().to_string());
+                .map_or_else(|| "?".to_owned(), |r| r.volume.to_string());
             let transport = state
                 .group_of(&room.id)
                 .and_then(|group| group.transport.as_ref())

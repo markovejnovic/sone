@@ -17,7 +17,7 @@ use sone_sonos::{
 use strum::VariantArray as _;
 
 use crate::{
-    dispatch::{on_fault, on_notice},
+    dispatch::{Desk, on_fault, on_notice},
     present::{Now, present},
     scenes::{SKIP, group, id, rendering, room, transport, ui},
     ui_state::{Entry, UiState},
@@ -228,10 +228,12 @@ fn faulted(at: &Now) -> (HouseholdState, UiState) {
     on_fault(
         &ControlKey::Mute(id(KITCHEN)),
         &id(KITCHEN),
-        &state,
-        &mut Overlay::default(),
-        &mut ui,
-        at,
+        Desk {
+            state: &state,
+            overlay: &mut Overlay::default(),
+            ui: &mut ui,
+            now: at,
+        },
     );
     (state, ui)
 }

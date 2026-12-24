@@ -3,8 +3,8 @@ use sone_units::{Level, Tone, Volume};
 use strum::{Display, EnumString, VariantArray, VariantNames};
 
 use crate::vm::{
-    Art, Caption, Center, Channel, Current, HomeTheatre, Line, Page, Phase, PictureState, RoomKey,
-    SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
+    Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 
 /// A state of the screen the design draws, by the name `SONE_STATE` takes.
@@ -217,7 +217,7 @@ const fn living_room() -> Current {
 
 fn living_room_tv() -> Current {
     Current {
-        flags: vec![text("NIGHT")],
+        flags: vec![Flag::Night],
         line: Line::Playing {
             tag: None,
             title: text("TV"),
@@ -225,7 +225,7 @@ fn living_room_tv() -> Current {
         },
         transport: TransportKeys {
             previous: false,
-            center: Center::Plate(text("TV AUDIO")),
+            center: Center::Plate(Plate::Tv),
             next: false,
         },
         sound: living_room_sound(true),
@@ -491,7 +491,6 @@ mod tests {
                 "the caption follows offline and grouping",
                 current.volume.caption == expected_caption(current),
             ),
-            ("at most three flags", current.flags.len() <= 3),
             (
                 "a group draws one member behind and brackets the tray",
                 current.behind.is_some() == grouped && vm.bracket.is_some() == grouped,

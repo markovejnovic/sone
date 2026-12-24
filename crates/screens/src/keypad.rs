@@ -1,11 +1,13 @@
 use gpui::{AnyElement, IntoElement, Pixels, px};
-use sone_kit::vm::{Center, Intent, Phase};
+use sone_kit::vm::{Center, Intent, Phase, Plate};
 use sone_ui::{
     icon::Icon,
     key::{Key, Kind},
 };
 
 use crate::frame::{Frame, bounds, place};
+
+const TV_ICON_PT: f32 = 16.;
 
 pub fn transport_row(frame: &Frame, y: Pixels) -> Vec<AnyElement> {
     let m = frame.metrics();
@@ -52,14 +54,13 @@ fn centre_key(frame: &Frame, center: &Center) -> Key {
         Center::Play => accent(Icon::Play, "Play (Space)"),
         Center::Pause => accent(Icon::Pause, "Pause (Space)"),
         Center::Stop => accent(Icon::Stop, "Stop (Space)"),
-        Center::Plate(label) => {
-            let plate = Key::new("play-pause", Kind::Plate)
-                .legend(label.clone())
+        Center::Plate(plate) => {
+            let key = Key::new("play-pause", Kind::Plate)
+                .legend(plate.label())
                 .tooltip("This source can't be paused, use Mute (M)");
-            if label.starts_with("TV") {
-                plate.icon(Icon::Tv).icon_size(px(16.))
-            } else {
-                plate
+            match plate {
+                Plate::Tv => key.icon(Icon::Tv).icon_size(px(TV_ICON_PT)),
+                Plate::LineIn | Plate::Source(_) | Plate::Unnamed => key,
             }
         }
         Center::Disabled => Key::new("play-pause", Kind::Accent)

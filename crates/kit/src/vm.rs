@@ -5,6 +5,7 @@ use gpui::SharedString;
 use nutype::nutype;
 pub use sone_art::Art;
 use sone_units::{Level, Tone, Volume, VolumeStep};
+use strum::IntoStaticStr;
 
 /// Which room a key stands for.
 #[derive(Clone, Debug, Display, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -81,7 +82,7 @@ pub struct Current {
     pub art: Art,
     pub behind: Option<Art>,
     pub picture: PictureState,
-    pub flags: Vec<SharedString>,
+    pub flags: Vec<Flag>,
     pub volume: VolumeReadout,
     pub line: Line,
     pub transport: TransportKeys,
@@ -156,8 +157,37 @@ pub enum Center {
     Play,
     Pause,
     Stop,
-    Plate(SharedString),
+    /// Playing, with nothing to pause it by.
+    Plate(Plate),
     Disabled,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Plate {
+    Tv,
+    LineIn,
+    Source(SharedString),
+    Unnamed,
+}
+
+impl Plate {
+    #[must_use]
+    pub fn label(&self) -> SharedString {
+        match self {
+            Self::Tv => SharedString::new_static("TV AUDIO"),
+            Self::LineIn => SharedString::new_static("LINE-IN"),
+            Self::Source(name) => name.to_uppercase().into(),
+            Self::Unnamed => SharedString::new_static("PLAYING"),
+        }
+    }
+}
+
+/// A sound setting worth a word beside the room's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr)]
+#[strum(serialize_all = "UPPERCASE", const_into_str)]
+pub enum Flag {
+    Night,
+    Speech,
 }
 
 #[derive(Clone, Debug, PartialEq)]
