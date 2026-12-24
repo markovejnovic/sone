@@ -1,15 +1,15 @@
 use std::time::Instant;
 
-use sone_kit::vm::{Control, Direction, Gesture, Intent, Page};
+use sone_kit::vm::{Control, Digit, Direction, Gesture, Intent, Page};
 use sone_sonos::{
-    Actions, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown, Source, Tone,
+    Actions, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown, Source,
     TransportOp, Volume, VolumeChange, VolumeStep,
 };
 
 use crate::{
     here::{Here, current_room},
     present::{Now, room_key, rooms, unpausable},
-    ui_state::{Burst, ENTRY_DIGITS, Entry, UiState},
+    ui_state::{Burst, Entry, UiState},
 };
 
 pub fn dispatch(
@@ -49,10 +49,7 @@ pub fn dispatch(
             Vec::new()
         }
         Intent::StartEntry => {
-            ui.entry = Some(Entry {
-                digits: String::new(),
-                last_key: now.instant,
-            });
+            ui.entry = Some(Entry::new(now.instant));
             Vec::new()
         }
         Intent::SearchAgain => vec![Command::Rediscover],
@@ -172,29 +169,14 @@ fn step_room(state: &HouseholdState, ui: &mut UiState, direction: Direction) {
     }
 }
 
-fn type_digit(ui: &mut UiState, digit: u8, now: Instant) {
-    let Some(digit) = char::from_digit(u32::from(digit), 10) else {
-        return;
-    };
-    let entry = ui.entry.get_or_insert_with(|| Entry {
-        digits: String::new(),
-        last_key: now,
-    });
-    if entry.digits.len() < ENTRY_DIGITS {
-        entry.digits.push(digit);
-    }
-    entry.last_key = now;
+fn type_digit(ui: &mut UiState, digit: Digit, now: Instant) {
+    ui.entry
+        .get_or_insert_with(|| Entry::new(now))
+        .push(digit, now);
 }
 
 fn delete_digit(ui: &mut UiState, now: Instant) {
-    let Some(entry) = &mut ui.entry else {
-        return;
-    };
-    entry.digits.pop();
-    entry.last_key = now;
-    if entry.digits.is_empty() {
-        ui.entry = None;
-    }
+    ui.entry = ui.entry.take().and_then(|entry| entry.pop(now));
 }
 
 fn back(ui: &mut UiState) {
@@ -230,24 +212,21 @@ impl Edit<'_, '_> {
             Intent::PlayPause => self.play_pause(),
             Intent::Previous => self.skip(TransportOp::Previous),
             Intent::Next => self.skip(TransportOp::Next),
-            Intent::VolumeStep(by) => self.step_volume(VolumeStep(by)),
+            Intent::VolumeStep(by) => self.step_volume(by),
             Intent::Volume(gesture) => self.volume(gesture),
             Intent::CommitEntry => self.commit_entry(),
             Intent::ToggleMute => self.toggle_mute(),
             Intent::Bass(Gesture::Set(value)) => {
-                self.tone(ControlKey::Bass(room.clone()), value, |value| {
-                    Command::Bass { room, value }
-                })
+                self.set(ControlKey::Bass(room.clone()), value);
+                vec![Command::Bass { room, value }]
             }
             Intent::Treble(Gesture::Set(value)) => {
-                self.tone(ControlKey::Treble(room.clone()), value, |value| {
-                    Command::Treble { room, value }
-                })
+                self.set(ControlKey::Treble(room.clone()), value);
+                vec![Command::Treble { room, value }]
             }
             Intent::Balance(Gesture::Set(value)) => {
-                self.tone(ControlKey::Balance(room.clone()), value, |value| {
-                    Command::Balance { room, value }
-                })
+                self.set(ControlKey::Balance(room.clone()), value);
+                vec![Command::Balance { room, value }]
             }
             Intent::Loudness(on) => {
                 self.set(ControlKey::Loudness(room.clone()), on);
@@ -258,13 +237,11 @@ impl Edit<'_, '_> {
             Intent::Surround(on) => self.eq(ControlKey::Surround(room), on, Eq::Surround(on)),
             Intent::Sub(on) => self.eq(ControlKey::Sub(room), on, Eq::Sub(on)),
             Intent::SurroundLevel(Gesture::Set(value)) => {
-                let level = sone_sonos::Level::clamped(i32::from(value));
-                let eq = Eq::SurroundLevel(self.here.surround_target(), level);
-                self.eq(ControlKey::SurroundLevel(room), level, eq)
+                let eq = Eq::SurroundLevel(self.here.surround_target(), value);
+                self.eq(ControlKey::SurroundLevel(room), value, eq)
             }
             Intent::SubLevel(Gesture::Set(value)) => {
-                let level = sone_sonos::Level::clamped(i32::from(value));
-                self.eq(ControlKey::SubGain(room), level, Eq::SubGain(level))
+                self.eq(ControlKey::SubGain(room), value, Eq::SubGain(value))
             }
             Intent::Bass(Gesture::Begin | Gesture::End)
             | Intent::Treble(Gesture::Begin | Gesture::End)
@@ -290,17 +267,6 @@ impl Edit<'_, '_> {
     fn shown<T: Into<Shown> + TryFrom<Shown>>(&self, key: &ControlKey, confirmed: T) -> T {
         self.overlay
             .shown(key, confirmed, &self.state.busy, self.now.instant)
-    }
-
-    fn tone(
-        &mut self,
-        key: ControlKey,
-        value: i8,
-        command: impl FnOnce(Tone) -> Command,
-    ) -> Vec<Command> {
-        let value = Tone::clamped(i32::from(value));
-        self.set(key, value);
-        vec![command(value)]
     }
 
     fn eq(&mut self, key: ControlKey, value: impl Into<Shown>, eq: Eq) -> Vec<Command> {
@@ -355,7 +321,7 @@ impl Edit<'_, '_> {
         self.write_volume(Some(from), from.saturating_step(by), VolumeChange::Step(by))
     }
 
-    fn volume(&mut self, gesture: Gesture<u8>) -> Vec<Command> {
+    fn volume(&mut self, gesture: Gesture<Volume>) -> Vec<Command> {
         match gesture {
             Gesture::Begin => {
                 self.ui.entry = None;
@@ -363,7 +329,7 @@ impl Edit<'_, '_> {
                 Vec::new()
             }
             Gesture::End => Vec::new(),
-            Gesture::Set(value) => self.set_volume(Volume::clamped(i32::from(value))),
+            Gesture::Set(value) => self.set_volume(value),
         }
     }
 
@@ -409,10 +375,9 @@ impl Edit<'_, '_> {
         let Some(entry) = self.ui.entry.take() else {
             return Vec::new();
         };
-        let Ok(typed) = entry.digits.parse::<i32>() else {
-            return Vec::new();
-        };
-        self.set_volume(Volume::clamped(typed))
+        entry
+            .volume()
+            .map_or_else(Vec::new, |volume| self.set_volume(volume))
     }
 
     fn toggle_mute(&mut self) -> Vec<Command> {
@@ -436,7 +401,7 @@ mod tests {
     use std::time::Duration;
 
     use rstest::rstest;
-    use sone_sonos::{Reach, SurroundTarget, Target};
+    use sone_sonos::{Level, Reach, SurroundTarget, Target, Tone};
 
     use super::*;
     use crate::{
@@ -451,6 +416,10 @@ mod tests {
         Volume::try_new(value).unwrap()
     }
 
+    fn digit(value: u8) -> Intent {
+        Intent::Digit(Digit::try_new(value).unwrap())
+    }
+
     fn run(state: &HouseholdState, selected: &str, intents: Vec<Intent>) -> Vec<Command> {
         let at = now();
         let mut overlay = Overlay::default();
@@ -462,8 +431,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::step_room(LIVING_ROOM, Intent::VolumeStep(1), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: VolumeChange::Step(VolumeStep(1)) }])]
-    #[case::drag_room(LIVING_ROOM, Intent::Volume(Gesture::Set(41)), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: VolumeChange::Set(volume(41)) }])]
+    #[case::step_room(LIVING_ROOM, Intent::VolumeStep(VolumeStep(1)), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: VolumeChange::Step(VolumeStep(1)) }])]
+    #[case::drag_room(LIVING_ROOM, Intent::Volume(Gesture::Set(volume(41))), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: VolumeChange::Set(volume(41)) }])]
     #[case::drag_begin_alone(LIVING_ROOM, Intent::Volume(Gesture::Begin), vec![])]
     #[case::mute_room(LIVING_ROOM, Intent::ToggleMute, vec![Command::Mute { target: Target::Room(id(LIVING_ROOM)), on: true }])]
     #[case::play_kitchen(KITCHEN, Intent::PlayPause, vec![Command::Transport { room: id(KITCHEN), op: TransportOp::PlayPause }])]
@@ -473,17 +442,17 @@ mod tests {
     #[case::previous_not_offered(BEDROOM, Intent::Previous, vec![])]
     #[case::pause_all(KITCHEN, Intent::PauseAll, vec![Command::PauseAll])]
     #[case::search_again(KITCHEN, Intent::SearchAgain, vec![Command::Rediscover])]
-    #[case::bass(LIVING_ROOM, Intent::Bass(Gesture::Set(3)), vec![Command::Bass { room: id(LIVING_ROOM), value: Tone::try_new(3).unwrap() }])]
-    #[case::treble(LIVING_ROOM, Intent::Treble(Gesture::Set(-4)), vec![Command::Treble { room: id(LIVING_ROOM), value: Tone::try_new(-4).unwrap() }])]
+    #[case::bass(LIVING_ROOM, Intent::Bass(Gesture::Set(Tone::clamped(3))), vec![Command::Bass { room: id(LIVING_ROOM), value: Tone::try_new(3).unwrap() }])]
+    #[case::treble(LIVING_ROOM, Intent::Treble(Gesture::Set(Tone::clamped(-4))), vec![Command::Treble { room: id(LIVING_ROOM), value: Tone::try_new(-4).unwrap() }])]
     #[case::tone_begin(LIVING_ROOM, Intent::Bass(Gesture::Begin), vec![])]
-    #[case::balance(BEDROOM, Intent::Balance(Gesture::Set(-3)), vec![Command::Balance { room: id(BEDROOM), value: Tone::try_new(-3).unwrap() }])]
+    #[case::balance(BEDROOM, Intent::Balance(Gesture::Set(Tone::clamped(-3))), vec![Command::Balance { room: id(BEDROOM), value: Tone::try_new(-3).unwrap() }])]
     #[case::loudness(BEDROOM, Intent::Loudness(true), vec![Command::Loudness { room: id(BEDROOM), on: true }])]
     #[case::night(LIVING_ROOM, Intent::Night(false), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Night(false) }])]
     #[case::speech(LIVING_ROOM, Intent::Speech(true), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Speech(true) }])]
     #[case::surround(LIVING_ROOM, Intent::Surround(false), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Surround(false) }])]
-    #[case::surround_level_tv(LIVING_ROOM, Intent::SurroundLevel(Gesture::Set(4)), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::SurroundLevel(SurroundTarget::Tv, sone_sonos::Level::try_new(4).unwrap()) }])]
+    #[case::surround_level_tv(LIVING_ROOM, Intent::SurroundLevel(Gesture::Set(Level::clamped(4))), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::SurroundLevel(SurroundTarget::Tv, Level::clamped(4)) }])]
     #[case::sub(BEDROOM, Intent::Sub(false), vec![Command::Eq { room: id(BEDROOM), eq: Eq::Sub(false) }])]
-    #[case::sub_level(BEDROOM, Intent::SubLevel(Gesture::Set(-2)), vec![Command::Eq { room: id(BEDROOM), eq: Eq::SubGain(sone_sonos::Level::try_new(-2).unwrap()) }])]
+    #[case::sub_level(BEDROOM, Intent::SubLevel(Gesture::Set(Level::clamped(-2))), vec![Command::Eq { room: id(BEDROOM), eq: Eq::SubGain(Level::clamped(-2)) }])]
     #[case::open_sound(LIVING_ROOM, Intent::TogglePage(Page::Sound), vec![])]
     #[case::commit_without_entry(LIVING_ROOM, Intent::CommitEntry, vec![])]
     fn intent_sends_exactly(
@@ -516,10 +485,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case::key_steps(vec![Intent::VolumeStep(-5), Intent::VolumeStep(-5)], vec![snapshot(), group_volume(VolumeChange::Set(volume(27))), group_volume(VolumeChange::Step(VolumeStep(-5)))])]
-    #[case::ruler_drag(vec![Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(50)), Intent::Volume(Gesture::Set(52)), Intent::Volume(Gesture::End)], vec![snapshot(), group_volume(VolumeChange::Set(volume(50))), group_volume(VolumeChange::Set(volume(52)))])]
-    #[case::typed(vec![Intent::Digit(2), Intent::Digit(5), Intent::CommitEntry], vec![snapshot(), group_volume(VolumeChange::Set(volume(25)))])]
-    #[case::new_drag_mid_burst(vec![Intent::VolumeStep(1), Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(40))], vec![snapshot(), group_volume(VolumeChange::Set(volume(33))), snapshot(), group_volume(VolumeChange::Set(volume(40)))])]
+    #[case::key_steps(vec![Intent::VolumeStep(VolumeStep(-5)), Intent::VolumeStep(VolumeStep(-5))], vec![snapshot(), group_volume(VolumeChange::Set(volume(27))), group_volume(VolumeChange::Step(VolumeStep(-5)))])]
+    #[case::ruler_drag(vec![Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(volume(50))), Intent::Volume(Gesture::Set(volume(52))), Intent::Volume(Gesture::End)], vec![snapshot(), group_volume(VolumeChange::Set(volume(50))), group_volume(VolumeChange::Set(volume(52)))])]
+    #[case::typed(vec![digit(2), digit(5), Intent::CommitEntry], vec![snapshot(), group_volume(VolumeChange::Set(volume(25)))])]
+    #[case::new_drag_mid_burst(vec![Intent::VolumeStep(VolumeStep(1)), Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(volume(40)))], vec![snapshot(), group_volume(VolumeChange::Set(volume(33))), snapshot(), group_volume(VolumeChange::Set(volume(40)))])]
     fn group_volume_bursts_snapshot_once(
         #[case] intents: Vec<Intent>,
         #[case] expected: Vec<Command>,
@@ -532,7 +501,7 @@ mod tests {
         let mut state = grouped();
         state.groups[1].volume = Volume::try_new(0).ok();
         assert_eq!(
-            run(&state, LIVING_ROOM, vec![Intent::VolumeStep(1)]),
+            run(&state, LIVING_ROOM, vec![Intent::VolumeStep(VolumeStep(1))]),
             [group_volume(VolumeChange::Step(VolumeStep(1)))]
         );
     }
@@ -549,8 +518,20 @@ mod tests {
         let state = grouped();
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
-        dispatch(Intent::VolumeStep(1), &state, &mut overlay, &mut ui, &at);
-        let commands = dispatch(Intent::VolumeStep(1), &state, &mut overlay, &mut ui, &later);
+        dispatch(
+            Intent::VolumeStep(VolumeStep(1)),
+            &state,
+            &mut overlay,
+            &mut ui,
+            &at,
+        );
+        let commands = dispatch(
+            Intent::VolumeStep(VolumeStep(1)),
+            &state,
+            &mut overlay,
+            &mut ui,
+            &later,
+        );
         assert_eq!(commands.contains(&snapshot()), snapshots, "{commands:?}");
     }
 
@@ -560,7 +541,13 @@ mod tests {
         let state = grouped();
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
-        dispatch(Intent::VolumeStep(1), &state, &mut overlay, &mut ui, &at);
+        dispatch(
+            Intent::VolumeStep(VolumeStep(1)),
+            &state,
+            &mut overlay,
+            &mut ui,
+            &at,
+        );
         let control = ControlKey::GroupVolume(id(LIVING_ROOM));
         on_fault(
             &control,
@@ -570,20 +557,26 @@ mod tests {
             &mut ui,
             &at,
         );
-        let commands = dispatch(Intent::VolumeStep(1), &state, &mut overlay, &mut ui, &at);
+        let commands = dispatch(
+            Intent::VolumeStep(VolumeStep(1)),
+            &state,
+            &mut overlay,
+            &mut ui,
+            &at,
+        );
         assert_eq!(commands.first(), Some(&snapshot()));
     }
 
     #[rstest]
-    #[case::step(Intent::VolumeStep(1))]
+    #[case::step(Intent::VolumeStep(VolumeStep(1)))]
     #[case::drag_begin(Intent::Volume(Gesture::Begin))]
-    #[case::drag(Intent::Volume(Gesture::Set(30)))]
+    #[case::drag(Intent::Volume(Gesture::Set(volume(30))))]
     #[case::mute(Intent::ToggleMute)]
     fn volume_change_ends_typing(#[case] intent: Intent) {
         let at = now();
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
-        for intent in [Intent::StartEntry, Intent::Digit(4), intent] {
+        for intent in [Intent::StartEntry, digit(4), intent] {
             dispatch(intent, &household(), &mut overlay, &mut ui, &at);
         }
         assert_eq!(ui.entry, None);
@@ -597,7 +590,7 @@ mod tests {
     fn typed_volume_is_one_clamped_set(#[case] digits: Vec<u8>, #[case] expected: u8) {
         let intents = digits
             .into_iter()
-            .map(Intent::Digit)
+            .map(digit)
             .chain([Intent::CommitEntry])
             .collect();
         assert_eq!(
@@ -616,7 +609,13 @@ mod tests {
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
         for _ in 0..10 {
-            dispatch(Intent::VolumeStep(1), &state, &mut overlay, &mut ui, &at);
+            dispatch(
+                Intent::VolumeStep(VolumeStep(1)),
+                &state,
+                &mut overlay,
+                &mut ui,
+                &at,
+            );
         }
         assert_eq!(
             overlay.get(&ControlKey::Volume(id(LIVING_ROOM))),
@@ -625,8 +624,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::room_volume(household(), Intent::VolumeStep(3), Some(43), false)]
-    #[case::group_volume(grouped(), Intent::VolumeStep(3), Some(35), false)]
+    #[case::room_volume(household(), Intent::VolumeStep(VolumeStep(3)), Some(43), false)]
+    #[case::group_volume(grouped(), Intent::VolumeStep(VolumeStep(3)), Some(35), false)]
     #[case::room_mute(household(), Intent::ToggleMute, Some(40), true)]
     #[case::group_mute(grouped(), Intent::ToggleMute, Some(32), true)]
     fn write_shows_in_the_next_frame(
@@ -640,7 +639,10 @@ mod tests {
         let mut ui = ui(LIVING_ROOM, &at);
         dispatch(intent, &state, &mut overlay, &mut ui, &at);
         let current = present(&state, &overlay, &ui, &at).current.unwrap();
-        assert_eq!((current.level.value, current.muted), (value, muted));
+        assert_eq!(
+            (current.volume.value, current.muted),
+            (value.map(volume), muted)
+        );
     }
 
     #[test]
@@ -679,7 +681,7 @@ mod tests {
         let state = household();
         let mut overlay = Overlay::default();
         let mut ui = ui(LIVING_ROOM, &at);
-        for intent in [Intent::TogglePage(Page::Sound), Intent::Digit(3)] {
+        for intent in [Intent::TogglePage(Page::Sound), digit(3)] {
             dispatch(intent, &state, &mut overlay, &mut ui, &at);
         }
         let mut back = || {
@@ -698,7 +700,7 @@ mod tests {
             run(
                 &state,
                 KITCHEN,
-                vec![Intent::VolumeStep(1), Intent::PlayPause]
+                vec![Intent::VolumeStep(VolumeStep(1)), Intent::PlayPause]
             ),
             []
         );
@@ -725,11 +727,7 @@ mod tests {
         let mut ui = ui(KITCHEN, &at);
         on_fault(&control, control.room(), &state, &mut overlay, &mut ui, &at);
         assert_eq!(overlay.get(&control), None);
-        let flashes: Vec<Control> = ui
-            .flashes
-            .iter()
-            .map(|flash| flash.control.clone())
-            .collect();
+        let flashes: Vec<Control> = ui.flashes.iter().map(|flash| flash.control).collect();
         assert_eq!(flashes, flashed.into_iter().collect::<Vec<_>>());
         assert_eq!(ui.message(at.instant).map(AsRef::as_ref), Some(message));
     }

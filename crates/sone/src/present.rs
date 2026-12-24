@@ -6,17 +6,18 @@ use std::{
 use gpui::SharedString;
 use jiff::{Timestamp, tz::TimeZone};
 use sone_kit::vm::{
-    Art, Caption, Center, Channel, Current, HomeTheatre, Level, Line, Page, Phase, PictureState,
-    RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, With,
+    Art, Caption, Center, Channel, Current, HomeTheatre, Line, Page, Phase, PictureState, RoomKey,
+    SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 use sone_sonos::{
     Actions, ControlKey, Events, HouseholdState, Model, Overlay, PlayPause, Reach, Room, RoomId,
     Shown, Source, Transport, TvInput,
 };
+use sone_units::{Tone, Volume};
 
 use crate::{
     here::{Here, is_offline, plays},
-    ui_state::UiState,
+    ui_state::{Entry, UiState},
 };
 
 #[derive(Clone, Debug)]
@@ -72,7 +73,7 @@ fn lost(state: &HouseholdState) -> bool {
 
 #[must_use]
 pub fn room_key(id: &RoomId) -> RoomKey {
-    RoomKey(SharedString::from(id.as_str().to_owned()))
+    RoomKey::new(id.as_str().to_owned().into())
 }
 
 #[must_use]
@@ -105,9 +106,8 @@ impl View<'_> {
 }
 
 fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
-    let offline = is_offline(room);
     let rendering = room.rendering.as_ref();
-    let picture = if offline {
+    let picture = if is_offline(room) {
         PictureState::Offline
     } else if !plays(view.state, &room.id) {
         PictureState::Paused
@@ -115,7 +115,7 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
         PictureState::Muted
     } else {
         PictureState::Playing {
-            volume: rendering.map_or(0, |r| r.volume.into_inner()),
+            volume: rendering.map_or(Volume::ZERO, |r| r.volume),
         }
     };
     TrayKey {
@@ -124,7 +124,6 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
         art: art(&room.makeup.main, room.makeup.pair),
         picture,
         selected: selected.is_some_and(|selected| selected.id == room.id),
-        offline,
     }
 }
 
@@ -176,23 +175,21 @@ fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
             .map(|first| art(&first.makeup.main, first.makeup.pair)),
         picture: picture(here, muted, volume),
         flags: flags(home_theatre),
-        level: Level {
+        volume: VolumeReadout {
             value: volume.filter(|_| !offline),
             caption: caption(here),
-            entry: ui.entry.as_ref().map(|entry| entry.digits.clone().into()),
+            entry: ui.entry.as_ref().map(Entry::text),
         },
         line,
         transport: transport_keys(here),
-        volume_controls: !offline && volume.is_some(),
         muted,
-        equalizer: !offline,
         sound,
     }
 }
 
-fn shown_volume(view: &View, here: &Here) -> Option<u8> {
+fn shown_volume(view: &View, here: &Here) -> Option<Volume> {
     let confirmed = here.confirmed_volume()?;
-    Some(view.shown(&here.volume_key(), confirmed).into_inner())
+    Some(view.shown(&here.volume_key(), confirmed))
 }
 
 fn shown_mute(view: &View, here: &Here) -> bool {
@@ -200,7 +197,7 @@ fn shown_mute(view: &View, here: &Here) -> bool {
         .is_some_and(|confirmed| view.shown(&here.mute_key(), confirmed))
 }
 
-fn picture(here: &Here, muted: bool, volume: Option<u8>) -> PictureState {
+fn picture(here: &Here, muted: bool, volume: Option<Volume>) -> PictureState {
     if here.offline() {
         return PictureState::Offline;
     }
@@ -211,7 +208,7 @@ fn picture(here: &Here, muted: bool, volume: Option<u8>) -> PictureState {
         return PictureState::Muted;
     }
     PictureState::Playing {
-        volume: volume.unwrap_or(0),
+        volume: volume.unwrap_or(Volume::ZERO),
     }
 }
 
@@ -362,13 +359,11 @@ fn sound_page(view: &View, here: &Here) -> SoundPage {
     let rendering = here.rendering();
     let target = here.surround_target();
     SoundPage {
-        bass: rendering.map_or(0, |r| {
+        bass: rendering.map_or(Tone::ZERO, |r| {
             view.shown(&ControlKey::Bass(room.clone()), r.bass)
-                .into_inner()
         }),
-        treble: rendering.map_or(0, |r| {
+        treble: rendering.map_or(Tone::ZERO, |r| {
             view.shown(&ControlKey::Treble(room.clone()), r.treble)
-                .into_inner()
         }),
         loudness: rendering
             .is_some_and(|r| view.shown(&ControlKey::Loudness(room.clone()), r.loudness)),
@@ -379,26 +374,21 @@ fn sound_page(view: &View, here: &Here) -> SoundPage {
                 speech: view.shown(&ControlKey::Speech(room.clone()), ht.speech),
                 surround: Channel {
                     on: view.shown(&ControlKey::Surround(room.clone()), ht.surround),
-                    level: view
-                        .shown(
-                            &ControlKey::SurroundLevel(room.clone()),
-                            match target {
-                                sone_sonos::SurroundTarget::Tv => ht.surround_tv,
-                                sone_sonos::SurroundTarget::Music => ht.surround_music,
-                            },
-                        )
-                        .into_inner(),
+                    level: view.shown(
+                        &ControlKey::SurroundLevel(room.clone()),
+                        match target {
+                            sone_sonos::SurroundTarget::Tv => ht.surround_tv,
+                            sone_sonos::SurroundTarget::Music => ht.surround_music,
+                        },
+                    ),
                 },
             }),
-        balance: rendering.and_then(|r| r.balance).map(|balance| {
-            view.shown(&ControlKey::Balance(room.clone()), balance)
-                .into_inner()
-        }),
+        balance: rendering
+            .and_then(|r| r.balance)
+            .map(|balance| view.shown(&ControlKey::Balance(room.clone()), balance)),
         sub: rendering.and_then(|r| r.sub).map(|sub| Channel {
             on: view.shown(&ControlKey::Sub(room.clone()), sub.on),
-            level: view
-                .shown(&ControlKey::SubGain(room.clone()), sub.gain)
-                .into_inner(),
+            level: view.shown(&ControlKey::SubGain(room.clone()), sub.gain),
         }),
     }
 }
@@ -421,6 +411,7 @@ pub mod tests {
 
     use rstest::rstest;
     use sone_sonos::Track;
+    use sone_units::Level;
 
     use super::*;
     pub use crate::scenes::{
@@ -464,7 +455,13 @@ pub mod tests {
         );
         assert_eq!(texts(&current.flags), ["NIGHT"]);
         let home_theatre = current.sound.home_theatre.unwrap();
-        assert_eq!(home_theatre.surround, Channel { on: true, level: 3 });
+        assert_eq!(
+            home_theatre.surround,
+            Channel {
+                on: true,
+                level: Level::clamped(3)
+            }
+        );
         assert_eq!(
             current.line,
             Line::Playing {
@@ -473,7 +470,12 @@ pub mod tests {
                 rest: Some("optical".into())
             }
         );
-        assert_eq!(current.picture, PictureState::Playing { volume: 40 });
+        assert_eq!(
+            current.picture,
+            PictureState::Playing {
+                volume: Volume::clamped(40)
+            }
+        );
     }
 
     #[test]
@@ -487,12 +489,12 @@ pub mod tests {
                 next: false,
             }
         );
-        assert_eq!(current.sound.balance, Some(0));
+        assert_eq!(current.sound.balance, Some(Tone::ZERO));
         assert_eq!(
             current.sound.sub,
             Some(Channel {
                 on: true,
-                level: -3
+                level: Level::clamped(-3)
             })
         );
         assert_eq!(current.sound.home_theatre, None);
@@ -556,15 +558,15 @@ pub mod tests {
             })
         );
         assert_eq!(current.behind, Some(Art::OneSl));
-        assert_eq!(current.level.caption, Some(Caption::GroupVolume));
-        assert_eq!(current.level.value, Some(32));
+        assert_eq!(current.volume.caption, Some(Caption::GroupVolume));
+        assert_eq!(current.volume.value, Some(Volume::clamped(32)));
     }
 
     #[test]
     fn group_member_names_its_leader() {
         let current = current_of(&grouped(), KITCHEN);
         assert_eq!(current.with.unwrap().first.as_ref(), "Living Room");
-        assert_eq!(current.level.value, Some(32));
+        assert_eq!(current.volume.value, Some(Volume::clamped(32)));
     }
 
     #[test]
@@ -597,17 +599,17 @@ pub mod tests {
             since: noon() - Duration::from_secs(600),
         };
         let vm = present(&state, &Overlay::default(), &ui(KITCHEN, &at), &at);
-        assert!(vm.tray[1].offline && vm.tray[1].selected);
+        assert!(vm.tray[1].offline() && vm.tray[1].selected);
         let current = vm.current.unwrap();
         assert_eq!(current.picture, PictureState::Offline);
-        assert_eq!(current.level.value, None);
-        assert_eq!(current.level.caption, Some(Caption::Offline));
+        assert_eq!(current.volume.value, None);
+        assert_eq!(current.volume.caption, Some(Caption::Offline));
         assert_eq!(
             current.line,
             Line::Offline("Not responding since 11:50, trying again".into())
         );
         assert_eq!(current.transport.center, Center::Disabled);
-        assert!(!current.volume_controls && !current.equalizer);
+        assert!(current.offline());
     }
 
     #[test]
@@ -625,7 +627,7 @@ pub mod tests {
         let mut overlay = Overlay::default();
         overlay.set(
             ControlKey::Volume(id(LIVING_ROOM)),
-            sone_sonos::Volume::try_new(55).unwrap(),
+            Volume::clamped(55),
             at.instant,
         );
         let shown = |instant| {
@@ -633,11 +635,14 @@ pub mod tests {
             present(&state, &overlay, &ui(LIVING_ROOM, &at), &at)
                 .current
                 .unwrap()
-                .level
+                .volume
                 .value
         };
-        assert_eq!(shown(at.instant), Some(55));
-        assert_eq!(shown(at.instant + Overlay::QUIET), Some(40));
+        assert_eq!(shown(at.instant), Some(Volume::clamped(55)));
+        assert_eq!(
+            shown(at.instant + Overlay::QUIET),
+            Some(Volume::clamped(40))
+        );
     }
 
     #[rstest]

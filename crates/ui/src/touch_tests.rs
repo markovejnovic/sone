@@ -8,6 +8,7 @@ use sone_kit::{
     theme::Theme,
     vm::{Gesture, Intent},
 };
+use sone_units::{Tone, Volume};
 
 use crate::{fader::Fader, ruler::VolumeInput};
 
@@ -23,7 +24,7 @@ impl Render for Sliders {
             .w(px(340.))
             .h(px(200.))
             .child(
-                VolumeInput::new("level", Some(40))
+                VolumeInput::new("level", Volume::try_new(40).ok())
                     .track(Bounds::new(
                         point(px(10.), px(180.)),
                         size(px(320.), px(4.)),
@@ -34,7 +35,7 @@ impl Render for Sliders {
                     .on_step(move |by, _, _| step.borrow_mut().push(Intent::VolumeStep(by))),
             )
             .child(
-                Fader::tone("bass", px(218.), 0)
+                Fader::tone("bass", px(218.), Tone::ZERO)
                     .on_change(move |gesture, _, _| bass.borrow_mut().push(Intent::Bass(gesture))),
             )
     }
@@ -64,8 +65,8 @@ fn volume_follows_the_track_through_lift(cx: &mut TestAppContext) {
         *log.0.borrow(),
         [
             Intent::Volume(Gesture::Begin),
-            Intent::Volume(Gesture::Set(65)),
-            Intent::Volume(Gesture::Set(90)),
+            Intent::Volume(Gesture::Set(Volume::clamped(65))),
+            Intent::Volume(Gesture::Set(Volume::clamped(90))),
             Intent::Volume(Gesture::End),
         ]
     );
@@ -81,7 +82,7 @@ fn tone_drag_uses_the_groove_and_ignores_cancel_position(cx: &mut TestAppContext
         *log.0.borrow(),
         [
             Intent::Bass(Gesture::Begin),
-            Intent::Bass(Gesture::Set(-5)),
+            Intent::Bass(Gesture::Set(Tone::clamped(-5))),
             Intent::Bass(Gesture::End),
         ]
     );

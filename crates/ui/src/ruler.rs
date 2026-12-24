@@ -1,7 +1,4 @@
-use std::{
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{rc::Rc, time::Instant};
 
 use gpui::{
     App, Bounds, CursorStyle, Div, ElementId, Entity, Global, Hitbox, HitboxBehavior, IntoElement,
@@ -14,17 +11,16 @@ use sone_kit::{
     theme::Theme,
     vm::Gesture,
 };
+use sone_units::{Ranged as _, Volume, VolumeStep};
 
 use crate::{
-    fader::{CAP_H, knob},
-    gesture::{Drag, Motion, Scroll, ScrollSteps, click_step, settle},
+    fader::{CAP_H, Knob},
+    gesture::{Drag, Motion, Precision, Scroll, ScrollSteps, Stride, click_step, settle},
     motion::{self, child_id},
 };
 
 pub const RULER_ZONE: Pixels = px(if MOBILE { 54. } else { 38. });
 const NUMERAL_POINTS_PER_STEP: f32 = 4.;
-const EASE: Duration = Duration::from_millis(100);
-const QUIET_AFTER_INPUT: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Activity {
@@ -35,7 +31,7 @@ impl Global for Activity {}
 
 impl Activity {
     fn note(cx: &mut App) {
-        let until = motion::now(cx) + QUIET_AFTER_INPUT;
+        let until = motion::now(cx) + motion::QUIET_AFTER_INPUT;
         cx.default_global::<Self>().quiet_until = Some(until);
     }
 
@@ -53,7 +49,7 @@ const MIN_FILL: f32 = TRACK_H;
 pub struct Ruler {
     id: ElementId,
     width: Pixels,
-    value: Option<u8>,
+    value: Option<Volume>,
     muted: bool,
     hide_fill: bool,
     #[debug(skip)]
@@ -62,7 +58,7 @@ pub struct Ruler {
 
 impl Ruler {
     #[must_use]
-    pub fn new(id: impl Into<ElementId>, width: Pixels, value: Option<u8>) -> Self {
+    pub fn new(id: impl Into<ElementId>, width: Pixels, value: Option<Volume>) -> Self {
         Self {
             id: id.into(),
             width,
@@ -97,12 +93,12 @@ impl RenderOnce for Ruler {
         let theme = *cx.global::<Theme>();
         let width = f32::from(self.width);
         let shown = self.value.filter(|_| !self.hide_fill);
-        let level = |value: Option<u8>| value.map_or(0., |v| f32::from(v.min(100)) / 100.);
+        let level = |value: Option<Volume>| value.map_or(0., Volume::fraction);
         let watch = motion::watch(child_id(&self.id, "fill"), shown, window, cx);
         let fraction = if Activity::busy(cx) || watch.from.is_none() || watch.to.is_none() {
             level(shown)
         } else {
-            let t = motion::ease_out(watch.progress(EASE, window, cx));
+            let t = motion::ease_out(watch.progress(motion::VALUE_EASE, window, cx));
             motion::mix(level(watch.from), level(watch.to), t)
         };
         let colour = if self.muted { theme.ink_3 } else { theme.fill };
@@ -117,7 +113,8 @@ impl RenderOnce for Ruler {
                 .bg(colour)
         });
         let cap = shown.map(|_| {
-            knob(&theme, false, false)
+            Knob::default()
+                .draw(&theme)
                 .left(px(width.mul_add(fraction, -CAP_W / 2.)))
                 .top(px((TRACK_H - CAP_H) / 2.))
         });
@@ -157,14 +154,14 @@ fn ticks(width: f32, theme: &Theme) -> Vec<Div> {
         .collect()
 }
 
-type OnVolume = Rc<dyn Fn(Gesture<u8>, &mut Window, &mut App)>;
-type OnStep = Rc<dyn Fn(i16, &mut Window, &mut App)>;
+type OnVolume = Rc<dyn Fn(Gesture<Volume>, &mut Window, &mut App)>;
+type OnStep = Rc<dyn Fn(VolumeStep, &mut Window, &mut App)>;
 type OnStartEntry = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(derive_more::Debug, IntoElement)]
 pub struct VolumeInput {
     id: ElementId,
-    value: Option<u8>,
+    value: Option<Volume>,
     track: Option<Bounds<Pixels>>,
     numeral: Option<Bounds<Pixels>>,
     #[debug(skip)]
@@ -177,7 +174,7 @@ pub struct VolumeInput {
 
 impl VolumeInput {
     #[must_use]
-    pub fn new(id: impl Into<ElementId>, value: Option<u8>) -> Self {
+    pub fn new(id: impl Into<ElementId>, value: Option<Volume>) -> Self {
         Self {
             id: id.into(),
             value,
@@ -204,14 +201,17 @@ impl VolumeInput {
     #[must_use]
     pub fn on_volume(
         mut self,
-        on_volume: impl Fn(Gesture<u8>, &mut Window, &mut App) + 'static,
+        on_volume: impl Fn(Gesture<Volume>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_volume = Some(Rc::new(on_volume));
         self
     }
 
     #[must_use]
-    pub fn on_step(mut self, on_step: impl Fn(i16, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_step(
+        mut self,
+        on_step: impl Fn(VolumeStep, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.on_step = Some(Rc::new(on_step));
         self
     }
@@ -236,12 +236,12 @@ enum Zone {
 struct Input {
     drag: Option<(Zone, Drag)>,
     scroll: ScrollSteps,
-    sent: Option<u8>,
+    sent: Option<Volume>,
 }
 
 #[derive(Clone)]
 struct Wiring {
-    value: Option<u8>,
+    value: Option<Volume>,
     on_volume: Option<OnVolume>,
     on_step: Option<OnStep>,
     on_start_entry: Option<OnStartEntry>,
@@ -351,6 +351,15 @@ impl Zones {
     }
 }
 
+/// How far the volume turns for each point dragged along the track.
+fn per_point(track: Bounds<Pixels>) -> f32 {
+    points(Volume::MAX) / f32::from(track.size.width).max(1.)
+}
+
+fn points(volume: Volume) -> f32 {
+    f32::from(volume.into_inner())
+}
+
 impl Wiring {
     #[cfg(any(target_os = "android", test))]
     fn touch(
@@ -366,9 +375,12 @@ impl Wiring {
         let x = f32::from(event.position.x);
         if event.phase == TouchPhase::Started {
             window.prevent_default();
-            let rate = 100. / f32::from(track.size.width).max(1.);
+            let rate = per_point(track);
             self.input.update(cx, |input, _| {
-                input.drag = Some((Zone::Ruler, Drag::press(x, f32::from(value), rate, false)));
+                input.drag = Some((
+                    Zone::Ruler,
+                    Drag::press(x, points(value), rate, Precision::Coarse),
+                ));
                 input.sent = None;
             });
             return;
@@ -385,7 +397,7 @@ impl Wiring {
                 if drag.began() {
                     self.emit(Gesture::End, window, cx);
                 } else if event.phase == TouchPhase::Ended {
-                    self.tap(track, value, x, false, window, cx);
+                    self.tap(track, value, x, Stride::One, window, cx);
                 }
             }
         }
@@ -393,7 +405,7 @@ impl Wiring {
 
     fn press(&self, event: &MouseDownEvent, zones: &Zones, window: &mut Window, cx: &mut App) {
         let Some(value) = self.value else { return };
-        let (start, fine) = (f32::from(value), event.modifiers.alt);
+        let (start, precision) = (points(value), Precision::from(event.modifiers));
         let on_numeral = zones
             .numeral
             .as_ref()
@@ -408,14 +420,14 @@ impl Wiring {
                 let at = -f32::from(event.position.y);
                 Some((
                     Zone::Numeral,
-                    Drag::press(at, start, 1. / NUMERAL_POINTS_PER_STEP, fine),
+                    Drag::press(at, start, 1. / NUMERAL_POINTS_PER_STEP, precision),
                 ))
             }
         } else if zones.ruler.is_hovered(window) {
-            let rate = 100. / f32::from(zones.track.size.width).max(1.);
+            let rate = per_point(zones.track);
             Some((
                 Zone::Ruler,
-                Drag::press(f32::from(event.position.x), start, rate, fine),
+                Drag::press(f32::from(event.position.x), start, rate, precision),
             ))
         } else {
             return;
@@ -434,7 +446,7 @@ impl Wiring {
                 Zone::Ruler => f32::from(event.position.x),
                 Zone::Numeral => -f32::from(event.position.y),
             };
-            Some(drag.motion(along, event.modifiers.alt))
+            Some(drag.motion(along, event.modifiers.into()))
         });
         self.apply_motion(moved, window, cx);
     }
@@ -449,9 +461,7 @@ impl Wiring {
             Some(Motion::Move(raw)) => raw,
         };
         Activity::note(cx);
-        let Ok(value) = u8::try_from(settle(raw, 0, 100)) else {
-            return;
-        };
+        let value: Volume = settle(raw);
         let fresh = self.input.update(cx, |input, _| {
             let fresh = input.sent.or(self.value) != Some(value);
             if fresh {
@@ -486,7 +496,7 @@ impl Wiring {
             track,
             value,
             f32::from(event.position.x),
-            event.modifiers.shift,
+            event.modifiers.into(),
             window,
             cx,
         );
@@ -495,19 +505,18 @@ impl Wiring {
     fn tap(
         &self,
         track: Bounds<Pixels>,
-        value: u8,
+        value: Volume,
         x: f32,
-        big: bool,
+        stride: Stride,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let marker =
-            f32::from(track.size.width).mul_add(f32::from(value) / 100., f32::from(track.left()));
-        let step = click_step(marker, x, big);
+        let marker = f32::from(track.size.width).mul_add(value.fraction(), f32::from(track.left()));
+        let step = click_step(marker, x, stride);
         if step != 0
             && let Some(on_step) = &self.on_step
         {
-            on_step(step, window, cx);
+            on_step(VolumeStep(step), window, cx);
         }
     }
 
@@ -516,7 +525,7 @@ impl Wiring {
         let steps = self.input.update(cx, |input, _| {
             input
                 .scroll
-                .feed_at(Scroll::from_delta(event.delta), event.touch_phase, now)
+                .feed(Scroll::from_delta(event.delta), event.touch_phase, now)
         });
         Activity::note(cx);
         if steps == 0 {
@@ -524,11 +533,11 @@ impl Wiring {
         }
         cx.stop_propagation();
         if let Some(on_step) = &self.on_step {
-            on_step(steps, window, cx);
+            on_step(VolumeStep(steps), window, cx);
         }
     }
 
-    fn emit(&self, gesture: Gesture<u8>, window: &mut Window, cx: &mut App) {
+    fn emit(&self, gesture: Gesture<Volume>, window: &mut Window, cx: &mut App) {
         if let Some(on_volume) = &self.on_volume {
             on_volume(gesture, window, cx);
         }

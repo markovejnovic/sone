@@ -2,6 +2,11 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, ElementId, SharedString, Task, Window};
 
+/// How long a fader or ruler takes to reach a value that changed elsewhere.
+pub(crate) const VALUE_EASE: Duration = Duration::from_millis(100);
+/// How long after input a value keeps jumping instead of easing, so it stays under the pointer.
+pub(crate) const QUIET_AFTER_INPUT: Duration = Duration::from_millis(250);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Watch<T> {
     pub from: T,

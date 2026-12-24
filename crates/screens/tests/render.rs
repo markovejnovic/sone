@@ -18,6 +18,7 @@ use sone_kit::{
 };
 use sone_screens::{Screen, bind_keys};
 use sone_ui::picture::drawing;
+use sone_units::{Level, Volume};
 
 const SCALE: f32 = 2.;
 const LONG_TITLE: &str = "An Extraordinarily Long Song Title That Goes On (Remastered 2011)";
@@ -263,7 +264,7 @@ fn ends_in_an_ellipsis(ink: &[(f32, f32)]) -> bool {
 
 fn typed(digits: &'static str) -> Vm {
     let mut vm = fixture("entry");
-    current(&mut vm).level.entry = Some(digits.into());
+    current(&mut vm).volume.entry = Some(digits.into());
     vm
 }
 
@@ -323,10 +324,10 @@ fn caption_stays_put(#[case] vm: Vm, #[case] reference: Vm, #[case] window: (f32
     );
 }
 
-fn grouped_at(value: u8) -> Vm {
+fn grouped_at(value: i32) -> Vm {
     main_with(|room| {
-        room.level.value = Some(value);
-        room.level.caption = Some(Caption::GroupVolume);
+        room.volume.value = Some(Volume::clamped(value));
+        room.volume.caption = Some(Caption::GroupVolume);
     })
 }
 
@@ -340,8 +341,8 @@ fn grouped_at(value: u8) -> Vm {
 fn hundred_fits_the_two_digit_box(#[case] window: (f32, f32), #[case] entry: Option<&'static str>) {
     let reading = |value, entry: Option<&'static str>| {
         main_with(|room| {
-            room.level.value = Some(value);
-            room.level.entry = entry.map(Into::into);
+            room.volume.value = Some(Volume::clamped(value));
+            room.volume.entry = entry.map(Into::into);
         })
     };
     let theme = Theme::dark();
@@ -518,7 +519,7 @@ fn sub_row_shows_on_a_home_theatre_sound_page(#[case] window: (f32, f32)) {
     let mut vm = fixture("sound");
     current(&mut vm).sound.sub = Some(Channel {
         on: true,
-        level: -3,
+        level: Level::clamped(-3),
     });
     let m = metrics(size(px(window.0), px(window.1)));
     let layout = open_page(&vm, &m);

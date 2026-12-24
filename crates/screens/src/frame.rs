@@ -94,11 +94,11 @@ impl Frame<'_> {
         self.vm.current.as_ref()
     }
 
-    pub fn flash(&self, control: &Control) -> Option<Instant> {
+    pub fn flash(&self, control: Control) -> Option<Instant> {
         self.vm
             .flashes
             .iter()
-            .filter(|flash| flash.control == *control)
+            .filter(|flash| flash.control == control)
             .map(|flash| flash.since)
             .max()
     }

@@ -22,6 +22,7 @@ use sone_ui::{
     print::{BracketAbove, TrayBracket},
     ruler::{RULER_HEIGHT, Ruler, VolumeInput},
 };
+use sone_units::{Level, Tone, Volume, VolumeStep};
 use strum::VariantArray as _;
 
 const CANVAS: (f32, f32) = (1500., 940.);
@@ -44,20 +45,20 @@ const LIVE_DISPLAY_Y: f32 = 626.;
 const LIVE_DISPLAY_H: f32 = 110.;
 
 struct Gallery {
-    tone: i8,
-    volume: u8,
+    tone: Tone,
+    volume: Volume,
     launched: Instant,
 }
 
 struct Live {
     this: Entity<Gallery>,
-    tone: i8,
-    volume: u8,
+    tone: Tone,
+    volume: Volume,
     launched: Instant,
 }
 
 impl Live {
-    fn on_tone(&self) -> impl Fn(Gesture<i8>, &mut Window, &mut App) + 'static {
+    fn on_tone(&self) -> impl Fn(Gesture<Tone>, &mut Window, &mut App) + 'static {
         let this = self.this.clone();
         move |gesture, _, cx| {
             if let Gesture::Set(tone) = gesture {
@@ -69,7 +70,7 @@ impl Live {
         }
     }
 
-    fn on_volume(&self) -> impl Fn(Gesture<u8>, &mut Window, &mut App) + 'static {
+    fn on_volume(&self) -> impl Fn(Gesture<Volume>, &mut Window, &mut App) + 'static {
         let this = self.this.clone();
         move |gesture, _, cx| {
             if let Gesture::Set(volume) = gesture {
@@ -81,12 +82,11 @@ impl Live {
         }
     }
 
-    fn on_step(&self) -> impl Fn(i16, &mut Window, &mut App) + 'static {
+    fn on_step(&self) -> impl Fn(VolumeStep, &mut Window, &mut App) + 'static {
         let this = self.this.clone();
         move |by, _, cx| {
             this.update(cx, |gallery, cx| {
-                let volume = (i16::from(gallery.volume) + by).clamp(0, 100);
-                gallery.volume = u8::try_from(volume).unwrap_or_default();
+                gallery.volume = gallery.volume.saturating_step(by);
                 cx.notify();
             });
         }
@@ -94,7 +94,7 @@ impl Live {
 
     fn on_plus(&self) -> impl Fn(&mut Window, &mut App) + 'static {
         let step = self.on_step();
-        move |window, cx| step(1, window, cx)
+        move |window, cx| step(VolumeStep(1), window, cx)
     }
 }
 
@@ -416,7 +416,9 @@ fn display_sizes(sheet: &mut Column, theme: &Theme) {
                 display.art.square,
                 point(px(PAD), px(PAD)),
             )
-            .state(PictureState::Playing { volume: 40 });
+            .state(PictureState::Playing {
+                volume: Volume::clamped(40),
+            });
             sheet.push(face(x, sheet.y, w + 2. * PAD, h + 2. * PAD, theme).child(picture));
             let label = format!("{} S {:.0}", art.into_str(), f32::from(display.art.square));
             sheet.push(note(x, sheet.y + h + 2. * PAD + 2., label, theme));
@@ -436,14 +438,28 @@ fn treatments(sheet: &mut Column, theme: &Theme) {
         f32::from(visible.height) + 40.,
     );
     let states = [
-        ("state-40", PictureState::Playing { volume: 40 }, None),
-        ("state-100", PictureState::Playing { volume: 100 }, None),
+        (
+            "state-40",
+            PictureState::Playing {
+                volume: Volume::clamped(40),
+            },
+            None,
+        ),
+        (
+            "state-100",
+            PictureState::Playing {
+                volume: Volume::clamped(100),
+            },
+            None,
+        ),
         ("state-muted", PictureState::Muted, None),
         ("state-paused", PictureState::Paused, None),
         ("state-offline", PictureState::Offline, None),
         (
             "state-grouped",
-            PictureState::Playing { volume: 32 },
+            PictureState::Playing {
+                volume: Volume::clamped(32),
+            },
             Some(Art::OneSl),
         ),
     ];
@@ -475,8 +491,12 @@ fn tray(sheet: &mut Column, theme: &Theme) {
         picture,
     };
     let (playing, quiet, paused) = (
-        PictureState::Playing { volume: 70 },
-        PictureState::Playing { volume: 15 },
+        PictureState::Playing {
+            volume: Volume::clamped(70),
+        },
+        PictureState::Playing {
+            volume: Volume::clamped(15),
+        },
         PictureState::Paused,
     );
     let rooms = [
@@ -602,7 +622,7 @@ fn sound_page(sheet: &mut Column, live: &Live) {
         .tooltip("Bass")
         .on_change(live.on_tone());
     sheet.push(row(bass, x, sheet.y));
-    let treble = Fader::tone("treble", px(half), 0)
+    let treble = Fader::tone("treble", px(half), Tone::ZERO)
         .label("TREBLE")
         .flash(Some(live.launched));
     sheet.push(row(treble, x + span(2.) + G + 6., sheet.y));
@@ -611,7 +631,7 @@ fn sound_page(sheet: &mut Column, live: &Live) {
     sheet.y += 40. + 14.;
     channel_row(sheet, Channel::Sub, live);
     sheet.y += 40. + 14.;
-    let balance = Fader::balance("balance", px(PAGE_W - 24.), 0).label("BALANCE");
+    let balance = Fader::balance("balance", px(PAGE_W - 24.), Tone::ZERO).label("BALANCE");
     sheet.push(row(balance, x + 12., sheet.y));
     sheet.y += 40. + 14.;
 }
@@ -639,13 +659,14 @@ fn channel_row(sheet: &mut Column, channel: Channel, live: &Live) {
         Channel::Surround => {
             sheet.push(fit("surround-a", Art::Play1, 0., 6., 22., 30.));
             sheet.push(fit("surround-b", Art::Play1, 18., 9., 22., 30.));
-            let level = Fader::level("surround", fader_w, 3).label("SURROUND LEVEL");
+            let level =
+                Fader::level("surround", fader_w, Level::clamped(3)).label("SURROUND LEVEL");
             sheet.push(row(level, x + 48., y));
             sheet.push(lamp("lamp-surround", true, Icon::Surround).tooltip("Surround on or off"));
         }
         Channel::Sub => {
             sheet.push(fit("sub", Art::Sub, 2., 5., 36., 32.));
-            let level = Fader::level("sub-level", fader_w, -3)
+            let level = Fader::level("sub-level", fader_w, Level::clamped(-3))
                 .label("SUB LEVEL")
                 .disabled(true);
             sheet.push(row(level, x + 48., y));
@@ -724,8 +745,8 @@ fn legends(sheet: &mut Column, theme: &Theme) {
 
 fn rulers(sheet: &mut Column, theme: &Theme) {
     let w = px(PARTS_W - 46.);
-    let ruler = |id: &'static str, value: u8, top: f32| {
-        Ruler::new(id, w, Some(value))
+    let ruler = |id: &'static str, value: i32, top: f32| {
+        Ruler::new(id, w, Some(Volume::clamped(value)))
             .absolute()
             .left(px(23.))
             .top(px(top))
@@ -760,8 +781,8 @@ fn main() {
         shell::open(cx, shell::Options::from_env(), |window, cx| {
             window.resize(size(px(CANVAS.0), px(CANVAS.1)));
             cx.new(|_| Gallery {
-                tone: 2,
-                volume: 40,
+                tone: Tone::clamped(2),
+                volume: Volume::clamped(40),
                 launched: Instant::now(),
             })
             .into()

@@ -13,15 +13,16 @@ use sone_ui::{
     key::{Key, Kind},
     ruler::VolumeInput,
 };
+use sone_units::{Tone, Volume, VolumeStep};
 
 actions!(harness, [FocusNext]);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Report {
     Pressed,
-    Tone(Gesture<i8>),
-    Volume(Gesture<u8>),
-    Step(i16),
+    Tone(Gesture<Tone>),
+    Volume(Gesture<Volume>),
+    Step(VolumeStep),
     Entry,
 }
 
@@ -92,10 +93,10 @@ fn shift() -> Modifiers {
 
 const LEFT: MouseButton = MouseButton::Left;
 
-fn tone_fader(value: i8, disabled: bool) -> impl Fn(&Log) -> AnyElement {
+fn tone_fader(value: i32, disabled: bool) -> impl Fn(&Log) -> AnyElement {
     move |log| {
         let log = log.clone();
-        Fader::tone("tone", px(200.), value)
+        Fader::tone("tone", px(200.), Tone::clamped(value))
             .label("BASS")
             .disabled(disabled)
             .on_change(move |gesture, _, _| log.push(Report::Tone(gesture)))
@@ -118,7 +119,7 @@ fn fader_drags_only_after_three_points(cx: &mut TestAppContext) {
         log.take(),
         [
             Report::Tone(Gesture::Begin),
-            Report::Tone(Gesture::Set(3)),
+            Report::Tone(Gesture::Set(Tone::clamped(3))),
             Report::Tone(Gesture::End)
         ]
     );
@@ -134,7 +135,7 @@ fn fader_drag_continues_outside_and_clamps(cx: &mut TestAppContext) {
         log.take(),
         [
             Report::Tone(Gesture::Begin),
-            Report::Tone(Gesture::Set(10)),
+            Report::Tone(Gesture::Set(Tone::clamped(10))),
             Report::Tone(Gesture::End)
         ]
     );
@@ -144,14 +145,14 @@ fn fader_drag_continues_outside_and_clamps(cx: &mut TestAppContext) {
 fn fader_click_steps_toward_the_click(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, tone_fader(0, false));
     cx.simulate_click(at(60., 44.), Modifiers::default());
-    assert_eq!(log.take(), [Report::Tone(Gesture::Set(-1))]);
+    assert_eq!(log.take(), [Report::Tone(Gesture::Set(Tone::clamped(-1)))]);
 }
 
 #[gpui::test]
 fn fader_shift_click_steps_five(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, tone_fader(0, false));
     cx.simulate_click(at(190., 44.), shift());
-    assert_eq!(log.take(), [Report::Tone(Gesture::Set(5))]);
+    assert_eq!(log.take(), [Report::Tone(Gesture::Set(Tone::clamped(5)))]);
 }
 
 #[gpui::test]
@@ -165,7 +166,7 @@ fn fader_double_click_resets_to_zero(cx: &mut TestAppContext) {
         first_mouse: false,
     });
     cx.simulate_mouse_up(at(60., 44.), LEFT, Modifiers::default());
-    assert_eq!(log.take(), [Report::Tone(Gesture::Set(0))]);
+    assert_eq!(log.take(), [Report::Tone(Gesture::Set(Tone::clamped(0)))]);
 }
 
 #[gpui::test]
@@ -177,7 +178,7 @@ fn fader_scrolls_a_step_per_notch(cx: &mut TestAppContext) {
         delta: ScrollDelta::Lines(point(0., -1.)),
         ..ScrollEvent::default()
     });
-    assert_eq!(log.take(), [Report::Tone(Gesture::Set(1))]);
+    assert_eq!(log.take(), [Report::Tone(Gesture::Set(Tone::clamped(1)))]);
 }
 
 fn trackpad(cx: &mut VisualTestContext, position: Point<Pixels>, points: f32, phase: TouchPhase) {
@@ -211,7 +212,7 @@ fn fader_ignores_momentum(cx: &mut TestAppContext) {
     flick(cx, at(120., 44.));
     assert_eq!(
         log.take(),
-        [1, 2, 3, 4].map(|tone| Report::Tone(Gesture::Set(tone)))
+        [1, 2, 3, 4].map(|tone| Report::Tone(Gesture::Set(Tone::clamped(tone))))
     );
 }
 
@@ -239,9 +240,9 @@ fn tabbed_fader_steps_with_the_arrows(cx: &mut TestAppContext) {
     assert_eq!(
         log.take(),
         [
-            Report::Tone(Gesture::Set(1)),
-            Report::Tone(Gesture::Set(6)),
-            Report::Tone(Gesture::Set(5))
+            Report::Tone(Gesture::Set(Tone::clamped(1))),
+            Report::Tone(Gesture::Set(Tone::clamped(6))),
+            Report::Tone(Gesture::Set(Tone::clamped(5)))
         ]
     );
 }
@@ -251,7 +252,7 @@ fn clicking_a_fader_leaves_the_arrows_alone(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, tone_fader(0, false));
     cx.simulate_click(at(60., 44.), Modifiers::default());
     cx.simulate_keystrokes("right");
-    assert_eq!(log.take(), [Report::Tone(Gesture::Set(-1))]);
+    assert_eq!(log.take(), [Report::Tone(Gesture::Set(Tone::clamped(-1)))]);
 }
 
 fn key(disabled: bool) -> impl Fn(&Log) -> AnyElement {
@@ -325,7 +326,7 @@ fn display() -> impl Fn(&Log) -> AnyElement {
             .w(px(300.))
             .h(px(110.))
             .child(
-                VolumeInput::new("display", Some(40))
+                VolumeInput::new("display", Volume::try_new(40).ok())
                     .track(Bounds::new(at(14., 84.), size(px(272.), px(4.))))
                     .numeral(Bounds::new(at(200., 10.), size(px(80.), px(60.))))
                     .on_volume(move |gesture, _, _| volume.push(Report::Volume(gesture)))
@@ -346,7 +347,7 @@ fn numeral_drags_one_step_per_four_points_up(cx: &mut TestAppContext) {
         log.take(),
         [
             Report::Volume(Gesture::Begin),
-            Report::Volume(Gesture::Set(45)),
+            Report::Volume(Gesture::Set(Volume::clamped(45))),
             Report::Volume(Gesture::End)
         ]
     );
@@ -376,7 +377,7 @@ fn ruler_drag_follows_the_ruler_scale(cx: &mut TestAppContext) {
         log.take(),
         [
             Report::Volume(Gesture::Begin),
-            Report::Volume(Gesture::Set(60)),
+            Report::Volume(Gesture::Set(Volume::clamped(60))),
             Report::Volume(Gesture::End)
         ]
     );
@@ -387,17 +388,20 @@ fn ruler_click_steps_toward_the_pointer(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, display());
     cx.simulate_click(at(40., 100.), Modifiers::default());
     cx.simulate_click(at(250., 100.), shift());
-    assert_eq!(log.take(), [Report::Step(-1), Report::Step(5)]);
+    assert_eq!(
+        log.take(),
+        [Report::Step(VolumeStep(-1)), Report::Step(VolumeStep(5))]
+    );
 }
 
 #[gpui::test]
 fn display_ignores_momentum(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, display());
     flick(cx, at(60., 40.));
-    assert_eq!(log.take(), [Report::Step(1); 4]);
+    assert_eq!(log.take(), [Report::Step(VolumeStep(1)); 4]);
     cx.executor().advance_clock(MOMENTUM_GAP);
     trackpad(cx, at(60., 40.), 17., TouchPhase::Moved);
-    assert_eq!(log.take(), [Report::Step(2)]);
+    assert_eq!(log.take(), [Report::Step(VolumeStep(2))]);
 }
 
 #[gpui::test]
@@ -410,5 +414,5 @@ fn display_scrolls_anywhere(cx: &mut TestAppContext) {
         delta: ScrollDelta::Pixels(point(px(0.), px(-17.))),
         ..ScrollEvent::default()
     });
-    assert_eq!(log.take(), [Report::Step(2)]);
+    assert_eq!(log.take(), [Report::Step(VolumeStep(2))]);
 }

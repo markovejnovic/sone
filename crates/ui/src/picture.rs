@@ -16,6 +16,7 @@ use sone_kit::{
     theme::Theme,
     vm::{Art, PictureState},
 };
+use sone_units::{Ranged as _, Volume};
 
 use crate::motion::{self, child_id};
 
@@ -483,7 +484,9 @@ impl RenderOnce for Picture {
         let grey = self.state == Some(PictureState::Offline);
         let volume = match self.state {
             Some(PictureState::Playing { volume }) => volume,
-            Some(PictureState::Muted | PictureState::Paused | PictureState::Offline) | None => 0,
+            Some(PictureState::Muted | PictureState::Paused | PictureState::Offline) | None => {
+                Volume::ZERO
+            }
         };
         let mut layers: Vec<AnyElement> = Vec::new();
         if let Some(member) = self.member {
@@ -527,10 +530,10 @@ const fn image_opacity(state: Option<PictureState>) -> f32 {
     }
 }
 
-fn glow_strength(pool: Pool, volume: u8) -> f32 {
+fn glow_strength(pool: Pool, volume: Volume) -> f32 {
     match pool {
         Pool::None => 0.,
-        Pool::Glow => 0.65f32.mul_add(f32::from(volume.min(100)) / 100., 0.35),
+        Pool::Glow => 0.65f32.mul_add(volume.fraction(), 0.35),
         Pool::Muted => MUTED_POOL,
     }
 }
@@ -862,7 +865,6 @@ mod tests {
     #[case::silent(Pool::Glow, 0, 0.35)]
     #[case::forty(Pool::Glow, 40, 0.61)]
     #[case::full(Pool::Glow, 100, 1.)]
-    #[case::over(Pool::Glow, 140, 1.)]
     #[case::muted(Pool::Muted, 40, 0.7)]
     #[case::none(Pool::None, 40, 0.)]
     fn pool_strength_follows_the_volume(
@@ -870,11 +872,12 @@ mod tests {
         #[case] volume: u8,
         #[case] expected: f32,
     ) {
+        let volume = Volume::try_new(volume).unwrap();
         assert!((glow_strength(pool, volume) - expected).abs() < 1e-6);
     }
 
     #[rstest]
-    #[case::playing(Some(PictureState::Playing { volume: 40 }), 1.)]
+    #[case::playing(Some(PictureState::Playing { volume: Volume::MAX }), 1.)]
     #[case::paused(Some(PictureState::Paused), 0.70)]
     #[case::offline(Some(PictureState::Offline), 0.36)]
     #[case::plain(None, 1.)]

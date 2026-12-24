@@ -41,7 +41,7 @@ pub(super) fn display(mut layout: DisplayLayout, width: Pixels, drawing: Drawing
 #[must_use]
 pub fn inline_sound(m: &Metrics, vm: &Vm) -> Option<(PageLayout, Pixels)> {
     let current = vm.current.as_ref()?;
-    if vm.phase != Phase::Ready || !current.equalizer {
+    if vm.phase != Phase::Ready || current.offline() {
         return None;
     }
     let shape = PageShape::of(current, Page::Sound)?;

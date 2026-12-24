@@ -16,6 +16,7 @@ log.workspace = true
 sone-kit.workspace = true
 sone-screens.workspace = true
 sone-sonos.workspace = true
+sone-units.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 env_logger.workspace = true

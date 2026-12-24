@@ -5738,6 +5738,7 @@ dependencies = [
  "sone-kit",
  "sone-screens",
  "sone-sonos",
+ "sone-units",
 ]
 
 [[package]]
@@ -5768,6 +5769,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "log",
+ "nutype",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -5778,6 +5780,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "sone-units",
  "strum",
  "thiserror 2.0.21",
  "walkdir",
@@ -5796,6 +5799,7 @@ dependencies = [
  "rstest",
  "sone-kit",
  "sone-ui",
+ "sone-units",
 ]
 
 [[package]]
@@ -5845,6 +5849,7 @@ dependencies = [
  "simple-easing",
  "sone-art",
  "sone-kit",
+ "sone-units",
  "strum",
 ]
 

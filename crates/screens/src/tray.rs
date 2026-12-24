@@ -114,16 +114,16 @@ pub fn pictures(m: &Metrics, rooms: &[TrayKey]) -> Vec<Picture> {
 }
 
 fn room_picture(room: &TrayKey, w: Pixels, h: Pixels) -> Picture {
-    let id = ElementId::Name(SharedString::from(format!("room-picture:{}", room.room.0)));
+    let id = ElementId::Name(SharedString::from(format!("room-picture:{}", room.room)));
     let area = Bounds::new(point(px(9.), px(9.)), size(w - px(18.), h - px(32.)));
     Picture::fit(id, room.art, area, Some(px(ART_CAP))).state(room.picture)
 }
 
 fn room_key(frame: &Frame, i: usize, room: &TrayKey, w: Pixels, h: Pixels) -> Key {
     let theme = &frame.theme;
-    let id = |part: &str| ElementId::Name(SharedString::from(format!("{part}:{}", room.room.0)));
+    let id = |part: &str| ElementId::Name(SharedString::from(format!("{part}:{}", room.room)));
     let picture = room_picture(room, w, h);
-    let ink = match (room.offline, room.selected) {
+    let ink = match (room.offline(), room.selected) {
         (true, _) => theme.ink_3,
         (false, true) => theme.ink,
         (false, false) => theme.ink_2,

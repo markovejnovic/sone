@@ -9,6 +9,7 @@ derive_more.workspace = true
 log.workspace = true
 sone-kit.workspace = true
 sone-ui.workspace = true
+sone-units.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 gpui.workspace = true

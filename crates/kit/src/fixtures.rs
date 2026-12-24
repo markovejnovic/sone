@@ -1,8 +1,9 @@
 use gpui::SharedString;
+use sone_units::{Level, Tone, Volume};
 
 use crate::vm::{
-    Art, Caption, Center, Channel, Current, HomeTheatre, Level, Line, Page, Phase, PictureState,
-    RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, With,
+    Art, Caption, Center, Channel, Current, HomeTheatre, Line, Page, Phase, PictureState, RoomKey,
+    SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 
 pub const NAMES: &[&str] = &[
@@ -61,11 +62,32 @@ const TRACK: &str = "Harbour Lights";
 const ARTIST: &str = "The Quiet Hours";
 
 const fn key(id: &'static str) -> RoomKey {
-    RoomKey(SharedString::new_static(id))
+    RoomKey::new(SharedString::new_static(id))
 }
 
 const fn text(s: &'static str) -> SharedString {
     SharedString::new_static(s)
+}
+
+const fn volume(value: u8) -> Volume {
+    match Volume::try_new(value) {
+        Ok(volume) => volume,
+        Err(_) => unreachable!(),
+    }
+}
+
+const fn tone(value: i8) -> Tone {
+    match Tone::try_new(value) {
+        Ok(tone) => tone,
+        Err(_) => unreachable!(),
+    }
+}
+
+const fn level(value: i8) -> Level {
+    match Level::try_new(value) {
+        Ok(level) => level,
+        Err(_) => unreachable!(),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,7 +104,6 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
         art,
         picture,
         selected: selected == which,
-        offline: false,
     };
     vec![
         room(
@@ -103,7 +124,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
             LIVING_ROOM,
             "Living Room",
             Art::Playbar,
-            PictureState::Playing { volume: 40 },
+            PictureState::Playing { volume: volume(40) },
             Selected::LivingRoom,
         ),
     ]
@@ -141,13 +162,16 @@ const fn searching(phase: Phase) -> Vm {
 
 const fn living_room_sound(night: bool) -> SoundPage {
     SoundPage {
-        bass: 2,
-        treble: 0,
+        bass: tone(2),
+        treble: Tone::ZERO,
         loudness: true,
         home_theatre: Some(HomeTheatre {
             night,
             speech: false,
-            surround: Channel { on: true, level: 3 },
+            surround: Channel {
+                on: true,
+                level: level(3),
+            },
         }),
         balance: None,
         sub: None,
@@ -161,10 +185,10 @@ const fn living_room() -> Current {
         with: None,
         art: Art::Playbar,
         behind: None,
-        picture: PictureState::Playing { volume: 40 },
+        picture: PictureState::Playing { volume: volume(40) },
         flags: Vec::new(),
-        level: Level {
-            value: Some(40),
+        volume: VolumeReadout {
+            value: Some(volume(40)),
             caption: None,
             entry: None,
         },
@@ -178,9 +202,7 @@ const fn living_room() -> Current {
             center: Center::Pause,
             next: true,
         },
-        volume_controls: true,
         muted: false,
-        equalizer: true,
         sound: living_room_sound(false),
     }
 }
@@ -198,7 +220,6 @@ fn living_room_tv() -> Current {
             center: Center::Plate(text("TV AUDIO")),
             next: false,
         },
-        equalizer: true,
         sound: living_room_sound(true),
         ..living_room()
     }
@@ -208,8 +229,8 @@ fn muted() -> Current {
     Current {
         picture: PictureState::Muted,
         flags: Vec::new(),
-        level: Level {
-            value: Some(40),
+        volume: VolumeReadout {
+            value: Some(volume(40)),
             caption: None,
             entry: None,
         },
@@ -220,8 +241,8 @@ fn muted() -> Current {
 
 fn entry() -> Current {
     Current {
-        level: Level {
-            value: Some(40),
+        volume: VolumeReadout {
+            value: Some(volume(40)),
             caption: None,
             entry: Some(text("3")),
         },
@@ -245,8 +266,8 @@ const fn bedroom() -> Current {
         behind: None,
         picture: PictureState::Paused,
         flags: Vec::new(),
-        level: Level {
-            value: Some(41),
+        volume: VolumeReadout {
+            value: Some(volume(41)),
             caption: None,
             entry: None,
         },
@@ -260,18 +281,16 @@ const fn bedroom() -> Current {
             center: Center::Play,
             next: false,
         },
-        volume_controls: true,
         muted: false,
-        equalizer: true,
         sound: SoundPage {
-            bass: 0,
-            treble: -2,
+            bass: Tone::ZERO,
+            treble: tone(-2),
             loudness: false,
             home_theatre: None,
-            balance: Some(0),
+            balance: Some(Tone::ZERO),
             sub: Some(Channel {
                 on: true,
-                level: -3,
+                level: level(-3),
             }),
         },
     }
@@ -286,8 +305,8 @@ const fn kitchen() -> Current {
         behind: None,
         picture: PictureState::Paused,
         flags: Vec::new(),
-        level: Level {
-            value: Some(25),
+        volume: VolumeReadout {
+            value: Some(volume(25)),
             caption: None,
             entry: None,
         },
@@ -301,12 +320,10 @@ const fn kitchen() -> Current {
             center: Center::Play,
             next: true,
         },
-        volume_controls: true,
         muted: false,
-        equalizer: true,
         sound: SoundPage {
-            bass: 0,
-            treble: 0,
+            bass: Tone::ZERO,
+            treble: Tone::ZERO,
             loudness: true,
             home_theatre: None,
             balance: None,
@@ -324,12 +341,11 @@ fn kitchen_fault() -> Current {
 
 fn offline() -> Vm {
     let mut tray = tray(Selected::Kitchen);
-    tray[1].offline = true;
     tray[1].picture = PictureState::Offline;
     let base = kitchen();
     let current = Current {
         picture: PictureState::Offline,
-        level: Level {
+        volume: VolumeReadout {
             value: None,
             caption: Some(Caption::Offline),
             entry: None,
@@ -340,8 +356,6 @@ fn offline() -> Vm {
             center: Center::Disabled,
             next: false,
         },
-        volume_controls: false,
-        equalizer: false,
         ..base
     };
     Vm {
@@ -357,9 +371,9 @@ fn grouped() -> Vm {
             count: 1,
         }),
         behind: Some(Art::OneSl),
-        picture: PictureState::Playing { volume: 32 },
-        level: Level {
-            value: Some(32),
+        picture: PictureState::Playing { volume: volume(32) },
+        volume: VolumeReadout {
+            value: Some(volume(32)),
             caption: Some(Caption::GroupVolume),
             entry: None,
         },
@@ -367,7 +381,7 @@ fn grouped() -> Vm {
     };
     let mut tray = tray(Selected::LivingRoom);
     tray.swap(1, 2);
-    tray[2].picture = PictureState::Playing { volume: 25 };
+    tray[2].picture = PictureState::Playing { volume: volume(25) };
     Vm {
         tray,
         bracket: Some(1..3),
@@ -426,16 +440,12 @@ mod tests {
             .collect()
     }
 
-    fn is_offline(current: &Current) -> bool {
-        current.picture == PictureState::Offline
-    }
-
     fn members(current: &Current) -> usize {
         current.with.as_ref().map_or(0, |with| with.count)
     }
 
     fn room_rules(vm: &Vm, current: &Current) -> Vec<Rule> {
-        let offline = is_offline(current);
+        let offline = current.offline();
         let selected: Vec<&TrayKey> = vm.tray.iter().filter(|key| key.selected).collect();
         vec![
             (
@@ -448,19 +458,14 @@ mod tests {
             ),
             (
                 "an offline room's tray key is greyed",
-                selected.iter().all(|key| key.offline == offline),
+                selected.iter().all(|key| key.offline() == offline),
             ),
             (
                 "an offline room has no numeral and no working keys or pages",
                 !offline
-                    || (current.level.value.is_none()
-                        && !current.volume_controls
+                    || (current.volume.value.is_none()
                         && current.transport.center == Center::Disabled
                         && vm.page == Page::Keypad),
-            ),
-            (
-                "the equalizer is disabled exactly while offline",
-                current.equalizer != offline,
             ),
         ]
     }
@@ -470,7 +475,7 @@ mod tests {
         vec![
             (
                 "the caption follows offline and grouping",
-                current.level.caption == expected_caption(current),
+                current.volume.caption == expected_caption(current),
             ),
             ("at most three flags", current.flags.len() <= 3),
             (
@@ -481,7 +486,7 @@ mod tests {
     }
 
     fn expected_caption(current: &Current) -> Option<Caption> {
-        if is_offline(current) {
+        if current.offline() {
             Some(Caption::Offline)
         } else if members(current) > 0 {
             Some(Caption::GroupVolume)

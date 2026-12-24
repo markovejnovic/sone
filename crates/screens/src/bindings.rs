@@ -1,6 +1,7 @@
 use gpui::{App, KeyBinding, actions};
-use sone_kit::vm::{Direction, Intent, Page};
+use sone_kit::vm::{Digit, Direction, Intent, Page};
 use sone_ui::fader;
+use sone_units::VolumeStep;
 
 pub const KEY_CONTEXT: &str = "Sone";
 
@@ -32,11 +33,11 @@ actions!(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, gpui::Action)]
 #[action(namespace = sone, no_json)]
-pub struct TypeDigit(pub u8);
+pub struct TypeDigit(pub Digit);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, gpui::Action)]
 #[action(namespace = sone, no_json)]
-pub struct RoomNumber(pub usize);
+pub struct RoomAt(pub usize);
 
 const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const ROOMS: [&str; 9] = [
@@ -74,14 +75,14 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(
         DIGITS
             .into_iter()
-            .zip(0u8..)
+            .zip(Digit::all())
             .map(|(key, digit)| KeyBinding::new(key, TypeDigit(digit), context)),
     );
     cx.bind_keys(
         ROOMS
             .into_iter()
             .zip(0usize..)
-            .map(|(keys, room)| KeyBinding::new(keys, RoomNumber(room), context)),
+            .map(|(keys, room)| KeyBinding::new(keys, RoomAt(room), context)),
     );
 }
 
@@ -102,10 +103,10 @@ macro_rules! intends {
 intends! {
     PlayPause => Intent::PlayPause,
     PauseAll => Intent::PauseAll,
-    VolumeUp => Intent::VolumeStep(1),
-    VolumeDown => Intent::VolumeStep(-1),
-    VolumeUpMore => Intent::VolumeStep(5),
-    VolumeDownMore => Intent::VolumeStep(-5),
+    VolumeUp => Intent::VolumeStep(VolumeStep(1)),
+    VolumeDown => Intent::VolumeStep(VolumeStep(-1)),
+    VolumeUpMore => Intent::VolumeStep(VolumeStep(5)),
+    VolumeDownMore => Intent::VolumeStep(VolumeStep(-5)),
     ToggleMute => Intent::ToggleMute,
     PreviousTrack => Intent::Previous,
     NextTrack => Intent::Next,
@@ -123,7 +124,7 @@ impl Intends for TypeDigit {
     }
 }
 
-impl Intends for RoomNumber {
+impl Intends for RoomAt {
     fn intent(&self) -> Intent {
         Intent::RoomAt(self.0)
     }

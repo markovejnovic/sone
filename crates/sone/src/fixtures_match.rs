@@ -6,7 +6,7 @@ use std::{
 use jiff::tz::TimeZone;
 use sone_kit::{
     fixtures,
-    vm::{Current, Page, Vm},
+    vm::{Current, Digit, Page, Vm},
 };
 use sone_sonos::{
     ControlKey, Events, HomeTheatre, HouseholdState, Level, Makeup, Model, Notice, Overlay, Phase,
@@ -167,10 +167,11 @@ fn main(name: &str, at: &Now) -> (HouseholdState, UiState) {
         state.events = Events::Polling;
     }
     let mut ui = ui(LIVING_ROOM, at);
-    ui.entry = (name == "entry").then(|| Entry {
-        digits: "3".into(),
-        last_key: at.instant,
-    });
+    if name == "entry" {
+        let mut entry = Entry::new(at.instant);
+        entry.push(Digit::try_new(3).unwrap(), at.instant);
+        ui.entry = Some(entry);
+    }
     (state, ui)
 }
 
@@ -290,7 +291,7 @@ fn differences(presented: &Vm, fixture: &Vm) -> Vec<String> {
     let flashed = |vm: &Vm| {
         format!(
             "{:?}",
-            vm.flashes.iter().map(|f| &f.control).collect::<Vec<_>>()
+            vm.flashes.iter().map(|f| f.control).collect::<Vec<_>>()
         )
     };
     compare("flashes", flashed(presented), flashed(fixture));
@@ -316,20 +317,7 @@ fn current_differences(a: &Current, b: &Current, compare: &mut impl FnMut(&str, 
         )*};
     }
     fields!(
-        room,
-        name,
-        with,
-        art,
-        behind,
-        picture,
-        flags,
-        level,
-        line,
-        transport,
-        volume_controls,
-        muted,
-        equalizer,
-        sound
+        room, name, with, art, behind, picture, flags, volume, line, transport, muted, sound
     );
 }
 

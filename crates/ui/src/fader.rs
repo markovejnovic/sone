@@ -1,7 +1,4 @@
-use std::{
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{rc::Rc, time::Instant};
 
 use gpui::{
     AnyElement, App, Bounds, Div, ElementId, Entity, FontWeight, HitboxBehavior,
@@ -15,10 +12,11 @@ use sone_kit::{
     theme::Theme,
     vm::Gesture,
 };
+use sone_units::{Level, Ranged, Tone};
 
 use crate::{
     flash,
-    gesture::{Drag, Motion, Scroll, ScrollSteps, click_step, settle},
+    gesture::{Drag, Motion, Scroll, ScrollSteps, Stride, click_step, settle},
     key::gradient,
     legend::{Caps, Tracked, caps, numeral},
     motion::{self, child_id},
@@ -50,25 +48,15 @@ const GROOVE_Y: f32 = if MOBILE { 27. } else { 21. };
 const GROOVE_H: f32 = if MOBILE { 8. } else { 6. };
 const TICK_Y: f32 = GROOVE_Y + GROOVE_H + 5.;
 const END_OUTSET: f32 = 11.;
-const EASE: Duration = Duration::from_millis(100);
-const QUIET_AFTER_INPUT: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Scale {
+enum Scale {
     Tone,
     Level,
     Balance,
 }
 
 impl Scale {
-    #[must_use]
-    pub const fn range(self) -> (i16, i16) {
-        match self {
-            Self::Tone | Self::Balance => (-10, 10),
-            Self::Level => (-15, 15),
-        }
-    }
-
     const fn ticks(self) -> u16 {
         match self {
             Self::Tone | Self::Balance => 11,
@@ -76,55 +64,65 @@ impl Scale {
         }
     }
 
-    #[must_use]
-    pub fn text(self, value: i16) -> SharedString {
-        match self {
-            Self::Tone | Self::Level => match value.signum() {
-                1 => format!("+{value}").into(),
-                -1 => format!("\u{2212}{}", value.unsigned_abs()).into(),
-                _ => "0".into(),
-            },
-            Self::Balance => match value.signum() {
-                1 => format!("R {value}").into(),
-                -1 => format!("L {}", value.unsigned_abs()).into(),
-                _ => "Centre".into(),
-            },
+    fn text(self, value: i16) -> SharedString {
+        let size = value.unsigned_abs();
+        match (self, value) {
+            (Self::Tone | Self::Level, 1..) => format!("+{size}").into(),
+            (Self::Tone | Self::Level, ..=-1) => format!("\u{2212}{size}").into(),
+            (Self::Tone | Self::Level, 0) => "0".into(),
+            (Self::Balance, 1..) => format!("R {size}").into(),
+            (Self::Balance, ..=-1) => format!("L {size}").into(),
+            (Self::Balance, 0) => "Centre".into(),
         }
-    }
-
-    fn fraction(self, value: i16) -> f32 {
-        let (min, max) = self.range();
-        f32::from(value.clamp(min, max) - min) / f32::from(max - min)
     }
 }
 
-type OnChange = Rc<dyn Fn(Gesture<i16>, &mut Window, &mut App)>;
+type OnChange<T> = Rc<dyn Fn(Gesture<T>, &mut Window, &mut App)>;
 
+/// A slider over the whole of `T`.
 #[derive(derive_more::Debug, IntoElement)]
-pub struct Fader {
+pub struct Fader<T: Ranged> {
     id: ElementId,
     scale: Scale,
     width: Pixels,
-    value: i16,
+    value: T,
     label: Option<SharedString>,
     disabled: bool,
     flash: Option<Instant>,
     tooltip: Option<SharedString>,
     #[debug(skip)]
-    on_change: Option<OnChange>,
+    on_change: Option<OnChange<T>>,
     #[debug(skip)]
     base: Div,
 }
 
-impl Fader {
+impl Fader<Tone> {
     #[must_use]
-    pub fn new(id: impl Into<ElementId>, scale: Scale, width: Pixels, value: i16) -> Self {
-        let (min, max) = scale.range();
+    pub fn tone(id: impl Into<ElementId>, width: Pixels, value: Tone) -> Self {
+        Self::new(id, Scale::Tone, width, value)
+    }
+
+    /// A tone from left to right instead of down to up.
+    #[must_use]
+    pub fn balance(id: impl Into<ElementId>, width: Pixels, value: Tone) -> Self {
+        Self::new(id, Scale::Balance, width, value)
+    }
+}
+
+impl Fader<Level> {
+    #[must_use]
+    pub fn level(id: impl Into<ElementId>, width: Pixels, value: Level) -> Self {
+        Self::new(id, Scale::Level, width, value)
+    }
+}
+
+impl<T: Ranged> Fader<T> {
+    fn new(id: impl Into<ElementId>, scale: Scale, width: Pixels, value: T) -> Self {
         Self {
             id: id.into(),
             scale,
             width,
-            value: value.clamp(min, max),
+            value,
             label: None,
             disabled: false,
             flash: None,
@@ -132,21 +130,6 @@ impl Fader {
             on_change: None,
             base: div(),
         }
-    }
-
-    #[must_use]
-    pub fn tone(id: impl Into<ElementId>, width: Pixels, value: i8) -> Self {
-        Self::new(id, Scale::Tone, width, i16::from(value))
-    }
-
-    #[must_use]
-    pub fn level(id: impl Into<ElementId>, width: Pixels, value: i8) -> Self {
-        Self::new(id, Scale::Level, width, i16::from(value))
-    }
-
-    #[must_use]
-    pub fn balance(id: impl Into<ElementId>, width: Pixels, value: i8) -> Self {
-        Self::new(id, Scale::Balance, width, i16::from(value))
     }
 
     #[must_use]
@@ -174,86 +157,107 @@ impl Fader {
     }
 
     #[must_use]
-    pub fn on_change<T: TryFrom<i16> + 'static>(
+    pub fn on_change(
         mut self,
         on_change: impl Fn(Gesture<T>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_change = Some(Rc::new(move |gesture, window, cx| {
-            let gesture = match gesture {
-                Gesture::Begin => Gesture::Begin,
-                Gesture::End => Gesture::End,
-                Gesture::Set(value) => match T::try_from(value) {
-                    Ok(value) => Gesture::Set(value),
-                    Err(_) => return,
-                },
-            };
-            on_change(gesture, window, cx);
-        }));
+        self.on_change = Some(Rc::new(on_change));
         self
     }
 }
 
-impl Styled for Fader {
+impl<T: Ranged> Styled for Fader<T> {
     fn style(&mut self) -> &mut StyleRefinement {
         self.base.style()
     }
 }
 
-#[derive(Default)]
-struct Input {
+/// A value sent while another was still shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Echo<T> {
+    sent: T,
+    over: T,
+}
+
+struct Input<T> {
     drag: Option<Drag>,
     swallow_release: bool,
     scroll: ScrollSteps,
-    echo: Option<(i16, i16)>,
+    echo: Option<Echo<T>>,
     quiet_until: Option<Instant>,
 }
 
-impl Input {
-    const fn base(&self, shown: i16) -> i16 {
-        match self.echo {
-            Some((sent, over)) if over == shown => sent,
-            Some(_) | None => shown,
+impl<T> Default for Input<T> {
+    fn default() -> Self {
+        Self {
+            drag: None,
+            swallow_release: false,
+            scroll: ScrollSteps::default(),
+            echo: None,
+            quiet_until: None,
         }
+    }
+}
+
+impl<T: Ranged> Input<T> {
+    fn base(&self, shown: T) -> T {
+        self.echo
+            .filter(|echo| echo.over == shown)
+            .map_or(shown, |echo| echo.sent)
     }
 
     fn quiet(&mut self, now: Instant) {
-        self.quiet_until = Some(now + QUIET_AFTER_INPUT);
+        self.quiet_until = Some(now + motion::QUIET_AFTER_INPUT);
     }
 }
 
-#[derive(Clone)]
-struct Feel {
-    scale: Scale,
-    shown: i16,
-    on_change: OnChange,
-    input: Entity<Input>,
+struct Feel<T> {
+    shown: T,
+    on_change: OnChange<T>,
+    input: Entity<Input<T>>,
 }
 
-impl Feel {
-    fn send(&self, value: i16, window: &mut Window, cx: &mut App) {
-        let (min, max) = self.scale.range();
-        let value = value.clamp(min, max);
+impl<T: Copy> Clone for Feel<T> {
+    fn clone(&self) -> Self {
+        Self {
+            shown: self.shown,
+            on_change: self.on_change.clone(),
+            input: self.input.clone(),
+        }
+    }
+}
+
+impl<T: Ranged> Feel<T> {
+    fn send(&self, value: T, window: &mut Window, cx: &mut App) {
         let shown = self.shown;
-        let unchanged = self.input.read(cx).base(shown) == value;
-        if unchanged {
+        if self.input.read(cx).base(shown) == value {
             return;
         }
-        self.input
-            .update(cx, |input, _| input.echo = Some((value, shown)));
+        self.input.update(cx, |input, _| {
+            input.echo = Some(Echo {
+                sent: value,
+                over: shown,
+            });
+        });
         (self.on_change)(Gesture::Set(value), window, cx);
     }
 
     fn step(&self, by: i16, window: &mut Window, cx: &mut App) {
-        let base = self.input.read(cx).base(self.shown);
-        self.send(base.saturating_add(by), window, cx);
+        let base: i16 = self.input.read(cx).base(self.shown).into();
+        self.send(T::clamped(i32::from(base) + i32::from(by)), window, cx);
+    }
+
+    fn start(&self, cx: &App) -> f32 {
+        f32::from(self.input.read(cx).base(self.shown).into())
     }
 }
 
-impl RenderOnce for Fader {
+impl<T: Ranged> RenderOnce for Fader<T> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let input =
-            window.use_keyed_state(child_id(&self.id, "input"), cx, |_, _| Input::default());
+        let input = window.use_keyed_state(child_id(&self.id, "input"), cx, |_, _| {
+            Input::<T>::default()
+        });
         let focus = window.use_keyed_state(child_id(&self.id, "focus"), cx, |_, cx| {
             cx.focus_handle().tab_index(0).tab_stop(true)
         });
@@ -264,14 +268,10 @@ impl RenderOnce for Fader {
             .is_some_and(|until| motion::now(cx) < until);
         let watch = motion::watch(child_id(&self.id, "value"), self.value, window, cx);
         let shown_fraction = if quiet {
-            self.scale.fraction(self.value)
+            self.value.fraction()
         } else {
-            let t = motion::ease_out(watch.progress(EASE, window, cx));
-            motion::mix(
-                self.scale.fraction(watch.from),
-                self.scale.fraction(watch.to),
-                t,
-            )
+            let t = motion::ease_out(watch.progress(motion::VALUE_EASE, window, cx));
+            motion::mix(watch.from.fraction(), watch.to.fraction(), t)
         };
         let flashing = self
             .flash
@@ -281,8 +281,11 @@ impl RenderOnce for Fader {
             scale: self.scale,
             width: f32::from(self.width),
             fraction: shown_fraction,
-            ring,
-            flashing,
+            zero: T::clamped(0).fraction(),
+            knob: Knob {
+                lit: flashing,
+                focused: ring,
+            },
         };
         let element = self
             .base
@@ -301,7 +304,7 @@ impl RenderOnce for Fader {
             })
             .child(
                 numeral(
-                    self.scale.text(self.value),
+                    self.scale.text(self.value.into()),
                     px(13.),
                     FontWeight::SEMIBOLD,
                     theme.ink,
@@ -319,7 +322,6 @@ impl RenderOnce for Fader {
             return element;
         };
         let feel = Feel {
-            scale: self.scale,
             shown: self.value,
             on_change,
             input,
@@ -329,21 +331,21 @@ impl RenderOnce for Fader {
             .key_context(KEY_CONTEXT)
             .on_action({
                 let feel = feel.clone();
-                move |_: &Decrease, window, cx| feel.step(-1, window, cx)
+                move |_: &Decrease, window, cx| feel.step(-Stride::One.steps(), window, cx)
             })
             .on_action({
                 let feel = feel.clone();
-                move |_: &Increase, window, cx| feel.step(1, window, cx)
+                move |_: &Increase, window, cx| feel.step(Stride::One.steps(), window, cx)
             })
             .on_action({
                 let feel = feel.clone();
-                move |_: &DecreaseMore, window, cx| feel.step(-5, window, cx)
+                move |_: &DecreaseMore, window, cx| feel.step(-Stride::Five.steps(), window, cx)
             })
             .on_action({
                 let feel = feel.clone();
-                move |_: &IncreaseMore, window, cx| feel.step(5, window, cx)
+                move |_: &IncreaseMore, window, cx| feel.step(Stride::Five.steps(), window, cx)
             })
-            .child(pointer(feel, self.scale.fraction(self.value)))
+            .child(pointer(feel, self.value.fraction()))
     }
 }
 
@@ -351,8 +353,8 @@ struct Face {
     scale: Scale,
     width: f32,
     fraction: f32,
-    ring: bool,
-    flashing: bool,
+    zero: f32,
+    knob: Knob,
 }
 
 impl Face {
@@ -396,7 +398,7 @@ impl Face {
     }
 
     fn fill(&self, theme: &Theme) -> Option<Div> {
-        let zero = self.centre(self.scale.fraction(0));
+        let zero = self.centre(self.zero);
         let value = self.centre(self.fraction);
         let (left, right) = (zero.min(value), zero.max(value));
         (right - left > 0.).then(|| {
@@ -447,50 +449,60 @@ impl Face {
 
     fn cap(&self, theme: &Theme, window: &Window) -> Div {
         let left = window.pixel_snap(px(self.fraction * self.travel()));
-        knob(theme, self.flashing, self.ring)
+        self.knob
+            .draw(theme)
             .left(left)
             .top(px(GROOVE_Y + (GROOVE_H - CAP_H) / 2.))
     }
 }
 
-pub(crate) fn knob(theme: &Theme, flashing: bool, ring: bool) -> Div {
-    let (top, bot) = if flashing {
-        (theme.led_on, theme.led_on)
-    } else {
-        (theme.key_top, theme.key_bot)
-    };
-    let mut shadows = vec![
-        shadow::ring(0.5, theme.key_edge),
-        shadow::inner(0., 1., 0., theme.key_hi),
-        shadow::outer(0., 1., 1., theme.key_shadow_1),
-        shadow::outer(0., 2., 4., theme.key_shadow_2),
-    ];
-    if ring {
-        shadows.push(shadow::glow(0., 2., theme.focus));
-    }
-    div()
-        .absolute()
-        .w(px(CAP_W))
-        .h(px(CAP_H))
-        .rounded(px(if MOBILE { 8. } else { 6. }))
-        .bg(gradient(top, bot))
-        .shadow(shadows)
-        .child(
-            div()
-                .absolute()
-                .left(px((CAP_W - 1.) / 2.))
-                .top(px(if MOBILE { 8. } else { 6. }))
-                .w(px(1.))
-                .h(px(if MOBILE { 14. } else { 10. }))
-                .bg(theme.ink_3),
-        )
+/// The cap that slides along a fader or a ruler.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Knob {
+    pub lit: bool,
+    pub focused: bool,
 }
 
-fn pointer(feel: Feel, fraction: f32) -> impl IntoElement {
+impl Knob {
+    pub(crate) fn draw(self, theme: &Theme) -> Div {
+        let (top, bot) = if self.lit {
+            (theme.led_on, theme.led_on)
+        } else {
+            (theme.key_top, theme.key_bot)
+        };
+        let mut shadows = vec![
+            shadow::ring(0.5, theme.key_edge),
+            shadow::inner(0., 1., 0., theme.key_hi),
+            shadow::outer(0., 1., 1., theme.key_shadow_1),
+            shadow::outer(0., 2., 4., theme.key_shadow_2),
+        ];
+        if self.focused {
+            shadows.push(shadow::glow(0., 2., theme.focus));
+        }
+        div()
+            .absolute()
+            .w(px(CAP_W))
+            .h(px(CAP_H))
+            .rounded(px(if MOBILE { 8. } else { 6. }))
+            .bg(gradient(top, bot))
+            .shadow(shadows)
+            .child(
+                div()
+                    .absolute()
+                    .left(px((CAP_W - 1.) / 2.))
+                    .top(px(if MOBILE { 8. } else { 6. }))
+                    .w(px(1.))
+                    .h(px(if MOBILE { 14. } else { 10. }))
+                    .bg(theme.ink_3),
+            )
+    }
+}
+
+fn pointer<T: Ranged>(feel: Feel<T>, fraction: f32) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds: Bounds<Pixels>, hitbox, window, _| {
-            let groove = Groove::of(bounds, feel.scale, fraction);
+            let groove = Groove::of::<T>(bounds, fraction);
             #[cfg(any(target_os = "android", test))]
             window.on_mouse_event({
                 let (feel, hitbox) = (feel.clone(), hitbox.clone());
@@ -548,9 +560,9 @@ struct Groove {
 }
 
 impl Groove {
-    fn of(bounds: Bounds<Pixels>, scale: Scale, fraction: f32) -> Self {
+    fn of<T: Ranged>(bounds: Bounds<Pixels>, fraction: f32) -> Self {
         let travel = (f32::from(bounds.size.width) - CAP_W).max(1.);
-        let (min, max) = scale.range();
+        let (min, max): (i16, i16) = (T::MIN.into(), T::MAX.into());
         Self {
             rate: f32::from(max - min) / travel,
             marker: f32::from(bounds.left()) + fraction.mul_add(travel, CAP_W / 2.),
@@ -558,7 +570,7 @@ impl Groove {
     }
 }
 
-impl Feel {
+impl<T: Ranged> Feel<T> {
     #[cfg(any(target_os = "android", test))]
     fn touch(
         &self,
@@ -569,13 +581,13 @@ impl Feel {
     ) {
         use gpui::TouchPhase;
 
+        use crate::gesture::Precision;
+
         let x = f32::from(event.position.x);
         if event.phase == TouchPhase::Started {
             window.prevent_default();
-            self.input.update(cx, |input, _| {
-                let start = f32::from(input.base(self.shown));
-                input.drag = Some(Drag::press(x, start, groove.rate, false));
-            });
+            let drag = Drag::press(x, self.start(cx), groove.rate, Precision::Coarse);
+            self.input.update(cx, |input, _| input.drag = Some(drag));
             return;
         }
         if event.phase != TouchPhase::Cancelled {
@@ -590,7 +602,7 @@ impl Feel {
             if drag.began() {
                 (self.on_change)(Gesture::End, window, cx);
             } else if event.phase == TouchPhase::Ended {
-                self.step(click_step(groove.marker, x, false), window, cx);
+                self.step(click_step(groove.marker, x, Stride::One), window, cx);
             }
         }
     }
@@ -601,12 +613,11 @@ impl Feel {
                 input.drag = None;
                 input.swallow_release = true;
             });
-            self.send(0, window, cx);
+            self.send(T::clamped(0), window, cx);
             return;
         }
-        let start = f32::from(self.input.read(cx).base(self.shown));
         let at = f32::from(event.position.x);
-        let drag = Drag::press(at, start, groove.rate, event.modifiers.alt);
+        let drag = Drag::press(at, self.start(cx), groove.rate, event.modifiers.into());
         self.input.update(cx, |input, _| {
             input.drag = Some(drag);
             input.swallow_release = false;
@@ -616,7 +627,7 @@ impl Feel {
     fn drag(&self, event: &MouseMoveEvent, window: &mut Window, cx: &mut App) {
         let motion = self.input.update(cx, |input, _| {
             let drag = input.drag.as_mut()?;
-            Some(drag.motion(f32::from(event.position.x), event.modifiers.alt))
+            Some(drag.motion(f32::from(event.position.x), event.modifiers.into()))
         });
         self.apply_motion(motion, window, cx);
     }
@@ -632,8 +643,7 @@ impl Feel {
         };
         let now = motion::now(cx);
         self.input.update(cx, |input, _| input.quiet(now));
-        let (min, max) = self.scale.range();
-        self.send(settle(value, min, max), window, cx);
+        self.send(settle(value), window, cx);
     }
 
     fn release(&self, event: &MouseUpEvent, groove: Groove, window: &mut Window, cx: &mut App) {
@@ -654,7 +664,7 @@ impl Feel {
         }
         let at = f32::from(event.position.x);
         self.step(
-            click_step(groove.marker, at, event.modifiers.shift),
+            click_step(groove.marker, at, event.modifiers.into()),
             window,
             cx,
         );
@@ -666,7 +676,7 @@ impl Feel {
             input.quiet(now);
             input
                 .scroll
-                .feed_at(Scroll::from_delta(event.delta), event.touch_phase, now)
+                .feed(Scroll::from_delta(event.delta), event.touch_phase, now)
         });
         if steps != 0 {
             cx.stop_propagation();
@@ -695,32 +705,27 @@ mod tests {
         assert_eq!(scale.text(value), expected);
     }
 
-    #[rstest]
-    #[case::tone_centre(Scale::Tone, 0, 0.5)]
-    #[case::level_low(Scale::Level, -15, 0.)]
-    #[case::clamped(Scale::Level, 40, 1.)]
-    fn value_sits_along_the_travel(
-        #[case] scale: Scale,
-        #[case] value: i16,
-        #[case] expected: f32,
-    ) {
-        assert!((scale.fraction(value) - expected).abs() < 1e-6);
+    fn tone(value: i32) -> Tone {
+        Tone::clamped(value)
     }
 
     #[rstest]
-    #[case::nothing_sent(None, 40, 40)]
-    #[case::sent_not_shown_yet(Some((41, 40)), 40, 41)]
-    #[case::shown_since(Some((41, 40)), 41, 41)]
-    #[case::changed_elsewhere(Some((41, 40)), 12, 12)]
+    #[case::nothing_sent(None, 4, 4)]
+    #[case::sent_not_shown_yet(Some((5, 4)), 4, 5)]
+    #[case::shown_since(Some((5, 4)), 5, 5)]
+    #[case::changed_elsewhere(Some((5, 4)), -2, -2)]
     fn input_builds_on_the_latest_value(
-        #[case] echo: Option<(i16, i16)>,
-        #[case] shown: i16,
-        #[case] expected: i16,
+        #[case] echo: Option<(i32, i32)>,
+        #[case] shown: i32,
+        #[case] expected: i32,
     ) {
         let input = Input {
-            echo,
+            echo: echo.map(|(sent, over)| Echo {
+                sent: tone(sent),
+                over: tone(over),
+            }),
             ..Input::default()
         };
-        assert_eq!(input.base(shown), expected);
+        assert_eq!(input.base(tone(shown)), tone(expected));
     }
 }

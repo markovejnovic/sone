@@ -1,10 +1,36 @@
 use std::{ops::Range, time::Instant};
 
+use derive_more::Display;
 use gpui::SharedString;
+use nutype::nutype;
+use sone_units::{Level, Tone, Volume, VolumeStep};
 use strum::{IntoStaticStr, VariantArray};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct RoomKey(pub SharedString);
+/// Which room a key stands for.
+#[derive(Clone, Debug, Display, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RoomKey(SharedString);
+
+impl RoomKey {
+    #[must_use]
+    pub const fn new(id: SharedString) -> Self {
+        Self(id)
+    }
+}
+
+/// One typed decimal digit.
+#[nutype(
+    const_fn,
+    validate(less_or_equal = 9),
+    derive(Clone, Copy, Debug, Display, PartialEq, Eq, Hash)
+)]
+pub struct Digit(u8);
+
+impl Digit {
+    /// `0` to `9`, in order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..=9).filter_map(|digit| Self::try_new(digit).ok())
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr, VariantArray)]
 #[strum(serialize_all = "kebab-case", const_into_str)]
@@ -70,7 +96,13 @@ pub struct TrayKey {
     pub art: Art,
     pub picture: PictureState,
     pub selected: bool,
-    pub offline: bool,
+}
+
+impl TrayKey {
+    #[must_use]
+    pub fn offline(&self) -> bool {
+        self.picture == PictureState::Offline
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,13 +114,18 @@ pub struct Current {
     pub behind: Option<Art>,
     pub picture: PictureState,
     pub flags: Vec<SharedString>,
-    pub level: Level,
+    pub volume: VolumeReadout,
     pub line: Line,
     pub transport: TransportKeys,
-    pub volume_controls: bool,
     pub muted: bool,
-    pub equalizer: bool,
     pub sound: SoundPage,
+}
+
+impl Current {
+    #[must_use]
+    pub fn offline(&self) -> bool {
+        self.picture == PictureState::Offline
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,16 +136,19 @@ pub struct With {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PictureState {
-    Playing { volume: u8 },
+    Playing { volume: Volume },
     Muted,
     Paused,
     Offline,
 }
 
+/// What the display's numeral reads.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Level {
-    pub value: Option<u8>,
+pub struct VolumeReadout {
+    /// The volume to show and to turn, `None` when there is none to turn.
+    pub value: Option<Volume>,
     pub caption: Option<Caption>,
+    /// The digits typed so far, if any.
     pub entry: Option<SharedString>,
 }
 
@@ -154,11 +194,11 @@ pub enum Center {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundPage {
-    pub bass: i8,
-    pub treble: i8,
+    pub bass: Tone,
+    pub treble: Tone,
     pub loudness: bool,
     pub home_theatre: Option<HomeTheatre>,
-    pub balance: Option<i8>,
+    pub balance: Option<Tone>,
     pub sub: Option<Channel>,
 }
 
@@ -172,7 +212,7 @@ pub struct HomeTheatre {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Channel {
     pub on: bool,
-    pub level: i8,
+    pub level: Level,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -181,7 +221,7 @@ pub struct Flash {
     pub since: Instant,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Control {
     Bass,
     Treble,
@@ -199,30 +239,31 @@ pub enum Control {
 pub enum Intent {
     SelectRoom(RoomKey),
     StepRoom(Direction),
+    /// The room this far into the tray, from `0`.
     RoomAt(usize),
     TogglePage(Page),
     Back,
     PlayPause,
     Previous,
     Next,
-    VolumeStep(i16),
-    Volume(Gesture<u8>),
-    Digit(u8),
+    VolumeStep(VolumeStep),
+    Volume(Gesture<Volume>),
+    Digit(Digit),
     DeleteDigit,
     CommitEntry,
     StartEntry,
     ToggleMute,
     PauseAll,
-    Bass(Gesture<i8>),
-    Treble(Gesture<i8>),
-    Balance(Gesture<i8>),
+    Bass(Gesture<Tone>),
+    Treble(Gesture<Tone>),
+    Balance(Gesture<Tone>),
     Loudness(bool),
     Night(bool),
     Speech(bool),
     Surround(bool),
-    SurroundLevel(Gesture<i8>),
+    SurroundLevel(Gesture<Level>),
     Sub(bool),
-    SubLevel(Gesture<i8>),
+    SubLevel(Gesture<Level>),
     SearchAgain,
 }
 

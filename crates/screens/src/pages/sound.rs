@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Bounds, ElementId, IntoElement, Pixels, Styled as _, point, px, size};
 use sone_kit::{
     layout::{BALANCE_PAD, BRACKET_ROW_GAP, FADER, GUTTER, PageLayout, SOUND_INSET},
-    vm::{Art, Channel, Control, Current, HomeTheatre, Intent, SoundPage},
+    vm::{Art, Channel, Control, Current, Gesture, HomeTheatre, Intent, SoundPage},
 };
 use sone_ui::{
     fader::Fader,
@@ -10,6 +10,7 @@ use sone_ui::{
     picture::Picture,
     print::BracketAbove,
 };
+use sone_units::Level;
 
 use crate::frame::{Frame, place};
 
@@ -29,7 +30,7 @@ pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyEle
         Fader::tone("bass", half, sound.bass)
             .label("BASS")
             .tooltip("Bass")
-            .flash(frame.flash(&Control::Bass))
+            .flash(frame.flash(Control::Bass))
             .on_change(frame.emit.gesture(Intent::Bass))
             .absolute()
             .left_0()
@@ -38,7 +39,7 @@ pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyEle
         Fader::tone("treble", half, sound.treble)
             .label("TREBLE")
             .tooltip("Treble")
-            .flash(frame.flash(&Control::Treble))
+            .flash(frame.flash(Control::Treble))
             .on_change(frame.emit.gesture(Intent::Treble))
             .absolute()
             .left(m.dw - SOUND_INSET * 2. - half)
@@ -68,51 +69,36 @@ fn home_theatre_rows(
     let w = (dw - GUTTER * 2.) / 3.;
     let x = |i: f32| (w + GUTTER) * i;
     let latches = [
-        latch(
-            frame,
-            "loudness",
-            Icon::Loudness,
-            "LOUDNESS",
-            sound.loudness,
-            &Control::Loudness,
-            "Loudness on or off",
-            Intent::Loudness(!sound.loudness),
-        ),
-        latch(
-            frame,
-            "night",
-            Icon::Moon,
-            "NIGHT",
-            home_theatre.night,
-            &Control::Night,
-            "Night sound on or off",
-            Intent::Night(!home_theatre.night),
-        ),
-        latch(
-            frame,
-            "speech",
-            Icon::Speech,
-            "SPEECH",
-            home_theatre.speech,
-            &Control::Speech,
-            "Speech enhancement on or off",
-            Intent::Speech(!home_theatre.speech),
-        ),
+        loudness_latch(sound),
+        Latch {
+            id: "night",
+            icon: Icon::Moon,
+            legend: "NIGHT",
+            on: home_theatre.night,
+            control: Control::Night,
+            tooltip: "Night sound on or off",
+            switch: Intent::Night,
+        },
+        Latch {
+            id: "speech",
+            icon: Icon::Speech,
+            legend: "SPEECH",
+            on: home_theatre.speech,
+            control: Control::Speech,
+            tooltip: "Speech enhancement on or off",
+            switch: Intent::Speech,
+        },
     ];
     let mut out: Vec<AnyElement> = latches
         .into_iter()
         .zip([0., 1., 2.])
-        .map(|(key, i)| place(key, x(i), y, w, latch_h).into_any_element())
+        .map(|(latch, i)| place(latch.key(frame), x(i), y, w, latch_h).into_any_element())
         .collect();
     out.push(BracketAbove::new("HOME THEATRE", x(1.), dw, y).into_any_element());
     let row = y + latch_h + gap;
-    let pictures = [(0., 6.), (18., 9.)].map(|(dx, dy)| {
+    let pictures = [("surround-left", 0., 6.), ("surround-right", 18., 9.)].map(|(id, dx, dy)| {
         Picture::fit(
-            if dx == 0. {
-                "surround-left"
-            } else {
-                "surround-right"
-            },
+            id,
             Art::Play1,
             Bounds::new(point(px(dx), row + px(dy)), size(px(22.), px(30.))),
             None,
@@ -129,7 +115,8 @@ fn home_theatre_rows(
             level: Control::SurroundLevel,
             lamp: Control::Surround,
             icon: Icon::Surround,
-            tooltips: ["Surround level", "Surround on or off"],
+            level_tooltip: "Surround level",
+            lamp_tooltip: "Surround on or off",
             switch: Intent::Surround(!home_theatre.surround.on),
             gesture: Intent::SurroundLevel,
         },
@@ -146,16 +133,7 @@ fn loudness_row(
     gap: Pixels,
 ) -> (Vec<AnyElement>, Pixels) {
     let y = top + gap;
-    let loudness = latch(
-        frame,
-        "loudness",
-        Icon::Loudness,
-        "LOUDNESS",
-        sound.loudness,
-        &Control::Loudness,
-        "Loudness on or off",
-        Intent::Loudness(!sound.loudness),
-    );
+    let loudness = loudness_latch(sound).key(frame);
     let row = place(loudness, px(0.), y, frame.m.span(2) - SOUND_INSET, latch_h).into_any_element();
     (vec![row], y + latch_h)
 }
@@ -174,7 +152,7 @@ fn pair_and_sub_rows(
             Fader::balance("balance", dw - px(BALANCE_INSET * 2.), balance)
                 .label("BALANCE")
                 .tooltip("Balance")
-                .flash(frame.flash(&Control::Balance))
+                .flash(frame.flash(Control::Balance))
                 .on_change(frame.emit.gesture(Intent::Balance))
                 .absolute()
                 .left(px(BALANCE_INSET))
@@ -202,7 +180,8 @@ fn pair_and_sub_rows(
                 level: Control::SubLevel,
                 lamp: Control::Sub,
                 icon: Icon::Sub,
-                tooltips: ["Sub level", "Sub on or off"],
+                level_tooltip: "Sub level",
+                lamp_tooltip: "Sub on or off",
                 switch: Intent::Sub(!sub.on),
                 gesture: Intent::SubLevel,
             },
@@ -212,24 +191,38 @@ fn pair_and_sub_rows(
     out
 }
 
-#[expect(clippy::too_many_arguments)]
-fn latch(
-    frame: &Frame,
+struct Latch {
     id: &'static str,
     icon: Icon,
     legend: &'static str,
     on: bool,
-    control: &Control,
+    control: Control,
     tooltip: &'static str,
-    intent: Intent,
-) -> Key {
-    Key::new(id, Kind::Latch { on })
-        .flash(frame.flash(control))
-        .icon(icon)
-        .legend(legend)
-        .stacked()
-        .tooltip(tooltip)
-        .on_press(frame.emit.press(intent))
+    switch: fn(bool) -> Intent,
+}
+
+impl Latch {
+    fn key(&self, frame: &Frame) -> Key {
+        Key::new(self.id, Kind::Latch { on: self.on })
+            .flash(frame.flash(self.control))
+            .icon(self.icon)
+            .legend(self.legend)
+            .stacked()
+            .tooltip(self.tooltip)
+            .on_press(frame.emit.press((self.switch)(!self.on)))
+    }
+}
+
+const fn loudness_latch(sound: &SoundPage) -> Latch {
+    Latch {
+        id: "loudness",
+        icon: Icon::Loudness,
+        legend: "LOUDNESS",
+        on: sound.loudness,
+        control: Control::Loudness,
+        tooltip: "Loudness on or off",
+        switch: Intent::Loudness,
+    }
 }
 
 struct ChannelRow {
@@ -239,9 +232,10 @@ struct ChannelRow {
     level: Control,
     lamp: Control,
     icon: Icon,
-    tooltips: [&'static str; 2],
+    level_tooltip: &'static str,
+    lamp_tooltip: &'static str,
     switch: Intent,
-    gesture: fn(sone_kit::vm::Gesture<i8>) -> Intent,
+    gesture: fn(Gesture<Level>) -> Intent,
 }
 
 fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
@@ -251,8 +245,8 @@ fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
     let fader = Fader::level(row.id, fader_w, row.channel.level)
         .label(row.label)
         .disabled(!on)
-        .tooltip(row.tooltips[0])
-        .flash(frame.flash(&row.level))
+        .tooltip(row.level_tooltip)
+        .flash(frame.flash(row.level))
         .on_change(frame.emit.gesture(row.gesture))
         .absolute()
         .left(px(FADER_LEFT))
@@ -261,10 +255,10 @@ fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
         ElementId::Name(format!("lamp-{}", row.id).into()),
         Kind::Latch { on },
     )
-    .flash(frame.flash(&row.lamp))
+    .flash(frame.flash(row.lamp))
     .icon(row.icon)
     .icon_size(px(18.))
-    .tooltip(row.tooltips[1])
+    .tooltip(row.lamp_tooltip)
     .on_press(frame.emit.press(row.switch));
     vec![
         fader.into_any_element(),

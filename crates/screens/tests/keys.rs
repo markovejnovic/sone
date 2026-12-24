@@ -7,9 +7,10 @@ use gpui::{
 use sone_kit::{
     fixtures,
     theme::Theme,
-    vm::{Channel, Direction, Intent, Page, Vm},
+    vm::{Channel, Digit, Direction, Intent, Page, Vm},
 };
 use sone_screens::{Quit, Screen, bind_keys};
+use sone_units::{Level, VolumeStep};
 
 #[derive(Clone, Default)]
 struct Log(Rc<RefCell<Vec<Intent>>>);
@@ -97,10 +98,10 @@ fn volume_transport_and_mute_keys(cx: &mut TestAppContext) {
     assert_eq!(
         log.take(),
         [
-            Intent::VolumeStep(1),
-            Intent::VolumeStep(5),
-            Intent::VolumeStep(-1),
-            Intent::VolumeStep(-5),
+            Intent::VolumeStep(VolumeStep(1)),
+            Intent::VolumeStep(VolumeStep(5)),
+            Intent::VolumeStep(VolumeStep(-1)),
+            Intent::VolumeStep(VolumeStep(-5)),
             Intent::PlayPause,
             Intent::PauseAll,
             Intent::ToggleMute,
@@ -140,9 +141,9 @@ fn digits_then_return_set_the_volume(cx: &mut TestAppContext) {
     assert_eq!(
         log.take(),
         [
-            Intent::Digit(4),
+            Intent::Digit(Digit::try_new(4).unwrap()),
             Intent::DeleteDigit,
-            Intent::Digit(1),
+            Intent::Digit(Digit::try_new(1).unwrap()),
             Intent::CommitEntry
         ]
     );
@@ -167,7 +168,11 @@ fn keys_work_after_focus_leaves_with(cx: &mut TestAppContext, tabs: usize, close
     cx.simulate_keystrokes("space up m");
     assert_eq!(
         log.take(),
-        [Intent::PlayPause, Intent::VolumeStep(1), Intent::ToggleMute]
+        [
+            Intent::PlayPause,
+            Intent::VolumeStep(VolumeStep(1)),
+            Intent::ToggleMute
+        ]
     );
 }
 
@@ -198,7 +203,10 @@ fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     cx.simulate_keystrokes("space up");
-    assert_eq!(log.take(), [Intent::PlayPause, Intent::VolumeStep(1)]);
+    assert_eq!(
+        log.take(),
+        [Intent::PlayPause, Intent::VolumeStep(VolumeStep(1))]
+    );
 }
 
 #[gpui::test]
@@ -208,7 +216,7 @@ fn sub_switch_is_on_a_home_theatre_sound_page(cx: &mut TestAppContext) {
     if let Some(room) = vm.current.as_mut() {
         room.sound.sub = Some(Channel {
             on: true,
-            level: -3,
+            level: Level::clamped(-3),
         });
     }
     let switches_sub = |stops| {

@@ -98,7 +98,7 @@ impl RenderOnce for Screen {
         }
         let entry = frame
             .current()
-            .is_some_and(|current| current.level.entry.is_some());
+            .is_some_and(|current| current.volume.entry.is_some());
         keep_focus(&self.focus, window, cx);
         let root = div()
             .track_focus(&self.focus)
@@ -198,5 +198,5 @@ fn intents(root: gpui::Div, emit: &Emit) -> gpui::Div {
     let root = on::<bindings::DeleteDigit>(root, emit);
     let root = on::<bindings::TypeDigit>(root, emit);
     let root = on::<bindings::SearchAgain>(root, emit);
-    on::<bindings::RoomNumber>(root, emit)
+    on::<bindings::RoomAt>(root, emit)
 }

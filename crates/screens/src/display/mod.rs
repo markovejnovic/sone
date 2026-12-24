@@ -14,7 +14,7 @@ use sone_kit::{
         title_row,
     },
     theme::Theme,
-    vm::{Art, Current, Intent, Level, Line, Page, Phase, PictureState, SourceTag},
+    vm::{Art, Current, Intent, Line, Page, Phase, PictureState, SourceTag, VolumeReadout},
 };
 use sone_ui::{
     icon::{Icon, icon},
@@ -24,6 +24,7 @@ use sone_ui::{
     ruler::{RULER_HEIGHT, Ruler, VolumeInput},
     shadow,
 };
+use sone_units::Volume;
 
 use crate::{
     frame::{Frame, place},
@@ -126,12 +127,12 @@ fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement>
     else {
         return Vec::new();
     };
-    let entry = current.level.entry.is_some();
+    let entry = current.volume.entry.is_some();
     vec![
         picture(current, layout.art).into_any_element(),
         numeral_and_caption(
             frame.m.dw,
-            &current.level,
+            &current.volume,
             &numeral,
             current.muted,
             theme,
@@ -146,7 +147,7 @@ fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement>
             line.size.height,
         )
         .into_any_element(),
-        Ruler::new("ruler", ruler.size.width, current.level.value)
+        Ruler::new("ruler", ruler.size.width, current.volume.value)
             .muted(current.muted)
             .hide_fill(entry)
             .absolute()
@@ -169,7 +170,7 @@ fn mute_button(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyE
     let key = Key::new("mute", Kind::Glyph { open: muted })
         .icon(glyph)
         .icon_size(EQUALIZER_GLYPH)
-        .disabled(!current.volume_controls)
+        .disabled(current.volume.value.is_none())
         .tooltip(tooltip)
         .on_press(frame.emit.press(Intent::ToggleMute))
         .size_full();
@@ -186,7 +187,7 @@ fn mute_button(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyE
 }
 
 fn equalizer(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyElement {
-    let open = frame.page() == Some(Page::Sound) && current.equalizer;
+    let open = frame.page() == Some(Page::Sound) && !current.offline();
     let (w, h) = (bounds.size.width, bounds.size.height);
     let (glyph, lit_caps) = if open {
         let caps = icon(Icon::EqualizerCaps, EQUALIZER_GLYPH, frame.theme.led_ring)
@@ -205,7 +206,7 @@ fn equalizer(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyEle
     let key = Key::new("equalizer", Kind::Glyph { open })
         .icon(glyph)
         .icon_size(EQUALIZER_GLYPH)
-        .disabled(!current.equalizer)
+        .disabled(current.offline())
         .tooltip(tooltip)
         .on_press(frame.emit.press(Intent::TogglePage(Page::Sound)))
         .children(lit_caps)
@@ -240,13 +241,12 @@ fn volume_input(
     track: Bounds<Pixels>,
     numeral: &Numeral,
 ) -> AnyElement {
-    let value = current.level.value.filter(|_| current.volume_controls);
     let numeral_box = Bounds::new(
         point(numeral.right - numeral.width, numeral.top),
         size(numeral.width, numeral.size),
     );
     let (steps, starts) = (frame.emit.clone(), frame.emit.clone());
-    VolumeInput::new("volume-input", value)
+    VolumeInput::new("volume-input", current.volume.value)
         .track(track)
         .numeral(numeral_box)
         .on_volume(frame.emit.gesture(Intent::Volume))
@@ -260,7 +260,7 @@ const CARET_GAP: f32 = 3.;
 
 fn numeral_and_caption(
     dw: Pixels,
-    level: &Level,
+    readout: &VolumeReadout,
     numeral: &Numeral,
     muted: bool,
     theme: &Theme,
@@ -268,15 +268,15 @@ fn numeral_and_caption(
 ) -> Div {
     const CAPTION_INSET: f32 = 3.;
     let n = numeral.size;
-    let ink = if muted && level.entry.is_none() {
+    let ink = if muted && readout.entry.is_none() {
         theme.ink_3
     } else {
         theme.ink
     };
-    let digits = match (&level.entry, level.value) {
+    let digits = match (&readout.entry, readout.value) {
         (Some(typed), _) => typed_volume(typed, numeral, theme, window),
-        (None, Some(value @ 100..)) => seated(
-            value.to_string(),
+        (None, Some(Volume::MAX)) => seated(
+            Volume::MAX.to_string(),
             three_digits(numeral, window),
             n,
             ink,
@@ -297,7 +297,7 @@ fn numeral_and_caption(
             .items_center()
             .child(digits)
             .children(
-                text::caption(level)
+                text::caption(readout)
                     .map(|caption| caps(Caps::Caption, caption, theme.ink_2).mt(px(2.))),
             );
     }
@@ -310,7 +310,7 @@ fn numeral_and_caption(
         .items_start()
         .debug_selector(|| "numeral".into())
         .child(digits)
-        .children(text::caption(level).map(|caption| {
+        .children(text::caption(readout).map(|caption| {
             caps(Caps::Caption, caption, theme.ink_2)
                 .absolute()
                 .right(px(CAPTION_INSET))

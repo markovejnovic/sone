@@ -1,6 +1,6 @@
 //! The scales a Sonos player measures sound on.
 
-use derive_more::{Display, From};
+use derive_more::{Display, From, Neg};
 use nutype::nutype;
 
 /// A whole number that stays between two ends.
@@ -11,6 +11,13 @@ pub trait Ranged: Copy + PartialEq + Into<i16> + 'static {
     /// The nearest value in range.
     #[must_use]
     fn clamped(value: i32) -> Self;
+
+    /// How far along the scale the value sits, `0.0` to `1.0`.
+    #[must_use]
+    fn fraction(self) -> f32 {
+        let (min, max): (i16, i16) = (Self::MIN.into(), Self::MAX.into());
+        f32::from(self.into() - min) / f32::from(max - min)
+    }
 }
 
 // rustfmt indents the attribute further on every run.
@@ -90,7 +97,7 @@ ranged!(
 );
 
 /// How far to turn a volume, up when positive.
-#[derive(Clone, Copy, Debug, Display, From, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Display, From, Neg, PartialEq, Eq, Hash)]
 pub struct VolumeStep(pub i16);
 
 impl VolumeStep {
@@ -123,6 +130,14 @@ mod tests {
             .unwrap()
             .saturating_step(VolumeStep(by));
         assert_eq!(stepped, Volume::try_new(to).unwrap());
+    }
+
+    #[rstest]
+    #[case::silent(Volume::ZERO.fraction(), 0.)]
+    #[case::centre(Tone::ZERO.fraction(), 0.5)]
+    #[case::loudest(Level::MAX.fraction(), 1.)]
+    fn fraction_runs_the_whole_scale(#[case] fraction: f32, #[case] expected: f32) {
+        assert!((fraction - expected).abs() < f32::EPSILON);
     }
 
     #[rstest]

@@ -1,20 +1,71 @@
 use std::time::{Duration, Instant};
 
 use gpui::SharedString;
-use sone_kit::vm::{Control, Flash, Page};
+use sone_kit::vm::{Control, Digit, Flash, Page};
 use sone_sonos::RoomId;
+use sone_units::Volume;
 
 pub const MESSAGE_FOR: Duration = Duration::from_secs(3);
 pub const ENTRY_IDLE: Duration = Duration::from_secs(4);
 pub const BLANK_FOR: Duration = Duration::from_millis(400);
 pub const FLASH_FOR: Duration = Duration::from_millis(700);
-pub const ENTRY_DIGITS: usize = 3;
+const ENTRY_DIGITS: usize = 3;
 pub const GROUP_BURST: Duration = Duration::from_secs(1);
 
+/// A volume being typed, up to three digits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
-    pub digits: String,
-    pub last_key: Instant,
+    digits: Vec<Digit>,
+    last_key: Instant,
+}
+
+impl Entry {
+    #[must_use]
+    pub const fn new(now: Instant) -> Self {
+        Self {
+            digits: Vec::new(),
+            last_key: now,
+        }
+    }
+
+    /// Adds a digit, or only restarts the idle clock once there are three.
+    pub fn push(&mut self, digit: Digit, now: Instant) {
+        if self.digits.len() < ENTRY_DIGITS {
+            self.digits.push(digit);
+        }
+        self.last_key = now;
+    }
+
+    /// Drops the last digit, `None` when that leaves nothing.
+    #[must_use]
+    pub fn pop(mut self, now: Instant) -> Option<Self> {
+        self.digits.pop();
+        self.last_key = now;
+        (!self.digits.is_empty()).then_some(self)
+    }
+
+    #[must_use]
+    pub fn text(&self) -> SharedString {
+        self.digits
+            .iter()
+            .map(ToString::to_string)
+            .collect::<String>()
+            .into()
+    }
+
+    /// The typed volume, the loudest for anything over, `None` before the first digit.
+    #[must_use]
+    pub fn volume(&self) -> Option<Volume> {
+        let (first, rest) = self.digits.split_first()?;
+        let typed = rest
+            .iter()
+            .fold(decimal(*first), |typed, digit| typed * 10 + decimal(*digit));
+        Some(Volume::clamped(typed))
+    }
+}
+
+fn decimal(digit: Digit) -> i32 {
+    i32::from(digit.into_inner())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,10 +194,7 @@ mod tests {
         let start = launched();
         let mut ui = UiState::new(None, start);
         ui.say("Paused 2 rooms", start);
-        ui.entry = Some(Entry {
-            digits: "4".into(),
-            last_key: start + Duration::from_secs(2),
-        });
+        ui.entry = Some(Entry::new(start + Duration::from_secs(2)));
         ui.expire(start + MESSAGE_FOR);
         assert_eq!(ui.message, None);
         assert!(ui.entry.is_some(), "the entry was typed 2 s later");

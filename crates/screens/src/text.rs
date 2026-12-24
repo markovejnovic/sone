@@ -1,5 +1,5 @@
 use gpui::{Font, FontWeight, Pixels, SharedString, TextRun, TruncateFrom, Window, font};
-use sone_kit::vm::{Caption, Level, With};
+use sone_kit::vm::{Caption, VolumeReadout, With};
 use sone_ui::legend::{Caps, tnum};
 
 pub const FAMILY: &str = ".SystemUIFont";
@@ -15,11 +15,11 @@ pub fn others(with: Option<&With>) -> Option<SharedString> {
 
 pub const NOTHING_PLAYING: &str = "Nothing playing";
 
-pub const fn caption(level: &Level) -> Option<&'static str> {
-    if level.entry.is_some() {
+pub const fn caption(readout: &VolumeReadout) -> Option<&'static str> {
+    if readout.entry.is_some() {
         return Some("\u{23ce}");
     }
-    match level.caption {
+    match readout.caption {
         Some(Caption::GroupVolume) => Some("GROUP VOLUME"),
         Some(Caption::Offline) => Some("OFFLINE"),
         None => None,
@@ -143,6 +143,7 @@ pub fn count(n: usize) -> f32 {
 mod tests {
     use super::*;
     use rstest::rstest;
+    use sone_units::Volume;
 
     fn with(first: &'static str, count: usize) -> With {
         With {
@@ -173,12 +174,12 @@ mod tests {
         #[case] entry: Option<&'static str>,
         #[case] expected: Option<&str>,
     ) {
-        let level = Level {
-            value: Some(40),
+        let readout = VolumeReadout {
+            value: Some(Volume::MAX),
             caption,
             entry: entry.map(SharedString::new_static),
         };
-        assert_eq!(self::caption(&level), expected);
+        assert_eq!(self::caption(&readout), expected);
     }
 
     #[rstest]
