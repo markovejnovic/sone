@@ -34,9 +34,7 @@ You'll need a Mac with Apple silicon running macOS 14 or later.
 
 You'll need 64-bit Windows 10 or 11. Download `Sone-windows.exe` from
 [GitHub Releases](https://github.com/markovejnovic/sone/releases) and open it.
-Sone isn't signed, so Windows may ask you to confirm: select **More info**,
-then **Run anyway**. If Windows Firewall asks, allow access on private
-networks.
+Sone isn't signed. You need to grant local firewall permissions.
 
 ### Linux
 
