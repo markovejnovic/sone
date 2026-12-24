@@ -1,9 +1,10 @@
-use std::collections::VecDeque;
+use std::convert::Infallible;
 use std::net::SocketAddrV4;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crossbeam_channel::{Receiver, SendError, Sender, bounded, select_biased, unbounded};
 use log::{debug, warn};
 
 use super::{Msg, StartError, Writes};
@@ -24,23 +25,11 @@ pub struct Job {
     pub lane: Lane,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lane {
     Write,
     Read,
     Background,
-}
-
-impl Lane {
-    const ALL: [Self; 3] = [Self::Write, Self::Read, Self::Background];
-
-    const fn index(self) -> usize {
-        match self {
-            Self::Write => 0,
-            Self::Read => 1,
-            Self::Background => 2,
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -93,71 +82,97 @@ impl JobError {
 
 pub const SUBSCRIPTION_TIMEOUT: &str = "Second-1800";
 
-#[derive(Debug, Default)]
-struct Queue {
-    state: Mutex<Lanes>,
-    ready: Condvar,
+#[derive(Debug)]
+struct Lanes<T> {
+    write: T,
+    read: T,
+    background: T,
 }
 
-#[derive(Debug, Default)]
-struct Lanes {
-    queued: [VecDeque<Job>; 3],
-    closed: bool,
-}
-
-impl Queue {
-    fn lanes(&self) -> MutexGuard<'_, Lanes> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn push(&self, job: Job) -> Result<(), Job> {
-        let mut lanes = self.lanes();
-        if lanes.closed {
-            return Err(job);
+impl<T> Lanes<T> {
+    const fn of(&self, lane: Lane) -> &T {
+        match lane {
+            Lane::Write => &self.write,
+            Lane::Read => &self.read,
+            Lane::Background => &self.background,
         }
-        lanes.queued[job.lane.index()].push_back(job);
-        drop(lanes);
-        self.ready.notify_one();
-        Ok(())
     }
+}
 
-    fn pop(&self) -> Option<Job> {
-        let mut lanes = self.lanes();
-        loop {
-            if lanes.closed {
-                return None;
-            }
-            let next = Lane::ALL
-                .into_iter()
-                .find_map(|lane| lanes.queued[lane.index()].pop_front());
-            if next.is_some() {
-                return next;
-            }
-            lanes = self
-                .ready
-                .wait(lanes)
-                .unwrap_or_else(PoisonError::into_inner);
+#[derive(Clone, Debug)]
+struct Inbox {
+    closed: Receiver<Infallible>,
+    lanes: Arc<Lanes<Receiver<Job>>>,
+}
+
+impl Inbox {
+    fn next(&self) -> Option<Job> {
+        select_biased! {
+            recv(self.closed) -> _ => None,
+            recv(self.lanes.write) -> job => job.ok(),
+            recv(self.lanes.read) -> job => job.ok(),
+            recv(self.lanes.background) -> job => job.ok(),
         }
     }
 
     fn discard(&self) -> usize {
-        let mut lanes = self.lanes();
-        lanes
-            .queued
-            .iter_mut()
-            .map(|lane| lane.drain(..).count())
+        [Lane::Write, Lane::Read, Lane::Background]
+            .into_iter()
+            .map(|lane| self.lanes.of(lane).try_iter().count())
             .sum()
     }
+}
 
-    fn close(&self) {
-        self.lanes().closed = true;
-        self.ready.notify_all();
+#[derive(Debug)]
+struct Queue {
+    /// Dropping this tells every worker to stop, whatever is still queued.
+    open: Option<Sender<Infallible>>,
+    lanes: Lanes<Sender<Job>>,
+    inbox: Inbox,
+}
+
+impl Queue {
+    fn new() -> Self {
+        let (open, closed) = bounded(0);
+        let (write, writes) = unbounded();
+        let (read, reads) = unbounded();
+        let (background, backgrounds) = unbounded();
+        Self {
+            open: Some(open),
+            lanes: Lanes {
+                write,
+                read,
+                background,
+            },
+            inbox: Inbox {
+                closed,
+                lanes: Arc::new(Lanes {
+                    write: writes,
+                    read: reads,
+                    background: backgrounds,
+                }),
+            },
+        }
+    }
+
+    fn push(&self, job: Job) -> Result<(), Job> {
+        if self.open.is_none() {
+            return Err(job);
+        }
+        self.lanes
+            .of(job.lane)
+            .send(job)
+            .map_err(|SendError(job)| job)
+    }
+
+    fn close(&mut self) {
+        self.open = None;
     }
 }
 
 #[derive(Debug)]
 pub struct Pool {
-    queue: Arc<Queue>,
+    queue: Queue,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -165,15 +180,15 @@ impl Pool {
     pub const WORKERS: usize = 6;
 
     pub fn start(writes: Writes, msgs: &flume::Sender<Msg>) -> Result<Self, StartError> {
-        let queue = Arc::new(Queue::default());
+        let queue = Queue::new();
         let mut workers = Vec::with_capacity(Self::WORKERS);
         for n in 0..Self::WORKERS {
-            let queue = Arc::clone(&queue);
+            let inbox = queue.inbox.clone();
             let msgs = msgs.clone();
             let name = format!("sonos-io-{n}");
             let worker = thread::Builder::new()
                 .name(name)
-                .spawn(move || work(&queue, &msgs, writes))
+                .spawn(move || work(&inbox, &msgs, writes))
                 .map_err(|source| StartError::Spawn {
                     thread: "sonos-io",
                     source,
@@ -193,7 +208,7 @@ impl Pool {
     }
 
     pub fn discard_queued(&self) -> usize {
-        self.queue.discard()
+        self.queue.inbox.discard()
     }
 
     pub fn shutdown(&mut self, deadline: Instant) {
@@ -219,8 +234,8 @@ impl Drop for Pool {
     }
 }
 
-fn work(queue: &Queue, msgs: &flume::Sender<Msg>, writes: Writes) {
-    while let Some(job) = queue.pop() {
+fn work(inbox: &Inbox, msgs: &flume::Sender<Msg>, writes: Writes) {
+    while let Some(job) = inbox.next() {
         let result = execute(&job, writes);
         if msgs
             .send(Msg::Done {
@@ -360,7 +375,7 @@ mod tests {
 
     #[test]
     fn workers_take_the_most_urgent_lane_first() {
-        let queue = Queue::default();
+        let queue = Queue::new();
         for (id, lane) in [
             (0, Lane::Background),
             (1, Lane::Read),
@@ -370,26 +385,34 @@ mod tests {
         ] {
             queue.push(job(id, lane)).unwrap();
         }
-        let order: Vec<JobId> =
-            std::iter::from_fn(|| queue.has_queued().then(|| queue.pop().unwrap().id)).collect();
+        let order: Vec<JobId> = (0..5).map(|_| queue.inbox.next().unwrap().id).collect();
         assert_eq!(order, vec![4, 1, 3, 0, 2]);
     }
 
     #[test]
     fn a_closed_queue_refuses_jobs_and_wakes_its_workers() {
-        let queue = Arc::new(Queue::default());
-        let waiting = {
-            let queue = Arc::clone(&queue);
-            thread::spawn(move || queue.pop().map(|job| job.id))
-        };
+        let mut queue = Queue::new();
+        let inbox = queue.inbox.clone();
+        let waiting = thread::spawn(move || inbox.next().map(|job| job.id));
         queue.close();
         assert_eq!(waiting.join().unwrap(), None);
         assert!(queue.push(job(0, Lane::Write)).is_err());
     }
 
-    impl Queue {
-        fn has_queued(&self) -> bool {
-            self.lanes().queued.iter().any(|lane| !lane.is_empty())
+    #[test]
+    fn a_closed_queue_starts_nothing_it_still_holds() {
+        let mut queue = Queue::new();
+        queue.push(job(0, Lane::Write)).unwrap();
+        queue.close();
+        assert!(queue.inbox.next().is_none());
+    }
+
+    #[test]
+    fn discarding_empties_every_lane() {
+        let queue = Queue::new();
+        for (id, lane) in [(0, Lane::Write), (1, Lane::Read), (2, Lane::Background)] {
+            queue.push(job(id, lane)).unwrap();
         }
+        assert_eq!((queue.inbox.discard(), queue.inbox.discard()), (3, 0));
     }
 }

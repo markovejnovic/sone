@@ -8,6 +8,7 @@ autotests = false
 [dependencies]
 backon.workspace = true
 bitflags.workspace = true
+crossbeam-channel.workspace = true
 derive_more.workspace = true
 flume.workspace = true
 jiff.workspace = true
