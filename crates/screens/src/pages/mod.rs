@@ -6,7 +6,7 @@ use sone_kit::{
     vm::{Current, Page},
 };
 
-use crate::frame::{Frame, place};
+use crate::frame::{Frame, bounds, place};
 
 pub fn page(
     frame: &Frame,
@@ -21,10 +21,12 @@ pub fn page(
     };
     place(
         div(),
-        MARGIN + SOUND_INSET,
-        layout.page_y,
-        frame.m.dw - SOUND_INSET * 2.,
-        layout.page_h,
+        bounds(
+            MARGIN + SOUND_INSET,
+            layout.page_y,
+            frame.metrics().dw - SOUND_INSET * 2.,
+            layout.page_h,
+        ),
     )
     .opacity(opacity)
     .children(content)

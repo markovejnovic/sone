@@ -7,7 +7,7 @@ use gpui::{
     ParentElement as _, Render, SharedString, Styled as _, Window, div, point, px, size,
 };
 use sone_kit::{
-    layout::{Content, display_layout, metrics},
+    layout::{level_layout, metrics},
     shell,
     shot::ShotPolicy,
     theme::Theme,
@@ -18,7 +18,7 @@ use sone_ui::{
     icon::{Icon, icon},
     key::{Key, Kind, Pose, gradient},
     legend::{Caps, caps, numeral},
-    picture::{Picture, drawing},
+    picture::Picture,
     print::{BracketAbove, TrayBracket},
     ruler::{RULER_HEIGHT, Ruler, VolumeInput},
 };
@@ -407,7 +407,7 @@ fn display_sizes(sheet: &mut Column, theme: &Theme) {
         let mut x = sheet.x;
         let mut tallest = 0f32;
         for &art in row {
-            let display = display_layout(m.dw, m.display, drawing(art), None, Content::Level);
+            let display = level_layout(m.dw, m.display, art.into());
             let visible = display.art.visible.size;
             let (w, h) = (f32::from(visible.width), f32::from(visible.height));
             let picture = Picture::place(
@@ -431,7 +431,7 @@ fn display_sizes(sheet: &mut Column, theme: &Theme) {
 
 fn treatments(sheet: &mut Column, theme: &Theme) {
     let m = metrics(size(px(320.), px(540.)));
-    let playbar = display_layout(m.dw, m.display, drawing(Art::Playbar), None, Content::Level).art;
+    let playbar = level_layout(m.dw, m.display, Art::Playbar.into()).art;
     let visible = playbar.visible.size;
     let (w, h) = (
         f32::from(visible.width) + 24.,

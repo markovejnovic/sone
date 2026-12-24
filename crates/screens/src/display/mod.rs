@@ -10,8 +10,8 @@ use gpui::{
 use sone_kit::{
     APP_NAME,
     layout::{
-        Content, EQUALIZER_GLYPH, MARGIN, Numeral, Readout, TITLE_STRIP, TitleRow, display_layout,
-        title_row,
+        EQUALIZER_GLYPH, LevelLayout, MARGIN, Numeral, TITLE_STRIP, TitleRow, level_layout,
+        message_layout, title_row,
     },
     theme::Theme,
     vm::{Art, Current, Intent, Line, Page, Phase, PictureState, SourceTag, VolumeReadout},
@@ -20,14 +20,14 @@ use sone_ui::{
     icon::{Icon, icon},
     key::{Key, Kind},
     legend::{Caps, caps, numeral},
-    picture::{Picture, drawing},
+    picture::Picture,
     ruler::{RULER_HEIGHT, Ruler, VolumeInput},
     shadow,
 };
 use sone_units::Volume;
 
 use crate::{
-    frame::{Frame, place},
+    frame::{Frame, bounds, place},
     text,
 };
 
@@ -39,10 +39,12 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
     let theme = &frame.theme;
     let face = place(
         div(),
-        px(0.),
-        px(0.),
-        frame.m.window.width,
-        TITLE_STRIP + frame.m.display,
+        bounds(
+            px(0.),
+            px(0.),
+            frame.metrics().window.width,
+            TITLE_STRIP + frame.metrics().display,
+        ),
     )
     .rounded_b(px(FACE_RADIUS))
     .bg(theme.display)
@@ -51,7 +53,7 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
         shadow::inner(0., -1., 0., theme.display_edge),
         shadow::outer(0., 1., 0., theme.key_hi),
     ]);
-    let row = title_row(frame.m.window.width);
+    let row = title_row(frame.metrics().window.width);
     match (frame.vm.phase, frame.current()) {
         (Phase::Blank, _) | (Phase::Ready, None) => face,
         (Phase::Discovering, _) => face.children(searching(frame, Search::Listening, &row, window)),
@@ -82,7 +84,10 @@ fn polling_tooltip() -> SharedString {
 }
 
 fn body(frame: &Frame) -> Div {
-    place(div(), MARGIN, TITLE_STRIP, frame.m.dw, frame.at.display)
+    place(
+        div(),
+        bounds(MARGIN, TITLE_STRIP, frame.metrics().dw, frame.at.display),
+    )
 }
 
 fn room_header(frame: &Frame, current: &Current, row: &TitleRow, window: &Window) -> Div {
@@ -111,27 +116,19 @@ fn room_header(frame: &Frame, current: &Current, row: &TitleRow, window: &Window
 
 fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement> {
     let theme = &frame.theme;
-    let layout = display_layout(
-        frame.m.dw,
-        frame.at.display,
-        drawing(current.art),
-        None,
-        Content::Level,
-    );
-    let Readout::Level {
+    let LevelLayout {
+        art,
         numeral,
         line,
         ruler,
         mute,
-    } = layout.readout
-    else {
-        return Vec::new();
-    };
+        ..
+    } = level_layout(frame.metrics().dw, frame.at.display, current.art.into());
     let entry = current.volume.entry.is_some();
     vec![
-        picture(current, layout.art).into_any_element(),
+        picture(current, art).into_any_element(),
         numeral_and_caption(
-            frame.m.dw,
+            frame.metrics().dw,
             &current.volume,
             &numeral,
             current.muted,
@@ -141,10 +138,7 @@ fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement>
         .into_any_element(),
         place(
             now_playing(&current.line, line.size.width, theme, window),
-            line.origin.x,
-            line.origin.y,
-            line.size.width,
-            line.size.height,
+            line,
         )
         .into_any_element(),
         Ruler::new("ruler", ruler.size.width, current.volume.value)
@@ -174,16 +168,7 @@ fn mute_button(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyE
         .tooltip(tooltip)
         .on_press(frame.emit.press(Intent::ToggleMute))
         .size_full();
-    place(
-        div(),
-        bounds.origin.x,
-        bounds.origin.y,
-        bounds.size.width,
-        bounds.size.height,
-    )
-    .occlude()
-    .child(key)
-    .into_any_element()
+    place(div(), bounds).occlude().child(key).into_any_element()
 }
 
 fn equalizer(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyElement {
@@ -211,10 +196,7 @@ fn equalizer(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyEle
         .on_press(frame.emit.press(Intent::TogglePage(Page::Sound)))
         .children(lit_caps)
         .size_full();
-    place(div(), bounds.origin.x, bounds.origin.y, w, h)
-        .occlude()
-        .child(key)
-        .into_any_element()
+    place(div(), bounds).occlude().child(key).into_any_element()
 }
 
 fn picture(current: &Current, placement: sone_kit::layout::Placement) -> Picture {
@@ -224,7 +206,7 @@ fn picture(current: &Current, placement: sone_kit::layout::Placement) -> Picture
 }
 
 pub fn current_picture(dw: Pixels, height: Pixels, current: &Current) -> Picture {
-    let layout = display_layout(dw, height, drawing(current.art), None, Content::Level);
+    let layout = level_layout(dw, height, current.art.into());
     picture(current, layout.art)
 }
 
@@ -503,13 +485,7 @@ enum Search {
 
 fn searching(frame: &Frame, search: Search, row: &TitleRow, window: &Window) -> Vec<AnyElement> {
     let theme = &frame.theme;
-    let layout = display_layout(
-        frame.m.dw,
-        frame.at.display,
-        drawing(Art::Generic),
-        None,
-        Content::Message,
-    );
+    let layout = message_layout(frame.metrics().dw, frame.at.display, Art::Generic.into());
     let (title, lines) = match search {
         Search::Listening => (
             "Looking for speakers",
@@ -534,24 +510,15 @@ fn searching(frame: &Frame, search: Search, row: &TitleRow, window: &Window) -> 
         status: None,
         flags: &[],
     };
-    let Readout::Message(column) = layout.readout else {
-        return Vec::new();
-    };
     let [first, second] = lines;
-    let message = place(
-        div(),
-        column.origin.x,
-        column.origin.y,
-        column.size.width,
-        column.size.height,
-    )
-    .flex()
-    .flex_col()
-    .justify_center()
-    .gap(px(6.))
-    .text_color(theme.ink_2)
-    .child(div().text_size(px(12.5)).line_height(px(17.)).child(first))
-    .child(div().text_size(px(11.)).line_height(px(15.)).child(second));
+    let message = place(div(), layout.column)
+        .flex()
+        .flex_col()
+        .justify_center()
+        .gap(px(6.))
+        .text_color(theme.ink_2)
+        .child(div().text_size(px(12.5)).line_height(px(17.)).child(first))
+        .child(div().text_size(px(11.)).line_height(px(15.)).child(second));
     let picture =
         Picture::new("display-picture", Art::Generic, layout.art).state(PictureState::Offline);
     let picture = match search {

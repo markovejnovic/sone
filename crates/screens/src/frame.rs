@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Instant};
 
-use gpui::{App, Pixels, Styled, Window};
+use gpui::{App, Bounds, Pixels, Styled, Window, point, size};
 use sone_kit::{
     layout::{Metrics, PageLayout, PageShape, page_layout},
     theme::Theme,
@@ -84,12 +84,15 @@ pub fn arrange(m: Metrics, vm: &Vm) -> Arrangement {
 pub struct Frame<'a> {
     pub vm: &'a Vm,
     pub theme: Theme,
-    pub m: Metrics,
     pub at: Arrangement,
     pub emit: Emit,
 }
 
 impl Frame<'_> {
+    pub const fn metrics(&self) -> &Metrics {
+        &self.at.metrics
+    }
+
     pub const fn current(&self) -> Option<&Current> {
         self.vm.current.as_ref()
     }
@@ -108,6 +111,18 @@ impl Frame<'_> {
     }
 }
 
-pub fn place<E: Styled>(element: E, x: Pixels, y: Pixels, w: Pixels, h: Pixels) -> E {
-    element.absolute().left(x).top(y).w(w).h(h)
+pub fn place<E: Styled>(element: E, bounds: Bounds<Pixels>) -> E {
+    element
+        .absolute()
+        .left(bounds.origin.x)
+        .top(bounds.origin.y)
+        .w(bounds.size.width)
+        .h(bounds.size.height)
+}
+
+pub const fn bounds(x: Pixels, y: Pixels, w: Pixels, h: Pixels) -> Bounds<Pixels> {
+    Bounds {
+        origin: point(x, y),
+        size: size(w, h),
+    }
 }

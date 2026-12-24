@@ -8,7 +8,7 @@ pub fn strip(frame: &Frame) -> Div {
         .absolute()
         .top_0()
         .left_0()
-        .w(frame.m.window.width)
+        .w(frame.metrics().window.width)
         .h(TITLE_STRIP)
         .window_control_area(WindowControlArea::Drag)
 }

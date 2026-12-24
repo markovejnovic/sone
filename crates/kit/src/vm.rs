@@ -3,8 +3,8 @@ use std::{ops::Range, time::Instant};
 use derive_more::Display;
 use gpui::SharedString;
 use nutype::nutype;
+pub use sone_art::Art;
 use sone_units::{Level, Tone, Volume, VolumeStep};
-use strum::{IntoStaticStr, VariantArray};
 
 /// Which room a key stands for.
 #[derive(Clone, Debug, Display, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -29,38 +29,6 @@ impl Digit {
     /// `0` to `9`, in order.
     pub fn all() -> impl Iterator<Item = Self> {
         (0..=9).filter_map(|digit| Self::try_new(digit).ok())
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr, VariantArray)]
-#[strum(serialize_all = "kebab-case", const_into_str)]
-pub enum Art {
-    Five,
-    FivePair,
-    OneSl,
-    OneSlPair,
-    Play1,
-    Play1Pair,
-    Playbar,
-    Sub,
-    Generic,
-    GenericPair,
-}
-
-impl Art {
-    #[must_use]
-    pub const fn sits_low(self) -> bool {
-        match self {
-            Self::Playbar | Self::FivePair => true,
-            Self::Five
-            | Self::OneSl
-            | Self::OneSlPair
-            | Self::Play1
-            | Self::Play1Pair
-            | Self::Sub
-            | Self::Generic
-            | Self::GenericPair => false,
-        }
     }
 }
 

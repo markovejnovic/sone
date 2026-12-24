@@ -14,7 +14,7 @@ use sone_ui::{
 };
 
 use crate::{
-    frame::{Frame, place},
+    frame::{Frame, bounds, place},
     text,
 };
 
@@ -26,17 +26,17 @@ const SHADOW_ROOM: f32 = 6.;
 
 pub fn tray(frame: &Frame, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
     let rooms = &frame.vm.tray;
-    let (y, h) = (frame.at.tray_y, frame.m.tray);
+    let (y, h) = (frame.at.tray_y, frame.metrics().tray);
     if rooms.is_empty() {
-        let w = frame.m.room_key_width(GHOSTS);
+        let w = frame.metrics().room_key_width(GHOSTS);
         return (0..GHOSTS)
             .map(|i| {
                 let x = MARGIN + (w + GUTTER) * text::count(i);
-                place(Key::new(("ghost", i), Kind::Ghost), x, y, w, h).into_any_element()
+                place(Key::new(("ghost", i), Kind::Ghost), bounds(x, y, w, h)).into_any_element()
             })
             .collect();
     }
-    let w = frame.m.room_key_width(rooms.len());
+    let w = frame.metrics().room_key_width(rooms.len());
     let keys = rooms
         .iter()
         .enumerate()
@@ -46,7 +46,7 @@ pub fn tray(frame: &Frame, window: &mut Window, cx: &mut App) -> Vec<AnyElement>
             .enumerate()
             .map(|(i, key)| {
                 let x = MARGIN + (w + GUTTER) * text::count(i);
-                place(key, x, y, w, h).into_any_element()
+                place(key, bounds(x, y, w, h)).into_any_element()
             })
             .collect();
         out.extend(bracket(frame, MARGIN, w, y + h).map(IntoElement::into_any_element));
@@ -59,7 +59,7 @@ pub fn tray(frame: &Frame, window: &mut Window, cx: &mut App) -> Vec<AnyElement>
         .absolute()
         .left_0()
         .top(y - shadow_room)
-        .w(frame.m.window.width)
+        .w(frame.metrics().window.width)
         .h(shadow_room + h + TRAY_GAP)
         .overflow_x_scroll()
         .track_scroll(&handle)

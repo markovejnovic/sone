@@ -10,14 +10,13 @@ use rstest::rstest;
 use sone_kit::{
     fixtures::Fixture,
     layout::{
-        Content, FADER, MARGIN, Metrics, Numeral, PageLayout, PageShape, Readout, TITLE_STRIP,
-        display_layout, metrics, page_layout, title_row,
+        FADER, LevelLayout, MARGIN, Metrics, Numeral, PageLayout, PageShape, TITLE_STRIP,
+        level_layout, metrics, page_layout, title_row,
     },
     theme::Theme,
     vm::{Caption, Channel, Current, Line, SourceTag, Vm},
 };
 use sone_screens::{Screen, bind_keys};
-use sone_ui::picture::drawing;
 use sone_units::{Level, Volume};
 
 const SCALE: f32 = 2.;
@@ -209,10 +208,8 @@ fn main_with(edit: impl FnOnce(&mut Current)) -> Vm {
 fn full_readout(vm: &Vm, (w, h): (f32, f32)) -> (Numeral, Area) {
     let m = metrics(size(px(w), px(h)));
     let art = vm.current.as_ref().expect("a current room").art;
-    let layout = display_layout(m.dw, m.display, drawing(art), None, Content::Level);
-    let Readout::Level { numeral, line, .. } = layout.readout else {
-        unreachable!("a level readout lays out a numeral")
-    };
+    let layout = level_layout(m.dw, m.display, art.into());
+    let LevelLayout { numeral, line, .. } = layout;
     (numeral, Area::in_display(line))
 }
 

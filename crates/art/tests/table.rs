@@ -1,18 +1,6 @@
 use rstest::rstest;
-use sone_art::{ART, ArtFile, VIEWBOX, by_stem};
-
-const STEMS: [&str; 10] = [
-    "five",
-    "five-pair",
-    "one-sl",
-    "one-sl-pair",
-    "play1",
-    "play1-pair",
-    "playbar",
-    "sub",
-    "generic",
-    "generic-pair",
-];
+use sone_art::{Art, ArtFile, VIEWBOX};
+use strum::VariantArray as _;
 
 const ART_BUDGET_BYTES: usize = 250_000;
 
@@ -23,181 +11,124 @@ enum Variant {
 }
 
 impl Variant {
-    const fn of(self, art: &ArtFile) -> &'static [u8] {
+    const fn of(self, file: &ArtFile) -> &'static [u8] {
         match self {
-            Self::Regular => art.svg,
-            Self::Small => art.small_svg,
+            Self::Regular => file.svg,
+            Self::Small => file.small_svg,
         }
     }
 }
 
 #[track_caller]
-#[expect(clippy::panic)]
-fn drawing(stem: &str) -> &'static ArtFile {
-    by_stem(stem).unwrap_or_else(|| panic!("no drawing for {stem:?}"))
-}
-
-#[track_caller]
 #[expect(clippy::expect_used)]
-fn text(variant: Variant, stem: &str) -> &'static str {
-    std::str::from_utf8(variant.of(drawing(stem))).expect("an SVG is UTF-8")
+fn text(variant: Variant, art: Art) -> &'static str {
+    std::str::from_utf8(variant.of(art.file())).expect("an SVG is UTF-8")
 }
 
 #[rstest]
-fn every_stem_resolves_to_its_drawing(
-    #[values(
-        "five",
-        "five-pair",
-        "one-sl",
-        "one-sl-pair",
-        "play1",
-        "play1-pair",
-        "playbar",
-        "sub",
-        "generic",
-        "generic-pair"
-    )]
-    stem: &str,
-) {
-    assert_eq!(drawing(stem).stem, stem);
-}
-
-#[rstest]
-fn pair_is_wider_for_its_height_than_its_single(
-    #[values("five", "one-sl", "play1", "generic")] single: &str,
-) {
+#[case::five(Art::Five, Art::FivePair)]
+#[case::one_sl(Art::OneSl, Art::OneSlPair)]
+#[case::play1(Art::Play1, Art::Play1Pair)]
+#[case::generic(Art::Generic, Art::GenericPair)]
+fn pair_is_wider_for_its_height_than_its_single(#[case] single: Art, #[case] pair: Art) {
     const WIDER_AT_LEAST: f32 = 1.5;
-    let aspect = |art: &ArtFile| {
-        let [x0, y0, x1, y1] = art.bounds;
-        (x1 - x0) / (y1 - y0)
+    let aspect = |art: Art| {
+        let bounds = art.file().bounds;
+        bounds.width() / bounds.height()
     };
-    let pair = drawing(&format!("{single}-pair"));
     assert!(
-        aspect(pair) >= WIDER_AT_LEAST * aspect(drawing(single)),
-        "{}: aspect {}, {single}: aspect {}",
-        pair.stem,
+        aspect(pair) >= WIDER_AT_LEAST * aspect(single),
+        "{pair:?}: aspect {}, {single:?}: aspect {}",
         aspect(pair),
-        aspect(drawing(single)),
+        aspect(single),
     );
 }
 
 #[rstest]
-#[case::grouped_rooms_compose_two_drawings("group")]
-#[case::model_number_is_not_a_stem("S24")]
-#[case::empty("")]
-fn unknown_stems_resolve_to_nothing(#[case] stem: &str) {
-    assert!(by_stem(stem).is_none());
-}
-
-#[rstest]
-fn table_holds_each_stem_once() {
-    let mut stems: Vec<_> = ART.iter().map(|art| art.stem).collect();
-    stems.sort_unstable();
-    let mut expected = STEMS.to_vec();
-    expected.sort_unstable();
-    assert_eq!(stems, expected);
-}
-
-#[rstest]
-fn bounds_and_floor_lie_inside_the_canvas_with_the_floor_under_the_drawing(
+fn bounds_lie_inside_the_canvas(
     #[values(
-        "five",
-        "five-pair",
-        "one-sl",
-        "one-sl-pair",
-        "play1",
-        "play1-pair",
-        "playbar",
-        "sub",
-        "generic",
-        "generic-pair"
+        Art::Five,
+        Art::FivePair,
+        Art::OneSl,
+        Art::OneSlPair,
+        Art::Play1,
+        Art::Play1Pair,
+        Art::Playbar,
+        Art::Sub,
+        Art::Generic,
+        Art::GenericPair
     )]
-    stem: &str,
+    art: Art,
 ) {
-    let art = drawing(stem);
-    let [x0, y0, x1, y1] = art.bounds;
-    let [cx, cy, rx, ry] = art.floor;
+    let bounds = art.file().bounds;
     assert!(
-        0.0 <= x0 && x0 < x1 && x1 <= VIEWBOX,
-        "{stem}: bounds x {x0}..{x1}"
+        0.0 <= bounds.x0 && bounds.x0 < bounds.x1 && bounds.x1 <= VIEWBOX,
+        "{art:?}: {bounds:?}"
     );
     assert!(
-        0.0 <= y0 && y0 < y1 && y1 <= VIEWBOX,
-        "{stem}: bounds y {y0}..{y1}"
-    );
-    assert!(rx > 0.0 && ry > 0.0, "{stem}: floor radii {rx}, {ry}");
-    assert!(
-        x0 <= cx - rx && cx + rx <= x1,
-        "{stem}: floor x {}..{} is wider than the drawing, {x0}..{x1}",
-        cx - rx,
-        cx + rx,
-    );
-    assert!(
-        f32::midpoint(y0, y1) < cy && cy + ry <= y1,
-        "{stem}: floor y {}..{} is not under the drawing, {y0}..{y1}",
-        cy - ry,
-        cy + ry,
+        0.0 <= bounds.y0 && bounds.y0 < bounds.y1 && bounds.y1 <= VIEWBOX,
+        "{art:?}: {bounds:?}"
     );
 }
 
 #[rstest]
 fn svg_is_a_160_unit_canvas_without_text(
     #[values(
-        "five",
-        "five-pair",
-        "one-sl",
-        "one-sl-pair",
-        "play1",
-        "play1-pair",
-        "playbar",
-        "sub",
-        "generic",
-        "generic-pair"
+        Art::Five,
+        Art::FivePair,
+        Art::OneSl,
+        Art::OneSlPair,
+        Art::Play1,
+        Art::Play1Pair,
+        Art::Playbar,
+        Art::Sub,
+        Art::Generic,
+        Art::GenericPair
     )]
-    stem: &str,
+    art: Art,
     #[values(Variant::Regular, Variant::Small)] variant: Variant,
 ) {
-    let svg = text(variant, stem);
+    let svg = text(variant, art);
     assert!(
         svg.starts_with("<svg"),
-        "{stem} {variant:?} starts {:?}",
+        "{art:?} {variant:?} starts {:?}",
         &svg[..svg.len().min(16)]
     );
     assert!(
         svg.contains(r#"viewBox="0 0 160 160""#),
-        "{stem} {variant:?} has another viewBox"
+        "{art:?} {variant:?} has another viewBox"
     );
     assert!(
         svg.contains(r#"width="160" height="160""#),
-        "{stem} {variant:?} has another size"
+        "{art:?} {variant:?} has another size"
     );
-    assert!(!svg.contains("<text"), "{stem} {variant:?} has text");
+    assert!(!svg.contains("<text"), "{art:?} {variant:?} has text");
 }
 
 #[rstest]
 fn small_variant_has_no_perforation(
     #[values(
-        "five",
-        "five-pair",
-        "one-sl",
-        "one-sl-pair",
-        "play1",
-        "play1-pair",
-        "playbar",
-        "sub",
-        "generic",
-        "generic-pair"
+        Art::Five,
+        Art::FivePair,
+        Art::OneSl,
+        Art::OneSlPair,
+        Art::Play1,
+        Art::Play1Pair,
+        Art::Playbar,
+        Art::Sub,
+        Art::Generic,
+        Art::GenericPair
     )]
-    stem: &str,
+    art: Art,
 ) {
-    assert!(!text(Variant::Small, stem).contains("<pattern"));
+    assert!(!text(Variant::Small, art).contains("<pattern"));
 }
 
 #[rstest]
 fn all_svgs_fit_the_art_budget() {
-    let total: usize = ART
+    let total: usize = Art::VARIANTS
         .iter()
-        .map(|art| art.svg.len() + art.small_svg.len())
+        .map(|art| art.file().svg.len() + art.file().small_svg.len())
         .sum();
     assert!(
         total <= ART_BUDGET_BYTES,

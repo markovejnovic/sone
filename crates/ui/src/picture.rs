@@ -10,9 +10,9 @@ use gpui::{
     Styled as _, StyledImage as _, SvgRenderer, SvgSize, Task, Window, div, img, px, size,
 };
 use lru::LruCache;
-use sone_art::{ArtFile, SMALL_BELOW_PT, VIEWBOX, by_stem};
+use sone_art::{ArtFile, SMALL_BELOW_PT, VIEWBOX};
 use sone_kit::{
-    layout::{Drawing, Placement, behind, fit, place},
+    layout::{Placement, behind, fit, place},
     theme::Theme,
     vm::{Art, PictureState},
 };
@@ -51,26 +51,34 @@ impl Variant {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RasterKey {
-    pub stem: &'static str,
+    pub art: Art,
     pub variant: Variant,
     pub px: u32,
 }
 
 impl RasterKey {
     #[must_use]
-    pub fn new(stem: &'static str, square: Pixels, scale: f32) -> Option<Self> {
+    pub fn new(art: Art, square: Pixels, scale: f32) -> Option<Self> {
         let square = f32::from(square);
         if !square.is_finite() || square <= 0. || !scale.is_finite() || scale <= 0. {
             return None;
         }
         let quantised = (square / QUANTUM_PT).ceil() * QUANTUM_PT;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "positive and at most u16::MAX"
+        )]
         let side = (quantised * scale).round().min(f32::from(u16::MAX)) as u32;
         Some(Self {
-            stem,
+            art,
             variant: Variant::for_square(px(square)),
             px: side,
         })
+    }
+
+    const fn svg(self) -> &'static [u8] {
+        self.variant.svg(self.art.file())
     }
 }
 
@@ -152,21 +160,20 @@ fn millis(took: &Duration) -> f64 {
 
 impl Pictures {
     pub fn raster(art: Art, square: Pixels, window: &Window, cx: &mut App) -> Option<Lookup> {
-        let file = art_file(art)?;
-        let key = RasterKey::new(file.stem, square, window.scale_factor())?;
+        let key = RasterKey::new(art, square, window.scale_factor())?;
         let (viewport, now) = (window.viewport_size(), motion::now(cx));
         Self::note_frame(cx);
         match cx.default_global::<Self>().lookup(key, viewport, now) {
             Need::Draw(lookup) => Some(lookup),
             Need::Borrow(lookup) => {
-                Self::rasterise_later(file, key, Some(window.current_view()), cx);
+                Self::rasterise_later(key, Some(window.current_view()), cx);
                 Some(lookup)
             }
             Need::Rasterise => {
                 let started = Instant::now();
-                let image = rasterise(&cx.svg_renderer(), key.variant.svg(file), key.px)
+                let image = rasterise(&cx.svg_renderer(), key.svg(), key.px)
                     .inspect_err(|err| {
-                        log::warn!("pictures: cannot rasterise {}: {err}", file.stem);
+                        log::warn!("pictures: cannot rasterise {}: {err}", art.into_str());
                     })
                     .ok()?;
                 let made = Made::InFrame(started.elapsed());
@@ -180,14 +187,13 @@ impl Pictures {
     }
 
     pub fn prepare(art: Art, square: Pixels, window: &Window, cx: &mut App) {
-        let Some(file) = art_file(art) else { return };
-        let Some(key) = RasterKey::new(file.stem, square, window.scale_factor()) else {
+        let Some(key) = RasterKey::new(art, square, window.scale_factor()) else {
             return;
         };
         if cx.default_global::<Self>().holds(key) {
             return;
         }
-        Self::rasterise_later(file, key, None, cx);
+        Self::rasterise_later(key, None, cx);
     }
 
     fn note_frame(cx: &mut App) {
@@ -227,7 +233,7 @@ impl Pictures {
             .rasters
             .iter()
             .map(|(near, _)| *near)
-            .filter(|near| near.stem == key.stem)
+            .filter(|near| near.art == key.art)
             .min_by_key(|near| near.px.abs_diff(key.px))?;
         self.rasters.get_mut(&near)
     }
@@ -236,12 +242,7 @@ impl Pictures {
         self.rasters.contains(&key)
     }
 
-    fn rasterise_later(
-        file: &'static ArtFile,
-        key: RasterKey,
-        view: Option<EntityId>,
-        cx: &mut App,
-    ) {
+    fn rasterise_later(key: RasterKey, view: Option<EntityId>, cx: &mut App) {
         let pictures = cx.default_global::<Self>();
         if let Some(job) = pictures.jobs.iter_mut().find(|job| job.key == key) {
             job.views
@@ -249,7 +250,7 @@ impl Pictures {
             return;
         }
         let renderer = cx.svg_renderer();
-        let svg = key.variant.svg(file);
+        let svg = key.svg();
         let rasterising = cx.background_spawn(async move {
             let started = Instant::now();
             rasterise(&renderer, svg, key.px).map(|image| (image, started.elapsed()))
@@ -279,7 +280,7 @@ impl Pictures {
         let (image, took) = match image {
             Ok(made) => made,
             Err(err) => {
-                log::warn!("pictures: cannot rasterise {}: {err}", key.stem);
+                log::warn!("pictures: cannot rasterise {}: {err}", key.art.into_str());
                 return;
             }
         };
@@ -297,7 +298,7 @@ impl Pictures {
         self.rasters.put(key, Raster { image, drawn });
         log::debug!(
             "pictures: rasterised {} {:?} at {} px {made}; {} rasters, {} bytes",
-            key.stem,
+            key.art.into_str(),
             key.variant,
             key.px,
             self.rasters.len(),
@@ -316,7 +317,7 @@ impl Pictures {
             };
             log::debug!(
                 "pictures: retired {} {:?} at {} px; {} rasters, {} bytes",
-                retired.stem,
+                retired.art.into_str(),
                 retired.variant,
                 retired.px,
                 self.rasters.len(),
@@ -367,23 +368,6 @@ fn rasterise(
     Ok(renderer.render_parsed(&parsed, SvgSize::Size(size(side, side)))?)
 }
 
-fn art_file(art: Art) -> Option<&'static ArtFile> {
-    let file = by_stem(art.into_str());
-    if file.is_none() {
-        log::error!("sone-art has no drawing {:?}", art.into_str());
-    }
-    file
-}
-
-#[must_use]
-pub fn drawing(art: Art) -> Drawing {
-    let bounds = art_file(art).map_or([0., 0., VIEWBOX, VIEWBOX], |file| file.bounds);
-    Drawing {
-        art,
-        bounds: bounds.into(),
-    }
-}
-
 const HALO_BLUR: f32 = 12.;
 const HALO_GAIN: f32 = 2.;
 const HALO_DROP: f32 = 6.;
@@ -428,7 +412,7 @@ impl Picture {
         square: Pixels,
         visible_at: Point<Pixels>,
     ) -> Self {
-        Self::new(id, art, place(drawing(art).bounds, square, visible_at))
+        Self::new(id, art, place(art.file().bounds, square, visible_at))
     }
 
     #[must_use]
@@ -438,7 +422,7 @@ impl Picture {
         area: Bounds<Pixels>,
         cap: Option<Pixels>,
     ) -> Self {
-        Self::new(id, art, fit(drawing(art).bounds, area, cap))
+        Self::new(id, art, fit(art.file().bounds, area, cap))
     }
 
     #[must_use]
@@ -461,7 +445,7 @@ impl Picture {
     pub fn prepare(&self, window: &Window, cx: &mut App) {
         Pictures::prepare(self.art, self.placement.square, window, cx);
         if let Some(member) = self.member {
-            let placement = behind(&self.placement, drawing(member).bounds);
+            let placement = behind(&self.placement, member.file().bounds);
             Pictures::prepare(member, placement.square, window, cx);
         }
     }
@@ -490,25 +474,23 @@ impl RenderOnce for Picture {
         };
         let mut layers: Vec<AnyElement> = Vec::new();
         if let Some(member) = self.member {
-            let placement = behind(&self.placement, drawing(member).bounds);
+            let placement = behind(&self.placement, member.file().bounds);
             let member = image(member, placement, child_id(&self.id, "member"), window, cx);
             layers.extend(member.map(|i| i.opacity(opacity).grayscale(grey).into_any_element()));
         }
-        if let Some(file) = art_file(self.art) {
-            for (pool, share) in [(pool_watch.from, 1. - pool_t), (pool_watch.to, pool_t)] {
-                let Some(colour) = pool_colour(pool, &theme).filter(|_| share > 0.) else {
-                    continue;
-                };
-                let Some(halo) = Halos::halo(file, colour, cx) else {
-                    continue;
-                };
-                let strength = glow_strength(pool, volume) * share;
-                layers.push(
-                    halo_image(halo, &self.placement)
-                        .opacity(strength)
-                        .into_any_element(),
-                );
-            }
+        for (pool, share) in [(pool_watch.from, 1. - pool_t), (pool_watch.to, pool_t)] {
+            let Some(colour) = pool_colour(pool, &theme).filter(|_| share > 0.) else {
+                continue;
+            };
+            let Some(halo) = Halos::halo(self.art, colour, cx) else {
+                continue;
+            };
+            let strength = glow_strength(pool, volume) * share;
+            layers.push(
+                halo_image(halo, &self.placement)
+                    .opacity(strength)
+                    .into_any_element(),
+            );
         }
         let own = image(
             self.art,
@@ -553,23 +535,23 @@ impl Global for Halos {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct HaloKey {
-    stem: &'static str,
+    art: Art,
     colour: u32,
 }
 
 impl Halos {
-    fn halo(file: &'static ArtFile, colour: Hsla, cx: &mut App) -> Option<Arc<RenderImage>> {
+    fn halo(art: Art, colour: Hsla, cx: &mut App) -> Option<Arc<RenderImage>> {
         let key = HaloKey {
-            stem: file.stem,
+            art,
             colour: Rgba::from(colour).into(),
         };
         let halos = cx.default_global::<Self>();
         if let Some((_, image)) = halos.0.iter().find(|(held, _)| *held == key) {
             return Some(image.clone());
         }
-        let svg = halo_svg(file.small_svg, colour)?;
+        let svg = halo_svg(art.file().small_svg, colour)?;
         let image = rasterise(&cx.svg_renderer(), svg.as_bytes(), HALO_PX)
-            .inspect_err(|err| log::warn!("pictures: cannot draw {}'s halo: {err}", file.stem))
+            .inspect_err(|err| log::warn!("pictures: cannot draw {}'s halo: {err}", art.into_str()))
             .ok()?;
         cx.default_global::<Self>().0.push((key, image.clone()));
         Some(image)
@@ -635,44 +617,32 @@ mod tests {
     use super::*;
     use rstest::rstest;
     use std::time::Duration;
-    use strum::VariantArray as _;
-
-    fn file(art: Art) -> &'static ArtFile {
-        art_file(art).expect("every drawing exists")
-    }
 
     fn key(art: Art, square: f32, scale: f32) -> RasterKey {
-        RasterKey::new(file(art).stem, px(square), scale).expect("a positive size")
+        RasterKey::new(art, px(square), scale).expect("a positive size")
     }
 
     fn viewport(w: f32) -> Size<Pixels> {
         size(px(w), px(540.))
     }
 
-    fn land(pictures: &mut Pictures, art: Art, key: RasterKey) -> Arc<RenderImage> {
+    fn land(pictures: &mut Pictures, key: RasterKey) -> Arc<RenderImage> {
         let renderer = SvgRenderer::new(Arc::new(()));
-        let image = rasterise(&renderer, key.variant.svg(file(art)), key.px).expect("rasterised");
+        let image = rasterise(&renderer, key.svg(), key.px).expect("rasterised");
         pictures.insert(key, image.clone(), Made::InBackground(Duration::ZERO));
         image
     }
 
-    fn frame(cache: &mut Pictures, width: f32, now: Instant, pictures: &[(Art, RasterKey)]) {
-        for &(art, key) in pictures {
+    fn frame(cache: &mut Pictures, width: f32, now: Instant, pictures: &[RasterKey]) {
+        for &key in pictures {
             match cache.lookup(key, viewport(width), now) {
                 Need::Draw(_) => {}
                 Need::Borrow(_) | Need::Rasterise => {
-                    land(cache, art, key);
+                    land(cache, key);
                 }
             }
         }
         cache.end_frame();
-    }
-
-    #[test]
-    fn every_art_has_a_drawing() {
-        for &art in Art::VARIANTS {
-            assert!(art_file(art).is_some(), "{} has no drawing", art.into_str());
-        }
     }
 
     #[rstest]
@@ -690,17 +660,17 @@ mod tests {
         #[case] scale: f32,
         #[case] expected: Option<(u32, Variant)>,
     ) {
-        let raster = RasterKey::new("playbar", px(square), scale);
+        let raster = RasterKey::new(Art::Playbar, px(square), scale);
         assert_eq!(raster.map(|key| (key.px, key.variant)), expected);
     }
 
-    #[test]
+    #[rstest]
     fn rasterises_once_per_key() {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
         let playbar = key(Art::Playbar, 180., 2.);
         let first = pictures.lookup(playbar, viewport(320.), now);
         assert!(matches!(first, Need::Rasterise));
-        let image = land(&mut pictures, Art::Playbar, playbar);
+        let image = land(&mut pictures, playbar);
         let again = pictures.lookup(playbar, viewport(320.), now);
         assert!(
             matches!(&again, Need::Draw(Lookup { image: cached, settles_at: None }) if Arc::ptr_eq(cached, &image))
@@ -712,22 +682,17 @@ mod tests {
     #[rstest]
     fn a_first_drawing_rasterises_in_the_frame(#[values(320., 330.)] width: f32) {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
-        frame(
-            &mut pictures,
-            320.,
-            now,
-            &[(Art::Five, key(Art::Five, 200., 2.))],
-        );
+        frame(&mut pictures, 320., now, &[key(Art::Five, 200., 2.)]);
         let sub = pictures.lookup(key(Art::Sub, 200., 2.), viewport(width), now);
         assert!(matches!(sub, Need::Rasterise));
     }
 
-    #[test]
+    #[rstest]
     fn live_resize_borrows_then_settles() {
         let (mut pictures, start) = (Pictures::default(), Instant::now());
         let (before, after) = (key(Art::OneSl, 200., 2.), key(Art::OneSl, 216., 2.));
         pictures.lookup(before, viewport(320.), start);
-        let drawn = land(&mut pictures, Art::OneSl, before);
+        let drawn = land(&mut pictures, before);
         let resizing = start + Duration::from_millis(10);
         let borrowed = pictures.lookup(after, viewport(330.), resizing);
         assert!(matches!(
@@ -750,7 +715,7 @@ mod tests {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
         let shown = key(Art::Five, 200., 2.);
         pictures.lookup(shown, viewport(320.), now);
-        let drawn = land(&mut pictures, Art::Five, shown);
+        let drawn = land(&mut pictures, shown);
         let need = pictures.lookup(wanted, viewport(320.), now);
         assert!(matches!(
             &need,
@@ -759,7 +724,7 @@ mod tests {
         assert_eq!(pictures.len(), 1);
     }
 
-    #[test]
+    #[rstest]
     fn a_late_background_raster_is_not_kept_twice() {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
         let shown = key(Art::Sub, 120., 2.);
@@ -767,8 +732,8 @@ mod tests {
             pictures.lookup(shown, viewport(320.), now),
             Need::Rasterise
         ));
-        let drawn = land(&mut pictures, Art::Sub, shown);
-        land(&mut pictures, Art::Sub, shown);
+        let drawn = land(&mut pictures, shown);
+        land(&mut pictures, shown);
         assert_eq!(pictures.len(), 1);
         assert_eq!(pictures.bytes(), 240 * 240 * 4);
         assert!(matches!(
@@ -784,7 +749,7 @@ mod tests {
             .collect();
         for &raster in &keys {
             pictures.lookup(raster, viewport(320.), now);
-            land(&mut pictures, Art::Play1, raster);
+            land(&mut pictures, raster);
             if frames {
                 pictures.end_frame();
             }
@@ -793,7 +758,7 @@ mod tests {
         (pictures, keys)
     }
 
-    #[test]
+    #[rstest]
     fn keeps_the_sixteen_most_recently_drawn() {
         let (pictures, keys) = filled(20, true);
         assert_eq!(pictures.len(), MAX_RASTERS);
@@ -802,26 +767,26 @@ mod tests {
         }
     }
 
-    #[test]
+    #[rstest]
     fn never_drops_a_raster_in_use() {
         let (pictures, _) = filled(20, false);
         assert_eq!(pictures.len(), 20);
     }
 
-    #[test]
+    #[rstest]
     fn keeps_within_the_byte_budget() {
         let (mut pictures, now) = (Pictures::default(), Instant::now());
-        let shown = [Art::Playbar, Art::FivePair, Art::OneSl, Art::Five]
-            .map(|art| (art, key(art, 224., 2.)));
+        let shown =
+            [Art::Playbar, Art::FivePair, Art::OneSl, Art::Five].map(|art| key(art, 224., 2.));
         for picture in shown {
             frame(&mut pictures, 380., now, &[picture]);
         }
-        assert!(!pictures.holds(shown[0].1));
+        assert!(!pictures.holds(shown[0]));
         assert_eq!(pictures.len(), 3);
         assert!(pictures.bytes() <= MAX_BYTES, "{} bytes", pictures.bytes());
     }
 
-    #[test]
+    #[rstest]
     fn a_resize_session_stays_within_the_byte_budget() {
         let (mut pictures, start) = (Pictures::default(), Instant::now());
         let steps = [
@@ -834,17 +799,17 @@ mod tests {
         let arts = [Art::Playbar, Art::FivePair, Art::OneSl, Art::Playbar];
         let mut made: Vec<RasterKey> = Vec::new();
         for (step, (width, squares)) in (0u64..).zip(steps) {
-            let shown: Vec<(Art, RasterKey)> = arts
+            let shown: Vec<RasterKey> = arts
                 .into_iter()
                 .zip(squares)
-                .map(|(art, square)| (art, key(art, square, 2.)))
+                .map(|(art, square)| key(art, square, 2.))
                 .collect();
             let resized = start + Duration::from_secs(2 * step);
             frame(&mut pictures, width, resized, &shown);
             frame(&mut pictures, width, resized + SETTLE, &shown);
             frame(&mut pictures, width, resized + SETTLE, &shown);
             assert!(pictures.bytes() <= MAX_BYTES, "{} bytes", pictures.bytes());
-            for &(_, raster) in &shown {
+            for &raster in &shown {
                 assert!(pictures.holds(raster), "{raster:?} is on screen");
                 if !made.contains(&raster) {
                     made.push(raster);

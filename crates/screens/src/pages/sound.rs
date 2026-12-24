@@ -12,7 +12,7 @@ use sone_ui::{
 };
 use sone_units::Level;
 
-use crate::frame::{Frame, place};
+use crate::frame::{Frame, bounds, place};
 
 const TONE_INSET: f32 = 6.;
 const PICTURE_BOX: f32 = 44.;
@@ -22,9 +22,8 @@ const LAMP_GAP: f32 = 12.;
 const BALANCE_INSET: f32 = 12.;
 
 pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyElement> {
-    let m = &frame.m;
+    let m = frame.metrics();
     let sound = &current.sound;
-    let (gap, latch_h) = (layout.gap, layout.latch_key);
     let half = m.span(2) - SOUND_INSET - px(TONE_INSET);
     let mut out = vec![
         Fader::tone("bass", half, sound.bass)
@@ -48,11 +47,11 @@ pub fn page(frame: &Frame, current: &Current, layout: &PageLayout) -> Vec<AnyEle
     ];
     let y = FADER;
     let (rows, bottom) = sound.home_theatre.map_or_else(
-        || loudness_row(frame, sound, y, latch_h, gap),
-        |home_theatre| home_theatre_rows(frame, sound, home_theatre, y, latch_h, gap),
+        || loudness_row(frame, sound, layout, y),
+        |home_theatre| home_theatre_rows(frame, sound, home_theatre, layout, y),
     );
     out.extend(rows);
-    out.extend(pair_and_sub_rows(frame, sound, bottom, gap));
+    out.extend(pair_and_sub_rows(frame, sound, layout, bottom));
     out
 }
 
@@ -60,11 +59,10 @@ fn home_theatre_rows(
     frame: &Frame,
     sound: &SoundPage,
     home_theatre: HomeTheatre,
+    layout: &PageLayout,
     top: Pixels,
-    latch_h: Pixels,
-    gap: Pixels,
 ) -> (Vec<AnyElement>, Pixels) {
-    let dw = frame.m.dw - SOUND_INSET * 2.;
+    let dw = frame.metrics().dw - SOUND_INSET * 2.;
     let y = top + BRACKET_ROW_GAP;
     let w = (dw - GUTTER * 2.) / 3.;
     let x = |i: f32| (w + GUTTER) * i;
@@ -92,10 +90,12 @@ fn home_theatre_rows(
     let mut out: Vec<AnyElement> = latches
         .into_iter()
         .zip([0., 1., 2.])
-        .map(|(latch, i)| place(latch.key(frame), x(i), y, w, latch_h).into_any_element())
+        .map(|(latch, i)| {
+            place(latch.key(frame), bounds(x(i), y, w, layout.latch_key)).into_any_element()
+        })
         .collect();
     out.push(BracketAbove::new("HOME THEATRE", x(1.), dw, y).into_any_element());
-    let row = y + latch_h + gap;
+    let row = y + layout.latch_key + layout.gap;
     let pictures = [("surround-left", 0., 6.), ("surround-right", 18., 9.)].map(|(id, dx, dy)| {
         Picture::fit(
             id,
@@ -128,25 +128,33 @@ fn home_theatre_rows(
 fn loudness_row(
     frame: &Frame,
     sound: &SoundPage,
+    layout: &PageLayout,
     top: Pixels,
-    latch_h: Pixels,
-    gap: Pixels,
 ) -> (Vec<AnyElement>, Pixels) {
-    let y = top + gap;
+    let y = top + layout.gap;
     let loudness = loudness_latch(sound).key(frame);
-    let row = place(loudness, px(0.), y, frame.m.span(2) - SOUND_INSET, latch_h).into_any_element();
-    (vec![row], y + latch_h)
+    let row = place(
+        loudness,
+        bounds(
+            px(0.),
+            y,
+            frame.metrics().span(2) - SOUND_INSET,
+            layout.latch_key,
+        ),
+    )
+    .into_any_element();
+    (vec![row], y + layout.latch_key)
 }
 
 fn pair_and_sub_rows(
     frame: &Frame,
     sound: &SoundPage,
+    layout: &PageLayout,
     top: Pixels,
-    gap: Pixels,
 ) -> Vec<AnyElement> {
-    let dw = frame.m.dw - SOUND_INSET * 2.;
+    let dw = frame.metrics().dw - SOUND_INSET * 2.;
     let mut out = Vec::new();
-    let mut y = top + gap;
+    let mut y = top + layout.gap;
     if let Some(balance) = sound.balance {
         out.push(
             Fader::balance("balance", dw - px(BALANCE_INSET * 2.), balance)
@@ -159,7 +167,7 @@ fn pair_and_sub_rows(
                 .top(y)
                 .into_any_element(),
         );
-        y += FADER + gap + BALANCE_PAD;
+        y += FADER + layout.gap + BALANCE_PAD;
     }
     if let Some(sub) = sound.sub {
         out.push(
@@ -239,7 +247,7 @@ struct ChannelRow {
 }
 
 fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
-    let dw = frame.m.dw - SOUND_INSET * 2.;
+    let dw = frame.metrics().dw - SOUND_INSET * 2.;
     let fader_w = dw - px(FADER_LEFT + LAMP_W + LAMP_GAP);
     let on = row.channel.on;
     let fader = Fader::level(row.id, fader_w, row.channel.level)
@@ -262,6 +270,6 @@ fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {
     .on_press(frame.emit.press(row.switch));
     vec![
         fader.into_any_element(),
-        place(lamp, dw - px(LAMP_W), y, px(LAMP_W), FADER).into_any_element(),
+        place(lamp, bounds(dw - px(LAMP_W), y, px(LAMP_W), FADER)).into_any_element(),
     ]
 }

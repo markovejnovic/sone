@@ -3,7 +3,9 @@
     reason = "the sums read as the design writes them, and points need no last bit"
 )]
 
+use bitflags::bitflags;
 use gpui::{Bounds, Pixels, Point, Size, point, size};
+pub use sone_art::ArtBounds;
 
 use crate::vm::{Art, Current, Page};
 
@@ -23,7 +25,7 @@ const FADER_PT: f64 = if MOBILE { 50. } else { 40. };
 const BRACKET_ROW_PT: f64 = 22.;
 const BALANCE_PAD_PT: f64 = 6.;
 const CAPTION_PT: f64 = 92.;
-const VIEWBOX: f64 = 160.;
+const VIEWBOX: f64 = sone_art::VIEWBOX as f64;
 const COLUMNS: usize = 4;
 
 pub const MARGIN: Pixels = pt(MARGIN_PT);
@@ -184,24 +186,28 @@ impl Metrics {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PageShape {
-    pub home_theatre: bool,
-    pub balance: bool,
-    pub sub: bool,
+bitflags! {
+    /// The rows a Sound page has besides tone and loudness.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct PageShape: u8 {
+        const HOME_THEATRE = 1;
+        const BALANCE = 1 << 1;
+        const SUB = 1 << 2;
+    }
 }
 
 impl PageShape {
     #[must_use]
-    pub const fn of(current: &Current, page: Page) -> Option<Self> {
-        match page {
-            Page::Keypad => None,
-            Page::Sound => Some(Self {
-                home_theatre: current.sound.home_theatre.is_some(),
-                balance: current.sound.balance.is_some(),
-                sub: current.sound.sub.is_some(),
-            }),
-        }
+    pub fn of(current: &Current, page: Page) -> Option<Self> {
+        let sound = match page {
+            Page::Keypad => return None,
+            Page::Sound => &current.sound,
+        };
+        let mut shape = Self::empty();
+        shape.set(Self::HOME_THEATRE, sound.home_theatre.is_some());
+        shape.set(Self::BALANCE, sound.balance.is_some());
+        shape.set(Self::SUB, sound.sub.is_some());
+        Some(shape)
     }
 }
 
@@ -213,38 +219,28 @@ const PAGE_TOP: f64 = 4.;
 const PAGE_BOTTOM: f64 = 14.;
 
 fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
-    let latch = FADER_PT
-        + if shape.home_theatre {
-            BRACKET_ROW_PT
-        } else {
-            gap
-        }
-        + latch;
-    let surround = if shape.home_theatre {
-        gap + FADER_PT
+    let latches = if shape.contains(PageShape::HOME_THEATRE) {
+        BRACKET_ROW_PT + latch + gap + FADER_PT
     } else {
-        0.
+        gap + latch
     };
-    let balance = if shape.balance {
+    let balance = if shape.contains(PageShape::BALANCE) {
         gap + BALANCE_PAD_PT + FADER_PT
     } else {
         0.
     };
-    let sub = if shape.sub { gap + FADER_PT } else { 0. };
-    latch + surround + balance + sub
+    let sub = if shape.contains(PageShape::SUB) {
+        gap + FADER_PT
+    } else {
+        0.
+    };
+    FADER_PT + latches + balance + sub
 }
 
+/// One gap for the latches, whichever row they are in, and one for each row after them.
 fn gap_count(shape: PageShape) -> f64 {
-    [
-        !shape.home_theatre,
-        shape.home_theatre,
-        shape.balance,
-        shape.sub,
-    ]
-    .into_iter()
-    .filter(|has| *has)
-    .map(|_| 1.)
-    .sum()
+    let optional = shape.intersection(PageShape::BALANCE | PageShape::SUB);
+    1. + f64::from(optional.bits().count_ones())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -282,7 +278,7 @@ fn position_page(m: &Metrics, shape: PageShape, anchor: Anchor) -> PageLayout {
     } else {
         let short = need_pt(shape, ROW_GAP_COMPACT, LATCH_COMPACT) - room;
         let gaps = gap_count(shape);
-        let gap = if short > 0. && gaps > 0. {
+        let gap = if short > 0. {
             (ROW_GAP_COMPACT - short / gaps).max(GAP_MIN)
         } else {
             ROW_GAP_COMPACT
@@ -315,34 +311,27 @@ fn position_page(m: &Metrics, shape: PageShape, anchor: Anchor) -> PageLayout {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ArtBounds {
-    pub x0: f32,
-    pub y0: f32,
-    pub x1: f32,
-    pub y1: f32,
+fn width_ratio(bounds: ArtBounds) -> f64 {
+    f64::from(bounds.width()).max(1.) / VIEWBOX
 }
 
-impl From<[f32; 4]> for ArtBounds {
-    fn from([x0, y0, x1, y1]: [f32; 4]) -> Self {
-        Self { x0, y0, x1, y1 }
-    }
-}
-
-impl ArtBounds {
-    fn width_ratio(self) -> f64 {
-        f64::from(self.x1 - self.x0).max(1.) / VIEWBOX
-    }
-
-    fn height_ratio(self) -> f64 {
-        f64::from(self.y1 - self.y0).max(1.) / VIEWBOX
-    }
+fn height_ratio(bounds: ArtBounds) -> f64 {
+    f64::from(bounds.height()).max(1.) / VIEWBOX
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drawing {
     pub art: Art,
     pub bounds: ArtBounds,
+}
+
+impl From<Art> for Drawing {
+    fn from(art: Art) -> Self {
+        Self {
+            art,
+            bounds: art.file().bounds,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -372,8 +361,8 @@ fn place_pt(bounds: ArtBounds, square: f64, (x, y): (f64, f64)) -> Placement {
         visible: bounds_at(
             x,
             y,
-            bounds.width_ratio() * square,
-            bounds.height_ratio() * square,
+            width_ratio(bounds) * square,
+            height_ratio(bounds) * square,
         ),
     }
 }
@@ -381,15 +370,15 @@ fn place_pt(bounds: ArtBounds, square: f64, (x, y): (f64, f64)) -> Placement {
 #[must_use]
 pub fn fit(bounds: ArtBounds, area: Bounds<Pixels>, cap: Option<Pixels>) -> Placement {
     let (w, h) = (f64::from(area.size.width), f64::from(area.size.height));
-    let square = (w / bounds.width_ratio())
-        .min(h / bounds.height_ratio())
+    let square = (w / width_ratio(bounds))
+        .min(h / height_ratio(bounds))
         .min(cap.map_or(f64::INFINITY, f64::from));
     place_pt(
         bounds,
         square,
         (
-            f64::from(area.origin.x) + (w - bounds.width_ratio() * square) / 2.,
-            f64::from(area.origin.y) + (h - bounds.height_ratio() * square) / 2.,
+            f64::from(area.origin.x) + (w - width_ratio(bounds) * square) / 2.,
+            f64::from(area.origin.y) + (h - height_ratio(bounds) * square) / 2.,
         ),
     )
 }
@@ -408,15 +397,9 @@ pub fn behind(leader: &Placement, member: ArtBounds) -> Placement {
         square,
         (
             f64::from(visible.origin.x) + 0.58 * w,
-            f64::from(visible.bottom()) - member.height_ratio() * square - lift,
+            f64::from(visible.bottom()) - height_ratio(member) * square - lift,
         ),
     )
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Content {
-    Level,
-    Message,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -431,112 +414,111 @@ pub struct Numeral {
     pub caption_top: Pixels,
 }
 
+/// The display of a room: its picture beside its volume, over what is playing.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Readout {
-    Level {
-        numeral: Numeral,
-        line: Bounds<Pixels>,
-        ruler: Bounds<Pixels>,
-        mute: Bounds<Pixels>,
-    },
-    Message(Bounds<Pixels>),
+pub struct LevelLayout {
+    pub body: Body,
+    pub art: Placement,
+    pub numeral: Numeral,
+    pub line: Bounds<Pixels>,
+    pub ruler: Bounds<Pixels>,
+    pub mute: Bounds<Pixels>,
 }
 
+/// The display with no room to show: a picture beside a message.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DisplayLayout {
-    pub body_top: Pixels,
-    pub body_height: Pixels,
+pub struct MessageLayout {
     pub art: Placement,
-    pub behind: Option<Placement>,
-    pub readout: Readout,
+    pub column: Bounds<Pixels>,
+}
+
+/// The height the picture and what is beside it share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Body {
+    pub top: Pixels,
+    pub height: Pixels,
+}
+
+const BODY_TOP: f64 = 10.;
+const FOOTER_BOTTOM: f64 = 12.;
+const LINE_H: f64 = 17.;
+const BODY_TO_FOOTER: f64 = 6.;
+const MESSAGE_BOTTOM: f64 = 18.;
+const MESSAGE_GAP: f64 = 16.;
+const ART_MIN: f64 = 64.;
+const ART_MAX: f64 = 224.;
+const ART_LOWERED: f64 = 2.;
+
+fn art_beside(dw: f64, body: f64, beside: f64, drawing: Drawing) -> Placement {
+    let bounds = drawing.bounds;
+    let square = clamp(
+        ((dw - 2. * READOUT_INSET - beside - INSET_PT) / width_ratio(bounds))
+            .min((body - 2.) / height_ratio(bounds)),
+        ART_MIN,
+        ART_MAX,
+    );
+    let low = if drawing.art.sits_low() {
+        ART_LOWERED
+    } else {
+        0.
+    };
+    let top = BODY_TOP + (body - height_ratio(bounds) * square) / 2. + low;
+    place_pt(bounds, square, (READOUT_INSET, top))
 }
 
 #[must_use]
-pub fn display_layout(
-    dw: Pixels,
-    height: Pixels,
-    drawing: Drawing,
-    behind_member: Option<ArtBounds>,
-    content: Content,
-) -> DisplayLayout {
-    const BODY_TOP: f64 = 10.;
+pub fn level_layout(dw: Pixels, height: Pixels, drawing: Drawing) -> LevelLayout {
     let (dw, d) = (f64::from(dw), f64::from(height));
-    let footer_top = d - 12. - (17. + RULER_GAP + RULER_PT);
-    let body_bottom = match content {
-        Content::Level => footer_top - 6.,
-        Content::Message => d - 18.,
-    };
-    let bh = body_bottom - BODY_TOP;
-    let n = clamp((0.56 * bh).min(0.26 * dw), 44., 96.).round();
-    let num_box = (1.22 * n).round();
-    let beside = match content {
-        Content::Level => num_box.max(CAPTION_PT),
-        Content::Message => 0.5 * dw,
-    };
-    let bounds = drawing.bounds;
-    let square = clamp(
-        224f64
-            .min((dw - 2. * READOUT_INSET - beside - INSET_PT) / bounds.width_ratio())
-            .min((bh - 2.) / bounds.height_ratio()),
-        64.,
-        224.,
-    );
-    let low = if drawing.art.sits_low() { 2. } else { 0. };
-    let art = place_pt(
-        bounds,
-        square,
-        (
-            READOUT_INSET,
-            BODY_TOP + (bh - bounds.height_ratio() * square) / 2. + low,
+    let footer_top = d - FOOTER_BOTTOM - (LINE_H + RULER_GAP + RULER_PT);
+    let body = footer_top - BODY_TO_FOOTER - BODY_TOP;
+    let n = clamp((0.56 * body).min(0.26 * dw), 44., 96.).round();
+    let width = (1.22 * n).round();
+    let top = BODY_TOP + (body - 0.86 * n - INSET_PT) / 2.;
+    let ruler_y = footer_top + LINE_H + RULER_GAP;
+    let layout = LevelLayout {
+        body: Body {
+            top: pt(BODY_TOP),
+            height: pt(body),
+        },
+        art: art_beside(dw, body, width.max(CAPTION_PT), drawing),
+        numeral: Numeral {
+            #[cfg(any(target_os = "android", test))]
+            centered: false,
+            size: pt(n),
+            hundred: pt((0.8 * n).round()),
+            width: pt(width),
+            right: pt(dw - READOUT_INSET),
+            top: pt(top),
+            caption_top: pt(top + n + 2.),
+        },
+        line: bounds_at(INSET_PT, footer_top, dw - 2. * INSET_PT, LINE_H),
+        ruler: bounds_at(
+            INSET_PT + KNOB_HALF,
+            ruler_y,
+            dw - 2. * INSET_PT - 2. * KNOB_HALF - EQ_GLYPH - EQ_GAP,
+            RULER_PT,
         ),
-    );
-    let ruler_y = footer_top + 17. + RULER_GAP;
-    let readout = match content {
-        Content::Level => {
-            let top = BODY_TOP + (bh - 0.86 * n - INSET_PT) / 2.;
-            Readout::Level {
-                numeral: Numeral {
-                    #[cfg(any(target_os = "android", test))]
-                    centered: false,
-                    size: pt(n),
-                    hundred: pt((0.8 * n).round()),
-                    width: pt(num_box),
-                    right: pt(dw - READOUT_INSET),
-                    top: pt(top),
-                    caption_top: pt(top + n + 2.),
-                },
-                line: bounds_at(INSET_PT, footer_top, dw - 2. * INSET_PT, 17.),
-                ruler: bounds_at(
-                    INSET_PT + KNOB_HALF,
-                    ruler_y,
-                    dw - 2. * INSET_PT - 2. * KNOB_HALF - EQ_GLYPH - EQ_GAP,
-                    RULER_PT,
-                ),
-                mute: bounds_at(
-                    dw - INSET_PT + EQ_PAD - EQ_W,
-                    ruler_y + (f64::from(TRACK_HEIGHT) - EQ_H) / 2.,
-                    EQ_W,
-                    EQ_H,
-                ),
-            }
-        }
-        Content::Message => {
-            let left = READOUT_INSET + bounds.width_ratio() * square + 16.;
-            Readout::Message(bounds_at(left, BODY_TOP, dw - 16. - left, bh))
-        }
-    };
-    let layout = DisplayLayout {
-        body_top: pt(BODY_TOP),
-        body_height: pt(bh),
-        behind: None,
-        art,
-        readout,
+        mute: bounds_at(
+            dw - INSET_PT + EQ_PAD - EQ_W,
+            ruler_y + (f64::from(TRACK_HEIGHT) - EQ_H) / 2.,
+            EQ_W,
+            EQ_H,
+        ),
     };
     #[cfg(target_os = "android")]
-    let layout = android::display(layout, pt(dw), drawing);
-    DisplayLayout {
-        behind: behind_member.map(|member| behind(&layout.art, member)),
-        ..layout
+    let layout = android::stacked(layout, pt(dw), drawing);
+    layout
+}
+
+#[must_use]
+pub fn message_layout(dw: Pixels, height: Pixels, drawing: Drawing) -> MessageLayout {
+    let (dw, d) = (f64::from(dw), f64::from(height));
+    let body = d - MESSAGE_BOTTOM - BODY_TOP;
+    let art = art_beside(dw, body, 0.5 * dw, drawing);
+    let left = f64::from(art.visible.right()) + MESSAGE_GAP;
+    MessageLayout {
+        art,
+        column: bounds_at(left, BODY_TOP, dw - MESSAGE_GAP - left, body),
     }
 }
 
@@ -599,8 +581,8 @@ mod tests {
         size(px(w), px(h))
     }
 
-    const PLAYBAR: [f32; 4] = [9.0, 49.4, 151.0, 106.6];
-    const ONE_SL: [f32; 4] = [42.6, 26.0, 117.4, 130.0];
+    const PLAYBAR: ArtBounds = ArtBounds::new(9.0, 49.4, 151.0, 106.6);
+    const ONE_SL: ArtBounds = ArtBounds::new(42.6, 26.0, 117.4, 130.0);
 
     #[rstest]
     #[case::minimum(300., 420., 63., 57., 70., 221.)]
@@ -624,11 +606,7 @@ mod tests {
         );
     }
 
-    const PLAYBAR_AND_SUB: PageShape = PageShape {
-        home_theatre: true,
-        balance: false,
-        sub: true,
-    };
+    const PLAYBAR_AND_SUB: PageShape = PageShape::HOME_THEATRE.union(PageShape::SUB);
 
     #[rstest]
     #[case::kitchen_min(fixture_shape(Fixture::SoundKitchen), (300., 420.), (14., 53., 107., 221., 57.))]
@@ -693,26 +671,22 @@ mod tests {
     #[rstest]
     fn full_display_at_the_default_size_matches_the_design() {
         let m = metrics(window(320., 470.));
-        let full = display_layout(
+        let full = level_layout(
             m.dw,
             m.display,
             Drawing {
                 art: Art::Playbar,
-                bounds: PLAYBAR.into(),
+                bounds: PLAYBAR,
             },
-            None,
-            Content::Level,
         );
-        let Readout::Level {
+        let LevelLayout {
+            body,
             numeral,
             ruler,
             mute,
             ..
-        } = full.readout
-        else {
-            unreachable!("a Level display has a level readout");
-        };
-        assert_eq!(full.body_height, px(173.));
+        } = full;
+        assert_eq!(body.height, px(173.));
         assert_eq!(numeral.size, px(77.));
         assert_eq!(numeral.width, px(94.));
         assert_eq!(full.art.square.round(), px(162.));
@@ -728,20 +702,15 @@ mod tests {
     #[rstest]
     fn picture_at_the_minimum_size_clears_the_widest_caption() {
         let m = metrics(window(300., 420.));
-        let full = display_layout(
+        let full = level_layout(
             m.dw,
             m.display,
             Drawing {
                 art: Art::Playbar,
-                bounds: PLAYBAR.into(),
+                bounds: PLAYBAR,
             },
-            None,
-            Content::Level,
         );
-        let Readout::Level { numeral, .. } = full.readout else {
-            unreachable!("a Level display has a level readout");
-        };
-        assert_eq!(numeral.width, px(88.));
+        assert_eq!(full.numeral.width, px(88.));
         assert!(near(full.art.visible.right(), 148.));
         assert!(near(full.art.square, 141.97));
     }
@@ -749,27 +718,23 @@ mod tests {
     #[rstest]
     fn message_column_starts_16_right_of_the_picture() {
         let m = metrics(window(320., 540.));
-        let full = display_layout(
+        let full = message_layout(
             m.dw,
             m.display,
             Drawing {
                 art: Art::Generic,
-                bounds: [48.8, 28.0, 111.2, 128.0].into(),
+                bounds: ArtBounds::new(48.8, 28.0, 111.2, 128.0),
             },
-            None,
-            Content::Message,
         );
-        let Readout::Message(column) = full.readout else {
-            unreachable!("a Message display has a message column");
-        };
+        let column = full.column;
         assert_eq!(column.origin.x, full.art.visible.right() + px(16.));
         assert_eq!(column.right(), m.dw - px(16.));
     }
 
     #[rstest]
     fn grouped_member_sits_behind_and_right_of_the_leader() {
-        let leader = place(PLAYBAR.into(), px(180.), point(px(14.), px(70.)));
-        let member = behind(&leader, ONE_SL.into());
+        let leader = place(PLAYBAR, px(180.), point(px(14.), px(70.)));
+        let member = behind(&leader, ONE_SL);
         let w = leader.visible.size.width;
         let h = leader.visible.size.height;
         assert!(near(member.square, 93.6));
@@ -786,11 +751,11 @@ mod tests {
     #[rstest]
     fn fit_centres_the_visible_drawing_and_honours_the_cap() {
         let area = bounds_at(9., 9., 74., 40.);
-        let fitted = fit(ONE_SL.into(), area, Some(px(30.)));
+        let fitted = fit(ONE_SL, area, Some(px(30.)));
         assert_eq!(fitted.square, px(30.));
         assert!(near(fitted.visible.center().x, f32::from(area.center().x)));
         assert!(near(fitted.visible.center().y, f32::from(area.center().y)));
-        let uncapped = fit(ONE_SL.into(), area, None);
+        let uncapped = fit(ONE_SL, area, None);
         assert!(near(uncapped.visible.size.height, 40.));
     }
 
@@ -820,11 +785,9 @@ mod tests {
             (y0, y1) in (0f32..150.).prop_flat_map(|y0| (Just(y0), y0 + 10. ..=160.)),
         ) {
             let m = metrics(window(f32::from(w), f32::from(h)));
-            let drawing = Drawing { art: Art::Generic, bounds: [x0, y0, x1, y1].into() };
-            let full = display_layout(m.dw, m.display, drawing, None, Content::Level);
-            let Readout::Level { numeral, .. } = full.readout else {
-                unreachable!("a Level display has a level readout");
-            };
+            let drawing = Drawing { art: Art::Generic, bounds: ArtBounds::new(x0, y0, x1, y1) };
+            let full = level_layout(m.dw, m.display, drawing);
+            let numeral = full.numeral;
             let column = numeral.right - numeral.width.max(CAPTION_BOX);
             prop_assert!(
                 full.art.visible.right() + px(14.) <= column + px(0.01),
@@ -851,11 +814,15 @@ mod tests {
         fn every_sound_page_fits(
             w in 300u16..=380,
             h in 420u16..=600,
-            (home_theatre, balance) in prop_oneof![Just((false, false)), Just((false, true)), Just((true, false))],
-            sub in any::<bool>(),
+            main in prop_oneof![
+                Just(PageShape::empty()),
+                Just(PageShape::BALANCE),
+                Just(PageShape::HOME_THEATRE),
+            ],
+            sub in prop_oneof![Just(PageShape::empty()), Just(PageShape::SUB)],
         ) {
             let m = metrics(window(f32::from(w), f32::from(h)));
-            let shape = PageShape { home_theatre, balance, sub };
+            let shape = main | sub;
             let layout = page_layout(&m, shape);
             let p = layout.metrics;
             let (above, below) = (

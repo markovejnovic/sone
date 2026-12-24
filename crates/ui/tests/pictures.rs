@@ -172,7 +172,7 @@ fn a_scale_change_rasterises_the_new_size(cx: &mut TestAppContext) {
     draw(cx);
     assert_eq!(rasters(cx), 2);
     let square = px(width(cx) * share);
-    let side = RasterKey::new("one-sl", square, scale * 2.).map_or(0, |key| key.px);
+    let side = RasterKey::new(Art::OneSl, square, scale * 2.).map_or(0, |key| key.px);
     assert!(bytes(cx) > 4 * usize::try_from(side).unwrap().pow(2));
 }
 
@@ -188,7 +188,7 @@ fn a_resize_session_stays_within_the_byte_budget(cx: &mut TestAppContext) {
         draw(cx);
         cx.executor().advance_clock(SETTLE);
         cx.run_until_parked();
-        let side = RasterKey::new("one-sl", px(width * share), scale).map_or(0, |key| key.px);
+        let side = RasterKey::new(Art::OneSl, px(width * share), scale).map_or(0, |key| key.px);
         made += 4 * usize::try_from(side).unwrap().pow(2);
         assert!(bytes(cx) <= MAX_BYTES, "{} bytes at {width}", bytes(cx));
     }

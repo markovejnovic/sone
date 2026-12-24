@@ -5,10 +5,10 @@ use sone_ui::{
     key::{Key, Kind},
 };
 
-use crate::frame::{Frame, place};
+use crate::frame::{Frame, bounds, place};
 
 pub fn transport_row(frame: &Frame, y: Pixels) -> Vec<AnyElement> {
-    let m = &frame.m;
+    let m = frame.metrics();
     let current = frame.current();
     if frame.vm.phase == Phase::NoneFound {
         let search = Key::new("search-again", Kind::Accent)
@@ -16,7 +16,7 @@ pub fn transport_row(frame: &Frame, y: Pixels) -> Vec<AnyElement> {
             .legend("SEARCH AGAIN")
             .tooltip("Search again")
             .on_press(frame.emit.press(Intent::SearchAgain));
-        return vec![place(search, m.col_x(0), y, m.span(4), m.key).into_any_element()];
+        return vec![place(search, bounds(m.col_x(0), y, m.span(4), m.key)).into_any_element()];
     }
     let transport = current.map(|current| &current.transport);
     let previous = Key::new("previous", Kind::Raised)
@@ -31,9 +31,13 @@ pub fn transport_row(frame: &Frame, y: Pixels) -> Vec<AnyElement> {
         .on_press(frame.emit.press(Intent::Next));
     let center = transport.map_or(&Center::Disabled, |keys| &keys.center);
     vec![
-        place(previous, m.col_x(0), y, m.col, m.key).into_any_element(),
-        place(centre_key(frame, center), m.col_x(1), y, m.span(2), m.key).into_any_element(),
-        place(next, m.col_x(3), y, m.col, m.key).into_any_element(),
+        place(previous, bounds(m.col_x(0), y, m.col, m.key)).into_any_element(),
+        place(
+            centre_key(frame, center),
+            bounds(m.col_x(1), y, m.span(2), m.key),
+        )
+        .into_any_element(),
+        place(next, bounds(m.col_x(3), y, m.col, m.key)).into_any_element(),
     ]
 }
 

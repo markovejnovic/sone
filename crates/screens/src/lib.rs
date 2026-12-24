@@ -10,8 +10,8 @@ mod tray;
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, App, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    Point, RenderOnce, Size, Styled as _, Subscription, Window, div, point, size,
+    AnyElement, App, Bounds, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, RenderOnce, Styled as _, Subscription, Window, div, point, size,
 };
 use sone_kit::{
     layout::metrics,
@@ -24,7 +24,7 @@ pub use bindings::{KEY_CONTEXT, Quit, SearchAgain, bind_keys};
 
 use crate::{
     bindings::Intends,
-    frame::{Emit, Frame, OnIntent, arrange},
+    frame::{Emit, Frame, OnIntent, arrange, place},
 };
 
 const PAGE_FADE: Duration = Duration::from_millis(120);
@@ -55,7 +55,7 @@ impl Screen {
 
 impl Screen {
     pub fn prepare(vm: &Vm, window: &Window, cx: &mut App) {
-        let at = arrange(metrics(content(window).1), vm);
+        let at = arrange(metrics(content(window).size), vm);
         let display = vm
             .current
             .as_ref()
@@ -73,14 +73,13 @@ impl Screen {
 impl RenderOnce for Screen {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let at = arrange(metrics(content(window).1), &self.vm);
+        let at = arrange(metrics(content(window).size), &self.vm);
         let emit = Emit::new(self.on_intent);
         let fade =
             motion::watch("page-fade", self.vm.page, window, cx).progress(PAGE_FADE, window, cx);
         let frame = Frame {
             vm: &self.vm,
             theme,
-            m: at.metrics,
             at,
             emit: emit.clone(),
         };
@@ -135,23 +134,15 @@ impl RenderOnce for Screen {
                 }
             })
         };
-        let (origin, area) = content(window);
-        intents(root, &emit).child(
-            div()
-                .absolute()
-                .left(origin.x)
-                .top(origin.y)
-                .w(area.width)
-                .h(area.height)
-                .children(children),
-        )
+        let area = content(window);
+        intents(root, &emit).child(place(div(), area).children(children))
     }
 }
 
-fn content(window: &Window) -> (Point<Pixels>, Size<Pixels>) {
+fn content(window: &Window) -> Bounds<Pixels> {
     let inset = window.insets().effective();
     let viewport = window.viewport_size();
-    (
+    Bounds::new(
         point(inset.left, inset.top),
         size(
             viewport.width - inset.left - inset.right,

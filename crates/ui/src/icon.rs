@@ -76,9 +76,11 @@ pub fn icon(icon: Icon, size: Pixels, colour: Hsla) -> Svg {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
 
-    #[test]
+    #[rstest]
     fn every_icon_is_a_24_unit_svg() {
         for icon in Icon::VARIANTS {
             let text = std::str::from_utf8(icon.svg()).expect("icons are UTF-8");
@@ -96,7 +98,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[rstest]
     fn asset_folder_matches_the_set() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons");
         let mut files: Vec<String> = std::fs::read_dir(dir)

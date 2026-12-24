@@ -57,41 +57,35 @@ impl Header<'_> {
             .iter()
             .rev()
             .map(|flag| caps(Caps::Flag, flag.clone(), theme.ink_2).into_any_element());
-        place(
-            div(),
-            bounds.origin.x,
-            bounds.origin.y,
-            bounds.size.width,
-            bounds.size.height,
-        )
-        .flex()
-        .items_center()
-        .gap(px(GAP_AFTER_NAME))
-        .child(
-            name(
-                &self.name,
-                self.others.as_ref(),
-                name_w,
-                self.size,
-                self.line_height,
-                theme,
-                window,
+        place(div(), bounds)
+            .flex()
+            .items_center()
+            .gap(px(GAP_AFTER_NAME))
+            .child(
+                name(
+                    &self.name,
+                    self.others.as_ref(),
+                    name_w,
+                    self.size,
+                    self.line_height,
+                    theme,
+                    window,
+                )
+                .flex_1(),
             )
-            .flex_1(),
-        )
-        .child(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(GAP_BETWEEN_FLAGS))
-                .children(flags)
-                .children(
-                    self.status
-                        .as_ref()
-                        .map(|status| status_flag(status, theme)),
-                ),
-        )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(GAP_BETWEEN_FLAGS))
+                    .children(flags)
+                    .children(
+                        self.status
+                            .as_ref()
+                            .map(|status| status_flag(status, theme)),
+                    ),
+            )
     }
 
     fn fitting(
