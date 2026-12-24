@@ -46,6 +46,7 @@ dependencies {
 
 tasks.register('copyIcons', Sync) {
     from '../assets/Sone.icon/Assets'
+    exclude '1-Enclosure.png' // The adaptive icon uses the silver fill in drawable/enclosure.xml.
     into layout.buildDirectory.dir('generated/icons/drawable-nodpi')
     rename { it.substring(2).toLowerCase(Locale.ROOT) }
 }
