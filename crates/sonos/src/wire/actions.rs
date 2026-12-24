@@ -3,7 +3,7 @@ use std::time::Duration;
 use strum::IntoStaticStr;
 
 use super::services::Service;
-use crate::model::{Level, PlayMode, PlayerId, Repeat, Tone, Volume};
+use crate::model::{Level, PlayMode, PlayerId, Repeat, Tone, Volume, VolumeStep};
 use crate::plan::{TransportAction, format_sleep};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,17 +102,14 @@ pub fn get_volume(on: Channel) -> Action {
 pub fn set_volume(on: Channel, volume: Volume) -> Action {
     rc(
         "SetVolume",
-        vec![
-            channel(on),
-            ("DesiredVolume", volume.into_inner().to_string()),
-        ],
+        vec![channel(on), ("DesiredVolume", volume.to_string())],
     )
 }
 
-pub fn set_relative_volume(by: i16) -> Action {
+pub fn set_relative_volume(by: VolumeStep) -> Action {
     rc(
         "SetRelativeVolume",
-        vec![channel(Channel::Master), ("Adjustment", by.to_string())],
+        vec![channel(Channel::Master), ("Adjustment", by.0.to_string())],
     )
 }
 
@@ -132,10 +129,7 @@ pub fn get_bass() -> Action {
 }
 
 pub fn set_bass(bass: Tone) -> Action {
-    rc(
-        "SetBass",
-        vec![("DesiredBass", bass.into_inner().to_string())],
-    )
+    rc("SetBass", vec![("DesiredBass", bass.to_string())])
 }
 
 pub fn get_treble() -> Action {
@@ -143,10 +137,7 @@ pub fn get_treble() -> Action {
 }
 
 pub fn set_treble(treble: Tone) -> Action {
-    rc(
-        "SetTreble",
-        vec![("DesiredTreble", treble.into_inner().to_string())],
-    )
+    rc("SetTreble", vec![("DesiredTreble", treble.to_string())])
 }
 
 pub fn get_loudness() -> Action {
@@ -179,7 +170,7 @@ pub fn set_eq_level(eq: EqType, level: Level) -> Action {
         "SetEQ",
         vec![
             ("EQType", eq.into_str().to_owned()),
-            ("DesiredValue", level.into_inner().to_string()),
+            ("DesiredValue", level.to_string()),
         ],
     )
 }
@@ -265,14 +256,14 @@ pub fn get_group_volume() -> Action {
 pub fn set_group_volume(volume: Volume) -> Action {
     grc(
         "SetGroupVolume",
-        vec![("DesiredVolume", volume.into_inner().to_string())],
+        vec![("DesiredVolume", volume.to_string())],
     )
 }
 
-pub fn set_relative_group_volume(by: i16) -> Action {
+pub fn set_relative_group_volume(by: VolumeStep) -> Action {
     grc(
         "SetRelativeGroupVolume",
-        vec![("Adjustment", by.to_string())],
+        vec![("Adjustment", by.0.to_string())],
     )
 }
 

@@ -1,7 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::command::Change;
-use crate::model::Volume;
+use crate::command::VolumeChange;
 
 pub const FLOOR: Duration = Duration::from_millis(50);
 
@@ -10,7 +9,7 @@ pub trait Coalesce: Sized {
     fn coalesce(self, later: Self) -> Self;
 }
 
-impl Coalesce for Change<Volume> {
+impl Coalesce for VolumeChange {
     fn coalesce(self, later: Self) -> Self {
         match (self, later) {
             (_, Self::Set(volume)) => Self::Set(volume),
@@ -86,18 +85,19 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::model::{Volume, VolumeStep};
 
-    fn set(v: u8) -> Change<Volume> {
-        Change::Set(Volume::try_new(v).unwrap())
+    fn set(v: u8) -> VolumeChange {
+        VolumeChange::Set(Volume::try_new(v).unwrap())
     }
 
     #[rstest]
-    #[case::set_replaces_steps(vec![Change::Step(3), Change::Step(2), set(40)], set(40))]
-    #[case::steps_add_to_a_set(vec![set(40), Change::Step(3), Change::Step(-1)], set(42))]
-    #[case::steps_sum(vec![Change::Step(3), Change::Step(4)], Change::Step(7))]
-    #[case::steps_stop_at_the_top(vec![set(99), Change::Step(5)], set(100))]
+    #[case::set_replaces_steps(vec![VolumeChange::Step(VolumeStep(3)), VolumeChange::Step(VolumeStep(2)), set(40)], set(40))]
+    #[case::steps_add_to_a_set(vec![set(40), VolumeChange::Step(VolumeStep(3)), VolumeChange::Step(VolumeStep(-1))], set(42))]
+    #[case::steps_sum(vec![VolumeChange::Step(VolumeStep(3)), VolumeChange::Step(VolumeStep(4))], VolumeChange::Step(VolumeStep(7)))]
+    #[case::steps_stop_at_the_top(vec![set(99), VolumeChange::Step(VolumeStep(5))], set(100))]
     #[case::latest_set_wins(vec![set(10), set(90), set(41)], set(41))]
-    fn pushes_coalesce(#[case] pushes: Vec<Change<Volume>>, #[case] sent: Change<Volume>) {
+    fn pushes_coalesce(#[case] pushes: Vec<VolumeChange>, #[case] sent: VolumeChange) {
         let mut slot = Slot::default();
         for write in pushes {
             slot.push(write);
@@ -144,7 +144,7 @@ mod tests {
                 completion = None;
             }
             match slot.ready(at(now)) {
-                Ready::Send(Change::Set(volume)) => {
+                Ready::Send(VolumeChange::Set(volume)) => {
                     assert!(
                         completion.is_none(),
                         "sent at {now} ms with a request in flight"
@@ -157,7 +157,7 @@ mod tests {
                     completion = Some(now + rtt);
                     wake = None;
                 }
-                Ready::Send(Change::Step(_)) => unreachable!("only sets are pushed"),
+                Ready::Send(VolumeChange::Step(_)) => unreachable!("only sets are pushed"),
                 Ready::Wait(deadline) => {
                     wake = Some(u64::try_from((deadline - start).as_millis()).unwrap());
                 }

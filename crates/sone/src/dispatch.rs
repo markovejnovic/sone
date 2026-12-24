@@ -2,8 +2,8 @@ use std::time::Instant;
 
 use sone_kit::vm::{Control, Direction, Gesture, Intent, Page};
 use sone_sonos::{
-    Actions, Change, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown,
-    Source, Tone, TransportOp, Volume,
+    Actions, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown, Source, Tone,
+    TransportOp, Volume, VolumeChange, VolumeStep,
 };
 
 use crate::{
@@ -230,7 +230,7 @@ impl Edit<'_, '_> {
             Intent::PlayPause => self.play_pause(),
             Intent::Previous => self.skip(TransportOp::Previous),
             Intent::Next => self.skip(TransportOp::Next),
-            Intent::VolumeStep(by) => self.step_volume(by),
+            Intent::VolumeStep(by) => self.step_volume(VolumeStep(by)),
             Intent::Volume(gesture) => self.volume(gesture),
             Intent::CommitEntry => self.commit_entry(),
             Intent::ToggleMute => self.toggle_mute(),
@@ -348,11 +348,11 @@ impl Edit<'_, '_> {
         Some(self.shown(&self.here.volume_key(), confirmed))
     }
 
-    fn step_volume(&mut self, by: i16) -> Vec<Command> {
+    fn step_volume(&mut self, by: VolumeStep) -> Vec<Command> {
         let Some(from) = self.shown_volume() else {
             return Vec::new();
         };
-        self.write_volume(Some(from), from.saturating_step(by), Change::Step(by))
+        self.write_volume(Some(from), from.saturating_step(by), VolumeChange::Step(by))
     }
 
     fn volume(&mut self, gesture: Gesture<u8>) -> Vec<Command> {
@@ -369,14 +369,14 @@ impl Edit<'_, '_> {
 
     fn set_volume(&mut self, volume: Volume) -> Vec<Command> {
         let from = self.shown_volume();
-        self.write_volume(from, volume, Change::Set(volume))
+        self.write_volume(from, volume, VolumeChange::Set(volume))
     }
 
     fn write_volume(
         &mut self,
         from: Option<Volume>,
         to: Volume,
-        change: Change<Volume>,
+        change: VolumeChange,
     ) -> Vec<Command> {
         self.ui.entry = None;
         self.set(self.here.volume_key(), to);
@@ -401,7 +401,7 @@ impl Edit<'_, '_> {
             Command::GroupVolumeDragStart {
                 room: self.here.id(),
             },
-            write(Change::Set(to)),
+            write(VolumeChange::Set(to)),
         ]
     }
 
@@ -462,8 +462,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::step_room(LIVING_ROOM, Intent::VolumeStep(1), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: Change::Step(1) }])]
-    #[case::drag_room(LIVING_ROOM, Intent::Volume(Gesture::Set(41)), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: Change::Set(volume(41)) }])]
+    #[case::step_room(LIVING_ROOM, Intent::VolumeStep(1), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: VolumeChange::Step(VolumeStep(1)) }])]
+    #[case::drag_room(LIVING_ROOM, Intent::Volume(Gesture::Set(41)), vec![Command::Volume { target: Target::Room(id(LIVING_ROOM)), change: VolumeChange::Set(volume(41)) }])]
     #[case::drag_begin_alone(LIVING_ROOM, Intent::Volume(Gesture::Begin), vec![])]
     #[case::mute_room(LIVING_ROOM, Intent::ToggleMute, vec![Command::Mute { target: Target::Room(id(LIVING_ROOM)), on: true }])]
     #[case::play_kitchen(KITCHEN, Intent::PlayPause, vec![Command::Transport { room: id(KITCHEN), op: TransportOp::PlayPause }])]
@@ -500,7 +500,7 @@ mod tests {
         }
     }
 
-    fn group_volume(change: Change<Volume>) -> Command {
+    fn group_volume(change: VolumeChange) -> Command {
         Command::Volume {
             target: Target::Group(id(LIVING_ROOM)),
             change,
@@ -516,10 +516,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case::key_steps(vec![Intent::VolumeStep(-5), Intent::VolumeStep(-5)], vec![snapshot(), group_volume(Change::Set(volume(27))), group_volume(Change::Step(-5))])]
-    #[case::ruler_drag(vec![Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(50)), Intent::Volume(Gesture::Set(52)), Intent::Volume(Gesture::End)], vec![snapshot(), group_volume(Change::Set(volume(50))), group_volume(Change::Set(volume(52)))])]
-    #[case::typed(vec![Intent::Digit(2), Intent::Digit(5), Intent::CommitEntry], vec![snapshot(), group_volume(Change::Set(volume(25)))])]
-    #[case::new_drag_mid_burst(vec![Intent::VolumeStep(1), Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(40))], vec![snapshot(), group_volume(Change::Set(volume(33))), snapshot(), group_volume(Change::Set(volume(40)))])]
+    #[case::key_steps(vec![Intent::VolumeStep(-5), Intent::VolumeStep(-5)], vec![snapshot(), group_volume(VolumeChange::Set(volume(27))), group_volume(VolumeChange::Step(VolumeStep(-5)))])]
+    #[case::ruler_drag(vec![Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(50)), Intent::Volume(Gesture::Set(52)), Intent::Volume(Gesture::End)], vec![snapshot(), group_volume(VolumeChange::Set(volume(50))), group_volume(VolumeChange::Set(volume(52)))])]
+    #[case::typed(vec![Intent::Digit(2), Intent::Digit(5), Intent::CommitEntry], vec![snapshot(), group_volume(VolumeChange::Set(volume(25)))])]
+    #[case::new_drag_mid_burst(vec![Intent::VolumeStep(1), Intent::Volume(Gesture::Begin), Intent::Volume(Gesture::Set(40))], vec![snapshot(), group_volume(VolumeChange::Set(volume(33))), snapshot(), group_volume(VolumeChange::Set(volume(40)))])]
     fn group_volume_bursts_snapshot_once(
         #[case] intents: Vec<Intent>,
         #[case] expected: Vec<Command>,
@@ -533,7 +533,7 @@ mod tests {
         state.groups[1].volume = Volume::try_new(0).ok();
         assert_eq!(
             run(&state, LIVING_ROOM, vec![Intent::VolumeStep(1)]),
-            [group_volume(Change::Step(1))]
+            [group_volume(VolumeChange::Step(VolumeStep(1)))]
         );
     }
 
@@ -604,7 +604,7 @@ mod tests {
             run(&household(), LIVING_ROOM, intents),
             [Command::Volume {
                 target: Target::Room(id(LIVING_ROOM)),
-                change: Change::Set(volume(expected)),
+                change: VolumeChange::Set(volume(expected)),
             }]
         );
     }

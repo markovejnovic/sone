@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::model::{HouseholdState, Level, PlayMode, RoomId, Tone, Volume};
+use crate::model::{HouseholdState, Level, PlayMode, RoomId, Tone, Volume, VolumeStep};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -11,7 +11,7 @@ pub enum Command {
     },
     Volume {
         target: Target,
-        change: Change<Volume>,
+        change: VolumeChange,
     },
     Mute {
         target: Target,
@@ -76,9 +76,9 @@ pub enum Target {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Change<T> {
-    Set(T),
-    Step(i16),
+pub enum VolumeChange {
+    Set(Volume),
+    Step(VolumeStep),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

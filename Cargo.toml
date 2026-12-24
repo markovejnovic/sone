@@ -47,6 +47,7 @@ sone-kit = { path = "crates/kit" }
 sone-screens = { path = "crates/screens" }
 sone-sonos = { path = "crates/sonos" }
 sone-ui = { path = "crates/ui" }
+sone-units = { path = "crates/units" }
 strum = { version = "0.28.0", features = ["derive"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"

@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 use fake_player::{FakeHousehold, Options, STUDIO_LOFT};
 use rstest::rstest;
 use sone_sonos::{
-    Change, Command, Config, ControlKey, Events, Fault, Household, HouseholdState,
-    MembershipChange, Model, Phase, PlayerId, Reach, RoomId, Source, Target, TransportState,
-    TvInput, Update, Volume, Writes,
+    Command, Config, ControlKey, Events, Fault, Household, HouseholdState, MembershipChange, Model,
+    Phase, PlayerId, Reach, RoomId, Source, Target, TransportState, TvInput, Update, Volume,
+    VolumeChange, VolumeStep, Writes,
 };
 
 const STUDIO_LOFT_ID: &str = "RINCON_02AABBCC311101400";
@@ -354,7 +354,7 @@ fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
         let volume = Volume::try_new(100 - step).unwrap();
         run.send(Command::Volume {
             target: target.clone(),
-            change: Change::Set(volume),
+            change: VolumeChange::Set(volume),
         });
     }
     let span = started.elapsed();
@@ -578,11 +578,11 @@ fn dry_run_sends_no_write_request() {
     let commands = [
         Command::Volume {
             target: Target::Room(studio_loft.clone()),
-            change: Change::Set(Volume::try_new(70).unwrap()),
+            change: VolumeChange::Set(Volume::try_new(70).unwrap()),
         },
         Command::Volume {
             target: Target::Group(library.clone()),
-            change: Change::Step(5),
+            change: VolumeChange::Step(VolumeStep(5)),
         },
         Command::Mute {
             target: Target::Room(gallery.clone()),

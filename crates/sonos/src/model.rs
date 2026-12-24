@@ -3,6 +3,7 @@ use std::time::SystemTime;
 
 use bitflags::bitflags;
 use nutype::nutype;
+pub use sone_units::{Level, Tone, Volume, VolumeStep};
 use strum::EnumString;
 
 use crate::command::ControlKey;
@@ -40,51 +41,6 @@ impl RoomId {
 
 #[nutype(derive(Clone, Debug, Deref, PartialEq, Eq, Hash, PartialOrd, Ord))]
 pub struct GroupId(String);
-
-// rustfmt indents the attribute further on every run.
-#[rustfmt::skip]
-macro_rules! ranged {
-    ($name:ident($inner:ty), $min:literal, $max:literal) => {
-        #[nutype(
-            const_fn,
-            validate(greater_or_equal = $min, less_or_equal = $max),
-            derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)
-        )]
-        pub struct $name($inner);
-
-        impl $name {
-            pub const MIN: Self = Self::literal($min);
-            pub const MAX: Self = Self::literal($max);
-            pub const ZERO: Self = Self::literal(0);
-
-            const fn literal(value: $inner) -> Self {
-                match Self::try_new(value) {
-                    Ok(value) => value,
-                    Err(_) => unreachable!(),
-                }
-            }
-
-            #[must_use]
-            pub fn clamped(value: i32) -> Self {
-                <$inner>::try_from(value.clamp($min, $max))
-                    .ok()
-                    .and_then(|value| Self::try_new(value).ok())
-                    .unwrap_or(Self::ZERO)
-            }
-        }
-    };
-}
-
-ranged!(Volume(u8), 0, 100);
-ranged!(Tone(i8), -10, 10);
-ranged!(Level(i8), -15, 15);
-
-impl Volume {
-    #[must_use]
-    pub fn saturating_step(self, by: i16) -> Self {
-        Self::clamped(i32::from(self.into_inner()) + i32::from(by))
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Model {

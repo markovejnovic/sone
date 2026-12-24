@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use rstest::rstest;
 use sone_sonos::{
-    Activity, Change, ClockShift, Command, Config, Events, Fault, HouseholdState, Notice, Reach,
-    Target, Update, WallClock, Writes,
+    Activity, ClockShift, Command, Config, Events, Fault, HouseholdState, Notice, Reach, Target,
+    Update, VolumeChange, VolumeStep, WallClock, Writes,
 };
 
 use crate::fake_player::{
@@ -73,7 +73,7 @@ fn moving_to_another_household_replaces_the_rooms(
         }
         Noticed::Write => run.send(Command::Volume {
             target: Target::Room(room(LIBRARY_ID)),
-            change: Change::Step(1),
+            change: VolumeChange::Step(VolumeStep(1)),
         }),
     }
     let b_room = room(B_STUDIO_LOFT_ID);
@@ -168,7 +168,7 @@ fn a_lost_household_is_searched_for_and_reported_missing() {
     run.fake.power_off_all();
     run.send(Command::Volume {
         target: Target::Room(room(LIBRARY_ID)),
-        change: Change::Step(1),
+        change: VolumeChange::Step(VolumeStep(1)),
     });
     let all_down = |state: &HouseholdState| {
         state
@@ -300,7 +300,7 @@ fn a_dead_topology_host_hands_over_to_a_room_that_answers(#[case] notify: bool) 
     if notify {
         run.send(Command::Volume {
             target: Target::Room(gallery.clone()),
-            change: Change::Step(1),
+            change: VolumeChange::Step(VolumeStep(1)),
         });
     }
     run.wait_for_state(
@@ -370,7 +370,7 @@ fn an_unreachable_room_gets_only_probes() {
     run.fake.hang(LIBRARY);
     run.send(Command::Volume {
         target: Target::Room(library.clone()),
-        change: Change::Step(1),
+        change: VolumeChange::Step(VolumeStep(1)),
     });
     run.wait_for_state(
         Duration::from_secs(15),
@@ -420,7 +420,7 @@ fn a_hidden_window_pauses_the_probes() {
     run.fake.hang(LIBRARY);
     run.send(Command::Volume {
         target: Target::Room(library.clone()),
-        change: Change::Step(1),
+        change: VolumeChange::Step(VolumeStep(1)),
     });
     run.wait_for_state(
         Duration::from_secs(15),

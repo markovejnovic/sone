@@ -9,7 +9,7 @@ use super::actor::{Actor, Purpose, Search};
 use super::io::{JobError, Lane, Outcome, Work};
 use super::state::GroupRead;
 use crate::command::{
-    Change, Command, ControlKey, Eq, Fault, Notice, SleepSet, SurroundTarget, Target, Update,
+    Command, ControlKey, Eq, Fault, Notice, SleepSet, SurroundTarget, Target, Update, VolumeChange,
 };
 use crate::model::{MembershipChange, PlayMode, PlayerId, RoomId, Tone, Volume};
 use crate::plan::{TransportAction, balance_channels, pause_all, transport_action};
@@ -21,8 +21,8 @@ use crate::wire::soap::{Args, SoapError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Write {
-    Volume(Change<Volume>),
-    GroupVolume(Change<Volume>),
+    Volume(VolumeChange),
+    GroupVolume(VolumeChange),
     Mute(bool),
     GroupMute(bool),
     Bass(Tone),
@@ -411,11 +411,11 @@ impl Actor {
 
     fn write_actions(&mut self, key: &ControlKey, write: &Write) -> Vec<Action> {
         match write {
-            Write::Volume(Change::Set(volume)) => {
+            Write::Volume(VolumeChange::Set(volume)) => {
                 vec![actions::set_volume(Channel::Master, *volume)]
             }
-            Write::Volume(Change::Step(by)) => vec![actions::set_relative_volume(*by)],
-            Write::GroupVolume(Change::Set(volume)) => {
+            Write::Volume(VolumeChange::Step(by)) => vec![actions::set_relative_volume(*by)],
+            Write::GroupVolume(VolumeChange::Set(volume)) => {
                 if self.drag_snapshot.remove(key.room()) {
                     vec![
                         actions::snapshot_group_volume(),
@@ -425,7 +425,9 @@ impl Actor {
                     vec![actions::set_group_volume(*volume)]
                 }
             }
-            Write::GroupVolume(Change::Step(by)) => vec![actions::set_relative_group_volume(*by)],
+            Write::GroupVolume(VolumeChange::Step(by)) => {
+                vec![actions::set_relative_group_volume(*by)]
+            }
             Write::Mute(on) => vec![actions::set_mute(*on)],
             Write::GroupMute(on) => vec![actions::set_group_mute(*on)],
             Write::Bass(tone) => vec![actions::set_bass(*tone)],
@@ -513,8 +515,8 @@ impl Actor {
         }
         if let Some(group) = self.groups.get_mut(&room) {
             match write {
-                Write::GroupVolume(Change::Set(volume)) => group.wrote_volume(*volume, now),
-                Write::GroupVolume(Change::Step(_)) => {
+                Write::GroupVolume(VolumeChange::Set(volume)) => group.wrote_volume(*volume, now),
+                Write::GroupVolume(VolumeChange::Step(_)) => {
                     if let Some(volume) = new_volume {
                         group.wrote_volume(volume, now);
                     }
@@ -561,11 +563,11 @@ impl Actor {
 fn room_change(write: &Write, new_volume: Option<Volume>) -> RenderingChange {
     let none = RenderingChange::default();
     match write {
-        Write::Volume(Change::Set(volume)) => RenderingChange {
+        Write::Volume(VolumeChange::Set(volume)) => RenderingChange {
             volume: Some(*volume),
             ..none
         },
-        Write::Volume(Change::Step(_)) => RenderingChange {
+        Write::Volume(VolumeChange::Step(_)) => RenderingChange {
             volume: new_volume,
             ..none
         },
@@ -659,18 +661,19 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::model::VolumeStep;
 
     fn set(v: u8) -> Write {
-        Write::Volume(Change::Set(Volume::try_new(v).unwrap()))
+        Write::Volume(VolumeChange::Set(Volume::try_new(v).unwrap()))
     }
 
     #[rstest]
     #[case::volume_steps_add(
-        Write::Volume(Change::Step(2)),
-        Write::Volume(Change::Step(3)),
-        Write::Volume(Change::Step(5))
+        Write::Volume(VolumeChange::Step(VolumeStep(2))),
+        Write::Volume(VolumeChange::Step(VolumeStep(3))),
+        Write::Volume(VolumeChange::Step(VolumeStep(5)))
     )]
-    #[case::volume_set_then_step(set(40), Write::Volume(Change::Step(-2)), set(38))]
+    #[case::volume_set_then_step(set(40), Write::Volume(VolumeChange::Step(VolumeStep(-2))), set(38))]
     #[case::toggle_latest_wins(Write::Mute(true), Write::Mute(false), Write::Mute(false))]
     #[case::sleep_extends_add(
         Write::Sleep(SleepSet::Extend(Duration::from_mins(15))),
