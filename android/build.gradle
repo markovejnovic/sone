@@ -11,14 +11,12 @@ android {
         applicationId 'com.markovejnovic.sone'
         minSdk 26
         targetSdk 36
-        // Google Play requires an increasing code for each upload.
-        def buildNumber = (System.getenv('SONE_BUILD') ?: '1').toInteger()
+        def buildNumber = soneVersionCode.toInteger()
         if (!(buildNumber in 1..2100000000)) {
-            throw new GradleException('SONE_BUILD must be between 1 and 2100000000')
+            throw new GradleException('soneVersionCode must be between 1 and 2100000000')
         }
         versionCode buildNumber
-        def version = (file('../Cargo.toml').text =~ /(?m)^version = "([^"]+)"/)[0][1]
-        versionName = version.replaceFirst(/\.0$/, '')
+        versionName = (file('../Cargo.toml').text =~ /(?m)^version = "([^"]+)"/)[0][1]
         manifestPlaceholders = [appName: 'Sone']
         ndk { abiFilters 'arm64-v8a' }
     }
@@ -60,7 +58,21 @@ tasks.named('preBuild').configure { dependsOn 'copyIcons' }
         environment 'ANDROID_NDK_HOME', new File(android.sdkDirectory, "ndk/${android.ndkVersion}")
         def args = ['cargo', 'ndk', '-t', 'arm64-v8a', '-P', '26', '-o', dest.get().asFile.absolutePath,
                     'build', '--locked', '-p', 'sone-android']
-        if (variant == 'release') args.add('--release')
+        if (variant == 'release') {
+            args.add('--release')
+            // F-Droid rebuilds on another host. Normalize paths in Rust panic messages.
+            if (!System.getenv('RUSTFLAGS') && !System.getenv('CARGO_ENCODED_RUSTFLAGS')) {
+                def sysroot = providers.exec { commandLine 'rustc', '--print', 'sysroot' }
+                doFirst {
+                    def home = System.getenv('CARGO_HOME') ?: System.getProperty('user.home') + '/.cargo'
+                    environment 'CARGO_ENCODED_RUSTFLAGS', [
+                        "--remap-path-prefix=${file('..').canonicalPath}=/sone",
+                        "--remap-path-prefix=${file(home).canonicalPath}=/cargo",
+                        "--remap-path-prefix=${sysroot.standardOutput.asText.get().trim()}=/rust"
+                    ].join('\u001f')
+                }
+            }
+        }
         if (variant == 'demo') args.addAll(['--features', 'demo'])
         commandLine args
     }

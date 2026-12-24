@@ -1,0 +1,12 @@
+Control your Sonos system without Sonos apps.
+
+• Control the volume of any Sonos system in your house or office.
+• See what’s playing, pause or resume music, and skip tracks.
+• Fine-tune bass, treble, loudness, subwoofer or any other part of your Sonos
+  system for each room.
+
+Connect your phone to the same Wi-Fi network as your Sonos speakers. Sone finds
+them automatically and talks to them directly, without a Sonos sign-in.
+
+Available controls depend on your speakers and what’s playing.
+Sone is a free, open-source app developed independently of Sonos.

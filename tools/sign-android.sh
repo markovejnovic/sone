@@ -18,7 +18,9 @@ unset ANDROID_APP_P12 ANDROID_UPLOAD_P12
 mkdir -p build/signed
 apk=build/signed/Sone-android.apk
 aab=build/signed/Sone-android.aab
-"$tools/apksigner" sign --ks "$keys/app.p12" --ks-key-alias sone-app \
+# Android 8+ supports v2. Keep the unsigned APK layout for F-Droid verification.
+"$tools/apksigner" sign --alignment-preserved true --v1-signing-enabled false \
+    --ks "$keys/app.p12" --ks-key-alias sone-app \
     --ks-pass env:ANDROID_APP_PASSWORD --v4-signing-enabled false \
     --out "$apk" build/outputs/apk/release/Sone-release-unsigned.apk
 "$tools/apksigner" verify --verbose --print-certs "$apk"
