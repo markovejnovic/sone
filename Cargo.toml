@@ -85,7 +85,7 @@ derive_partial_eq_without_eq = "allow"
 package."*".opt-level = 2
 
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
