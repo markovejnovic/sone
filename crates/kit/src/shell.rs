@@ -2,8 +2,8 @@ use std::{cell::Cell, ffi::OsString, rc::Rc, time::Duration};
 
 use gpui::{
     AnyView, App, AppContext as _, Bounds, Context, IntoElement, Pixels, Point, Render, Size,
-    Subscription, Task, TaskExt as _, TitlebarOptions, Window, WindowAppearance, WindowBounds,
-    WindowOptions, point, px, size,
+    Subscription, Task, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions,
+    point, px, size,
 };
 
 use crate::{
@@ -114,7 +114,7 @@ pub fn open(
         }),
         ..WindowOptions::default()
     };
-    cx.open_window(window_options, move |window, cx| {
+    let opening = cx.open_window(window_options, move |window, cx| {
         mac::limit_window(window, MAX_SIZE);
         if trace {
             match mac::report(window) {
@@ -128,8 +128,14 @@ pub fn open(
             shot.schedule(trace, window, cx);
         }
         cx.new(|cx| Shell::new(root, memory, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        if let Err(err) = opening.await {
+            log::error!("could not open the window: {err:#}");
+            cx.update(|cx| cx.quit());
+        }
     })
-    .detach_and_log_err(cx);
+    .detach();
     if activate {
         cx.activate(true);
     }
