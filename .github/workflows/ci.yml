@@ -180,7 +180,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, linux, windows, macos, ios]
+    needs: [check, linux, windows, macos, ios, testflight]
     runs-on: macos-26
     permissions:
       contents: write
