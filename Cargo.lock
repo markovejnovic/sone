@@ -1250,6 +1250,7 @@ dependencies = [
  "pgpui",
  "proptest",
  "rstest",
+ "simple-easing",
 ]
 
 [[package]]
@@ -5472,6 +5473,12 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "simple-easing"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4b1c8e5ec57e64f9fca772d99d4c169f25ba289cdf7051e0cf2e3f002dd1ef8"
 
 [[package]]
 name = "simplecss"

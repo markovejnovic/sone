@@ -87,8 +87,7 @@ pub fn child_id(id: &ElementId, part: &'static str) -> ElementId {
 
 #[must_use]
 pub fn ease_out(t: f32) -> f32 {
-    let rest = 1. - t.clamp(0., 1.);
-    rest.mul_add(-rest * rest, 1.)
+    simple_easing::cubic_out(t.clamp(0., 1.))
 }
 
 #[must_use]
