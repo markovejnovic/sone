@@ -1,6 +1,6 @@
 mod actor;
-// An mDNS socket of our own needs a multicast entitlement on iOS, so there the system browses.
-#[cfg_attr(target_os = "ios", path = "discover_ios.rs")]
+// Apple's own browser answers from its cache, and iOS wants an entitlement for an mDNS socket of ours.
+#[cfg_attr(target_vendor = "apple", path = "discover_apple.rs")]
 mod discover;
 mod gena;
 mod io;
