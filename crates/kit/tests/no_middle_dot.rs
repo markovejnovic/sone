@@ -3,27 +3,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            sources(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            out.push(path);
-        }
-    }
-}
+use walkdir::WalkDir;
 
 #[test]
 fn no_source_holds_a_middle_dot() {
     let dot = char::from_u32(0xB7).expect("U+00B7 is a char");
     let escape = format!("\\u{{{}}}", "b7");
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut files = Vec::new();
-    sources(&crates, &mut files);
+    let files: Vec<PathBuf> = WalkDir::new(&crates)
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(walkdir::DirEntry::into_path)
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        .collect();
     let found: Vec<String> = files
         .iter()
         .filter_map(|path| {
