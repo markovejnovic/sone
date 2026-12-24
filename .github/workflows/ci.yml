@@ -37,6 +37,40 @@ jobs:
       - name: Test
         run: cargo test --workspace --no-fail-fast
 
+  linux:
+    name: Linux app
+    # Sone needs this release's glibc or a newer one.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+      - name: Bundle
+        run: cargo linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sone-linux
+          path: target/Sone-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: Windows app
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Bundle
+        run: cargo windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sone-windows
+          path: target/Sone-windows.exe
+          if-no-files-found: error
+
   macos:
     name: macOS app
     runs-on: macos-26
@@ -131,7 +165,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, macos, ios]
+    needs: [check, linux, windows, macos, ios]
     runs-on: macos-26
     permissions:
       contents: write
@@ -151,7 +185,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          shasum -a 256 Sone-macos.zip Sone-ios-simulator.zip > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" Sone-macos.zip Sone-ios-simulator.zip SHA256SUMS \
+          files=(Sone-macos.zip Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip)
+          shasum -a 256 "${files[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS \
             --title "Sone $GITHUB_REF_NAME" --generate-notes \
-            --notes "Sone-macos.zip is signed with Developer ID and notarized: unzip it and open Sone.app. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."
+            --notes "Sone-macos.zip is signed with Developer ID and notarized: unzip it and open Sone.app. Sone-windows.exe is not signed. Unpack Sone-linux-x86_64.tar.gz into ~/.local. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."
