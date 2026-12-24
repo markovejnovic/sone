@@ -1,4 +1,4 @@
-package dev.harmont.sone;
+package com.markovejnovic.sone;
 
 import android.Manifest;
 import android.content.pm.PackageManager;

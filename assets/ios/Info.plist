@@ -4,7 +4,7 @@
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleExecutable</key><string>Sone</string>
-  <key>CFBundleIdentifier</key><string>dev.harmont.sone</string>
+  <key>CFBundleIdentifier</key><string>com.markovejnovic.sone</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>Sone</string>
   <key>CFBundleDisplayName</key><string>Sone</string>

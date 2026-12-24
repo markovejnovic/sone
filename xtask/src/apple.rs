@@ -142,6 +142,7 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
     ))?;
     info.extend(dictionary(icons)?);
     let version = env!("CARGO_PKG_VERSION");
+    let version = version.strip_suffix(".0").unwrap_or(version);
     let number = env::var("SONE_BUILD")
         .ok()
         .filter(|v| !v.is_empty())

@@ -3,16 +3,17 @@ plugins {
 }
 
 android {
-    namespace 'dev.harmont.sone'
+    namespace 'com.markovejnovic.sone'
     compileSdk 36
     ndkVersion '29.0.14206865'
 
     defaultConfig {
-        applicationId 'dev.harmont.sone'
+        applicationId 'com.markovejnovic.sone'
         minSdk 26
         targetSdk 36
         versionCode 1
-        versionName = (file('../Cargo.toml').text =~ /(?m)^version = "([^"]+)"/)[0][1]
+        def version = (file('../Cargo.toml').text =~ /(?m)^version = "([^"]+)"/)[0][1]
+        versionName = version.replaceFirst(/\.0$/, '')
         manifestPlaceholders = [appName: 'Sone']
         ndk { abiFilters 'arm64-v8a' }
     }
