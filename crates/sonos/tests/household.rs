@@ -14,8 +14,8 @@ use fake_player::{FakeHousehold, Options, STUDIO_LOFT};
 use rstest::rstest;
 use sone_sonos::{
     Command, Config, ControlKey, Events, Fault, Household, HouseholdState, MembershipChange, Model,
-    Phase, PlayerId, Reach, RoomId, Source, Target, TransportState, TvInput, Update, Volume,
-    VolumeChange, VolumeStep, Writes,
+    Phase, PlayerId, Reach, Refusal, RoomId, Source, Surrounds, Target, TransportState, TvInput,
+    Update, UpnpCode, Volume, VolumeChange, VolumeStep, Writes,
 };
 
 const STUDIO_LOFT_ID: &str = "RINCON_02AABBCC311101400";
@@ -191,7 +191,7 @@ fn capabilities(state: &HouseholdState) -> Capabilities {
         .collect()
 }
 
-#[test]
+#[rstest]
 fn reaches_ready_with_three_rooms_and_their_makeup() {
     let mut run = Run::start(
         Writes::Live,
@@ -238,7 +238,13 @@ fn reaches_ready_with_three_rooms_and_their_makeup() {
         capabilities(state) == full
     });
     let studio_loft = state.room(&room(STUDIO_LOFT_ID)).unwrap();
-    assert_eq!(studio_loft.makeup.surrounds, Some((Model::Play1, 2)));
+    assert_eq!(
+        studio_loft.makeup.surrounds,
+        Some(Surrounds {
+            model: Model::Play1,
+            count: 2
+        })
+    );
     assert_eq!(studio_loft.reach, Reach::Ok);
     assert_eq!(
         studio_loft.rendering.as_ref().unwrap().volume,
@@ -275,7 +281,7 @@ fn reaches_ready_with_three_rooms_and_their_makeup() {
     run.live();
 }
 
-#[test]
+#[rstest]
 fn the_rooms_are_published_before_ready() {
     let mut run = Run::start(Writes::Live, Options::default());
     run.ready();
@@ -336,7 +342,7 @@ fn ready_waits_for_the_drawn_descriptions(#[case] delay: Duration, #[case] first
     });
 }
 
-#[test]
+#[rstest]
 fn a_volume_drag_costs_at_most_21_requests_and_ends_on_the_final_value() {
     const MOVE_EVERY: Duration = Duration::from_millis(10);
     const FLOOR_MS: u128 = 50;
@@ -406,13 +412,19 @@ fn a_soap_fault_reaches_the_ui(
                 _ => None,
             },
         );
-    assert_eq!((faulted, fault), (control.clone(), Fault::Refused { code }));
+    assert_eq!(
+        (faulted, fault),
+        (
+            control.clone(),
+            Fault::Refused(Refusal::Upnp(UpnpCode(code)))
+        )
+    );
     run.wait_for_state(Duration::from_secs(1), "the control to be idle", |state| {
         !state.busy.contains(&control)
     });
 }
 
-#[test]
+#[rstest]
 fn a_join_the_topology_never_shows_times_out() {
     let mut run = Run::start(Writes::Live, Options::default());
     run.ready();
@@ -463,7 +475,7 @@ fn a_join_the_topology_never_shows_times_out() {
     );
 }
 
-#[test]
+#[rstest]
 fn without_notifies_events_fall_back_to_polling() {
     let mut run = Run::start(Writes::Live, Options::default());
     run.ready();
@@ -490,7 +502,7 @@ fn without_notifies_events_fall_back_to_polling() {
     );
 }
 
-#[test]
+#[rstest]
 fn dropping_the_household_unsubscribes_every_sid() {
     let mut run = Run::start(
         Writes::Live,
@@ -527,7 +539,7 @@ fn dropping_the_household_unsubscribes_every_sid() {
     );
 }
 
-#[test]
+#[rstest]
 fn a_gena_request_that_never_ends_does_not_hold_up_shutdown() {
     const DRIP_EVERY: Duration = Duration::from_millis(250);
     let mut run = Run::start(
@@ -563,7 +575,7 @@ fn a_gena_request_that_never_ends_does_not_hold_up_shutdown() {
     );
 }
 
-#[test]
+#[rstest]
 fn dry_run_sends_no_write_request() {
     let mut run = Run::start(
         Writes::DryRun,

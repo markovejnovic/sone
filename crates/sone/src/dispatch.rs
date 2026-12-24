@@ -99,19 +99,19 @@ pub fn on_notice(notice: &Notice, state: &HouseholdState, ui: &mut UiState, now:
     ui.say(message, now.instant);
 }
 
-fn paused_all(paused: &[String], skipped: &[String], state: &HouseholdState) -> String {
-    let tv = skipped.iter().any(|name| {
-        state
-            .rooms
-            .iter()
-            .filter(|room| room.name == *name)
-            .filter_map(|room| state.group_of(&room.id)?.transport.as_ref())
-            .any(|transport| matches!(transport.source, Source::Tv(_)))
-    });
+fn paused_all(paused: &[RoomId], skipped: &[RoomId], state: &HouseholdState) -> String {
+    let tv = skipped
+        .iter()
+        .filter_map(|room| state.group_of(room)?.transport.as_ref())
+        .any(|transport| matches!(transport.source, Source::Tv(_)));
     let unpaused = if tv {
         "TV can’t be paused".to_owned()
     } else {
-        format!("{} can’t be paused", skipped.join(", "))
+        let names: Vec<&str> = skipped
+            .iter()
+            .filter_map(|room| Some(state.room(room)?.name.as_str()))
+            .collect();
+        format!("{} can’t be paused", names.join(", "))
     };
     match (paused.len(), skipped.is_empty()) {
         (0, true) => "Nothing is playing".to_owned(),
@@ -733,8 +733,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::two_paused(vec!["Bedroom", "Kitchen"], vec![], "Paused 2 rooms")]
-    #[case::tv_skipped(vec!["Bedroom", "Kitchen"], vec!["Living Room"], "Paused 2 rooms, TV can’t be paused")]
+    #[case::two_paused(vec![BEDROOM, KITCHEN], vec![], "Paused 2 rooms")]
+    #[case::tv_skipped(vec![BEDROOM, KITCHEN], vec![LIVING_ROOM], "Paused 2 rooms, TV can’t be paused")]
     #[case::nothing(vec![], vec![], "Nothing is playing")]
     fn pause_all_reports_what_it_did(
         #[case] paused: Vec<&str>,
@@ -744,8 +744,8 @@ mod tests {
         let at = now();
         let mut ui = ui(LIVING_ROOM, &at);
         let notice = Notice::PausedAll {
-            paused: paused.into_iter().map(str::to_owned).collect(),
-            skipped: skipped.into_iter().map(str::to_owned).collect(),
+            paused: paused.into_iter().map(id).collect(),
+            skipped: skipped.into_iter().map(id).collect(),
         };
         on_notice(&notice, &household(), &mut ui, &at);
         assert_eq!(ui.message(at.instant).map(AsRef::as_ref), Some(message));

@@ -7,8 +7,8 @@ use jiff::tz::TimeZone;
 use sone_kit::vm::{Page, Vm};
 use sone_sonos::{
     Actions, Events, Group, GroupId, HomeTheatre, HouseholdState, Level, Makeup, Model, Overlay,
-    Phase, PlayMode, PlayerId, Reach, Rendering, Room, RoomId, Source, SubSettings, Tone, Track,
-    Transport, TransportState, TvInput, ValidModes, Volume,
+    Phase, PlayMode, PlayerId, Reach, Rendering, Room, RoomId, Source, SubSettings, Surrounds,
+    Tone, Track, Transport, TransportState, TvInput, ValidModes, Volume,
 };
 use strum::{EnumString, VariantNames};
 
@@ -109,7 +109,10 @@ pub fn household() -> HouseholdState {
     let playbar = Makeup {
         main: Model::Playbar,
         pair: false,
-        surrounds: Some((Model::Play1, 2)),
+        surrounds: Some(Surrounds {
+            model: Model::Play1,
+            count: 2,
+        }),
         sub: false,
     };
     let one_sl = Makeup {

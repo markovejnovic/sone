@@ -108,7 +108,7 @@ mod tests {
         assert_eq!(watch.route(addr(15), &later), verdict);
     }
 
-    #[test]
+    #[rstest]
     fn a_new_target_sets_a_new_baseline() {
         let mut watch = Watch::default();
         watch.route(addr(15), &Ok(ON_A));
@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(watch.route(addr(13), &Ok(ON_A)), Route::Same);
     }
 
-    #[test]
+    #[rstest]
     fn route_checks_come_every_thirty_seconds() {
         let start = Instant::now();
         let mut watch = Watch::default();

@@ -1,12 +1,18 @@
 use std::net::SocketAddrV4;
 
 use log::warn;
+use nutype::nutype;
 use roxmltree::Node;
 use url::{Host, Url};
 
 use crate::model::{GroupId, PlayerId, RoomId};
 
-const UPNP_PORT: u16 = 1400;
+/// The port every player listens on.
+pub const UPNP_PORT: u16 = 1400;
+
+/// A player's firmware version, which its model is remembered under.
+#[nutype(derive(Clone, Debug, PartialEq, Eq, Hash))]
+pub struct Software(String);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Topology {
@@ -19,8 +25,7 @@ pub struct Topology {
 pub struct Player {
     pub id: PlayerId,
     pub addr: SocketAddrV4,
-    pub software: String,
-    pub satellite: bool,
+    pub software: Software,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +84,10 @@ pub fn parse(xml: &str) -> Result<Topology, TopologyError> {
 }
 
 fn parse_group(group: Node<'_, '_>, topology: &mut Topology) {
-    let id = GroupId::new(group.attribute("ID").unwrap_or_default());
+    let Some(id) = group.attribute("ID").map(GroupId::new) else {
+        warn!("skipping a zone group without an ID");
+        return;
+    };
     let Some(coordinator) = group
         .attribute("Coordinator")
         .and_then(|id| PlayerId::try_new(id).ok())
@@ -92,14 +100,14 @@ fn parse_group(group: Node<'_, '_>, topology: &mut Topology) {
         .children()
         .filter(|node| node.has_tag_name("ZoneGroupMember"))
     {
-        let Some(visible) = player(member, false) else {
+        let Some(visible) = player(member) else {
             continue;
         };
         let satellites: Vec<(Player, bool)> = member
             .children()
             .filter(|node| node.has_tag_name("Satellite"))
             .filter_map(|satellite| {
-                let player = player(satellite, true)?;
+                let player = player(satellite)?;
                 let surround = is_surround(&player.id, [member, satellite]);
                 Some((player, surround))
             })
@@ -132,7 +140,7 @@ fn parse_group(group: Node<'_, '_>, topology: &mut Topology) {
     topology.rooms.extend(rooms);
 }
 
-fn player(node: Node<'_, '_>, satellite: bool) -> Option<Player> {
+fn player(node: Node<'_, '_>) -> Option<Player> {
     let uuid = node.attribute("UUID").unwrap_or_default();
     let Ok(id) = PlayerId::try_new(uuid) else {
         warn!("skipping a topology member with UUID {uuid:?}");
@@ -143,16 +151,8 @@ fn player(node: Node<'_, '_>, satellite: bool) -> Option<Player> {
         warn!("skipping {id}: unusable Location {location:?}");
         return None;
     };
-    let software = node
-        .attribute("SoftwareVersion")
-        .unwrap_or_default()
-        .to_owned();
-    Some(Player {
-        id,
-        addr,
-        software,
-        satellite,
-    })
+    let software = Software::new(node.attribute("SoftwareVersion").unwrap_or_default());
+    Some(Player { id, addr, software })
 }
 
 fn is_surround<'a, 'input: 'a>(
@@ -210,6 +210,7 @@ pub fn location_addr(location: &str) -> Option<SocketAddrV4> {
 #[cfg(test)]
 mod tests {
     use rstest::{fixture, rstest};
+    use ureq::http::StatusCode;
 
     use super::*;
     use crate::wire::soap;
@@ -330,11 +331,11 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn the_soap_envelope_unescapes_to_the_same_topology() {
         let raw = fixture_text("zgs_raw.xml");
         let envelope = raw.lines().next().unwrap();
-        let args = soap::parse_response(200, envelope, "GetZoneGroupState").unwrap();
+        let args = soap::parse_response(StatusCode::OK, envelope, "GetZoneGroupState").unwrap();
         let unescaped = parse(&fixture_text("zgs.xml")).unwrap();
         assert_eq!(
             parse(args.get("ZoneGroupState").unwrap()).unwrap(),
@@ -342,7 +343,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn member_order_does_not_matter() {
         let member = |id: &str, invisible: &str| {
             format!(
@@ -363,7 +364,7 @@ mod tests {
         assert_eq!(parse(&document([right, left])).unwrap(), from_left);
     }
 
-    #[test]
+    #[rstest]
     fn satellite_order_does_not_matter() {
         let satellite = |id: &str, channel: &str| {
             format!(
@@ -381,7 +382,7 @@ mod tests {
         assert_eq!(parse(&document([right, left])).unwrap(), from_host);
     }
 
-    #[test]
+    #[rstest]
     fn addresses_keep_their_port() {
         let xml = r#"<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="RINCON_A1" ID="RINCON_A1:1"><ZoneGroupMember UUID="RINCON_A1" Location="http://127.0.0.1:41234/xml/device_description.xml" ZoneName="Test"/></ZoneGroup></ZoneGroups></ZoneGroupState>"#;
         assert_eq!(

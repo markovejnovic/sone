@@ -3,8 +3,10 @@ use std::net::SocketAddrV4;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use derive_more::Display;
+use strum::IntoStaticStr;
 use ureq::config::AutoHeaderValue;
-use ureq::http::{self, HeaderMap};
+use ureq::http::{self, HeaderMap, StatusCode};
 use ureq::{Agent, AsSendBody, Timeout};
 
 pub const MAX_BYTES: usize = 1 << 20;
@@ -22,6 +24,16 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
         .build()
         .new_agent()
 });
+
+#[derive(Clone, Copy, Debug, Display, PartialEq, Eq, Hash, IntoStaticStr)]
+#[display("{}", self.into_str())]
+#[strum(serialize_all = "UPPERCASE", const_into_str)]
+pub enum Method {
+    Get,
+    Post,
+    Subscribe,
+    Unsubscribe,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timeouts {
@@ -74,7 +86,7 @@ impl From<ureq::Error> for HttpError {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Response {
-    pub status: u16,
+    pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: String,
 }
@@ -85,17 +97,39 @@ impl Response {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Request<'a> {
+    pub method: Method,
+    pub path: &'a str,
+    pub headers: &'a [(&'a str, &'a str)],
+    pub body: &'a str,
+}
+
+impl Request<'static> {
+    pub const fn get(path: &'static str) -> Self {
+        Self {
+            method: Method::Get,
+            path,
+            headers: &[],
+            body: "",
+        }
+    }
+}
+
 pub fn send(
     addr: SocketAddrV4,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: &str,
+    request: Request<'_>,
     timeouts: Timeouts,
 ) -> Result<Response, HttpError> {
+    let Request {
+        method,
+        path,
+        headers,
+        body,
+    } = request;
     let request = headers.iter().fold(
         http::Request::builder()
-            .method(method)
+            .method(method.into_str())
             .uri(format!("http://{addr}{path}")),
         |request, (name, value)| request.header(*name, *value),
     );
@@ -119,7 +153,7 @@ fn run(
         .build();
     let (head, mut body) = AGENT.run(request)?.into_parts();
     Ok(Response {
-        status: head.status.as_u16(),
+        status: head.status,
         headers: head.headers,
         body: body
             .with_config()
@@ -172,7 +206,7 @@ mod tests {
 
     fn get(raw: impl Into<Vec<u8>>) -> Result<Response, HttpError> {
         let (addr, server) = answering(raw.into(), "\r\n\r\n", Duration::ZERO);
-        let response = send(addr, "GET", "/", &[], "", Timeouts::DEFAULT);
+        let response = send(addr, Request::get("/"), Timeouts::DEFAULT);
         server.join().unwrap();
         response
     }
@@ -206,7 +240,7 @@ mod tests {
         let response = get(raw).unwrap();
         assert_eq!(
             (
-                response.status,
+                response.status.as_u16(),
                 response.header("sid"),
                 response.body.as_str()
             ),
@@ -222,23 +256,25 @@ mod tests {
         assert!(matches!(get(raw), Err(HttpError::Malformed(_))));
     }
 
-    #[test]
+    #[rstest]
     fn an_oversized_response_is_refused() {
         let mut raw = b"HTTP/1.1 200 OK\r\n\r\n".to_vec();
         raw.resize(raw.len() + MAX_BYTES + 1, b'a');
         assert!(matches!(get(raw), Err(HttpError::TooLarge)));
     }
 
-    #[test]
+    #[rstest]
     fn reads_a_sized_response_from_a_peer_that_does_not_close() {
         let raw = b"HTTP/1.1 200 OK\r\nCONTENT-LENGTH: 5\r\n\r\nhello".to_vec();
         let (addr, server) = answering(raw, "body", Duration::from_millis(500));
         let response = send(
             addr,
-            "SUBSCRIBE",
-            "/x",
-            &[("SOAPACTION", "\"a#b\"")],
-            "body",
+            Request {
+                method: Method::Subscribe,
+                path: "/x",
+                headers: &[("SOAPACTION", "\"a#b\"")],
+                body: "body",
+            },
             Timeouts::DEFAULT,
         )
         .unwrap();
@@ -259,15 +295,12 @@ mod tests {
         }
     }
 
-    #[test]
+    #[rstest]
     fn a_silent_peer_times_out() {
         let (addr, server) = answering(Vec::new(), "\r\n\r\n", Duration::from_millis(600));
         let answer = send(
             addr,
-            "GET",
-            "/",
-            &[],
-            "",
+            Request::get("/"),
             Timeouts {
                 io: Duration::from_millis(200),
                 ..Timeouts::DEFAULT
@@ -277,17 +310,14 @@ mod tests {
         server.join().unwrap();
     }
 
-    #[test]
+    #[rstest]
     fn an_unplugged_player_is_a_connect_error_within_the_connect_timeout() {
         const NOBODY: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 1400);
         let connect = Duration::from_millis(200);
         let started = Instant::now();
         let answer = send(
             NOBODY,
-            "GET",
-            "/",
-            &[],
-            "",
+            Request::get("/"),
             Timeouts {
                 connect,
                 ..Timeouts::DEFAULT
@@ -297,12 +327,12 @@ mod tests {
         assert!(started.elapsed() < connect * 3, "{:?}", started.elapsed());
     }
 
-    #[test]
+    #[rstest]
     fn a_refused_connection_is_a_connect_error() {
         let (listener, addr) = listen();
         drop(listener);
         assert!(matches!(
-            send(addr, "GET", "/", &[], "", Timeouts::DEFAULT),
+            send(addr, Request::get("/"), Timeouts::DEFAULT),
             Err(HttpError::Connect(_))
         ));
     }

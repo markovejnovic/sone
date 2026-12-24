@@ -10,7 +10,6 @@ mod reach;
 mod state;
 mod subscriptions;
 mod watch;
-mod writes;
 
 use std::net::SocketAddrV4;
 use std::sync::Arc;

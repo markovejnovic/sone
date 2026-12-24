@@ -87,8 +87,8 @@ pub const fn art(main: &Model, pair: bool) -> Art {
         (Model::Play1, true) => Art::Play1Pair,
         (Model::Playbar, _) => Art::Playbar,
         (Model::Sub, _) => Art::Sub,
-        (Model::Other { .. }, false) => Art::Generic,
-        (Model::Other { .. }, true) => Art::GenericPair,
+        (Model::Other { .. } | Model::Unknown, false) => Art::Generic,
+        (Model::Other { .. } | Model::Unknown, true) => Art::GenericPair,
     }
 }
 
@@ -686,6 +686,7 @@ pub mod tests {
     #[case::play1(Model::Play1, Art::Play1)]
     #[case::sub(Model::Sub, Art::Sub)]
     #[case::other(era_100(), Art::Generic)]
+    #[case::unknown(Model::Unknown, Art::Generic)]
     fn art_follows_the_model(#[case] model: Model, #[case] expected: Art) {
         assert_eq!(art(&model, false), expected);
     }

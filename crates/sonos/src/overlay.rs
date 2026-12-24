@@ -60,7 +60,7 @@ impl Overlay {
             Some(entry) if busy.contains(key) || now < entry.quiet_until => {
                 T::try_from(entry.value).unwrap_or(confirmed)
             }
-            _ => confirmed,
+            Some(_) | None => confirmed,
         }
     }
 
@@ -148,7 +148,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn a_busy_entry_past_quiet_offers_no_deadline_after_expire() {
         let start = Instant::now();
         let mut overlay = Overlay::default();
@@ -214,7 +214,7 @@ mod tests {
                 }
                 let expected = match held {
                     Some((v, at)) if busy.contains(&key()) || now < at + Overlay::QUIET => volume(v),
-                    _ => confirmed,
+                    Some(_) | None => confirmed,
                 };
                 prop_assert_eq!(overlay.shown(&key(), confirmed, &busy, now), expected);
                 if let Some(deadline) = overlay.next_deadline() {

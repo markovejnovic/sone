@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use ureq::http::StatusCode;
+
 use crate::model::{HouseholdState, Level, PlayMode, RoomId, Tone, Volume, VolumeStep};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,11 +113,12 @@ pub enum SleepSet {
     Off,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// How closely the window is watched, least first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Activity {
-    Key,
-    Visible,
     Hidden,
+    Visible,
+    Key,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,16 +135,33 @@ pub enum Update {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fault {
     Unreachable,
-    Refused { code: u16 },
+    Refused(Refusal),
     TimedOut,
     NotApplied,
+}
+
+/// Why a player said no.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Refusal {
+    Upnp(UpnpCode),
+    /// The answer named no `UPnP` error.
+    Http(StatusCode),
+}
+
+/// The `errorCode` of a `UPnP` fault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UpnpCode(pub u16);
+
+impl UpnpCode {
+    /// A player answers this to a question about hardware it does not have.
+    pub const INVALID_ARGS: Self = Self(402);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
     PausedAll {
-        paused: Vec<String>,
-        skipped: Vec<String>,
+        paused: Vec<RoomId>,
+        skipped: Vec<RoomId>,
     },
     Grouped {
         rooms: usize,

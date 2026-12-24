@@ -94,7 +94,7 @@ fn moving_to_another_household_replaces_the_rooms(
     });
 }
 
-#[test]
+#[rstest]
 fn waking_from_sleep_resubscribes_and_rereads() {
     let clock = Arc::new(ClockShift::default());
     let mut run = Run::start_with(
@@ -129,7 +129,7 @@ fn waking_from_sleep_resubscribes_and_rereads() {
     });
 }
 
-#[test]
+#[rstest]
 fn a_wake_drained_mid_turn_looks_for_the_household() {
     const BURST: usize = 50_000;
     let clock = Arc::new(ClockShift::default());
@@ -154,7 +154,7 @@ fn a_wake_drained_mid_turn_looks_for_the_household() {
     run.wait_for_state(Duration::from_secs(5), "a search", |state| state.searching);
 }
 
-#[test]
+#[rstest]
 fn a_lost_household_is_searched_for_and_reported_missing() {
     let mut run = Run::start(
         Writes::Live,
@@ -334,7 +334,7 @@ fn a_dead_topology_host_hands_over_to_a_room_that_answers(#[case] notify: bool) 
     );
 }
 
-#[test]
+#[rstest]
 fn subscriptions_refused_with_412_back_off() {
     let mut run = Run::start(
         Writes::Live,
@@ -355,7 +355,7 @@ fn subscriptions_refused_with_412_back_off() {
     );
 }
 
-#[test]
+#[rstest]
 fn an_unreachable_room_gets_only_probes() {
     let mut run = Run::start(
         Writes::Live,
@@ -405,7 +405,7 @@ fn an_unreachable_room_gets_only_probes() {
     );
 }
 
-#[test]
+#[rstest]
 fn a_hidden_window_pauses_the_probes() {
     let mut run = Run::start(
         Writes::Live,
@@ -534,7 +534,7 @@ fn bulk_grouping_reports_what_the_topology_shows(
     assert_eq!((run.fake.writes().len(), not_applied), (joins, joins));
 }
 
-#[test]
+#[rstest]
 fn polling_follows_the_track_of_what_plays() {
     let mut run = Run::start(Writes::Live, Options::default());
     run.ready();

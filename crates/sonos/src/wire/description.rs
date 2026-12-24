@@ -6,7 +6,6 @@ pub const PATH: &str = "/xml/device_description.xml";
 pub struct Description {
     pub id: PlayerId,
     pub model: Model,
-    pub software: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -33,7 +32,6 @@ pub fn parse(xml: &str) -> Result<Description, DescriptionError> {
     Ok(Description {
         id,
         model: Model::from_description(field("modelNumber"), field("displayName")),
-        software: field("softwareVersion").to_owned(),
     })
 }
 
@@ -45,31 +43,25 @@ mod tests {
     use crate::wire::tests::fixture_text;
 
     #[rstest]
-    #[case::playbar("dd_11.xml", "RINCON_02AABBCC311101400", Model::Playbar, "86.12-00001")]
-    #[case::play1_right_rear("dd_12.xml", "RINCON_02AABBCC321201400", Model::Play1, "86.12-00001")]
-    #[case::one_sl("dd_13.xml", "RINCON_02AABBCC211301400", Model::OneSl, "98.1-00002")]
-    #[case::sub("dd_14.xml", "RINCON_02AABBCC131401400", Model::Sub, "86.12-00001")]
-    #[case::five_left("dd_15.xml", "RINCON_02AABBCC111501400", Model::Five, "98.1-00002")]
-    #[case::five_right("dd_16.xml", "RINCON_02AABBCC121601400", Model::Five, "98.1-00002")]
-    #[case::play1_left_rear("dd_17.xml", "RINCON_02AABBCC331701400", Model::Play1, "86.12-00001")]
-    fn descriptions_name_the_model(
-        #[case] file: &str,
-        #[case] id: &str,
-        #[case] model: Model,
-        #[case] software: &str,
-    ) {
+    #[case::playbar("dd_11.xml", "RINCON_02AABBCC311101400", Model::Playbar)]
+    #[case::play1_right_rear("dd_12.xml", "RINCON_02AABBCC321201400", Model::Play1)]
+    #[case::one_sl("dd_13.xml", "RINCON_02AABBCC211301400", Model::OneSl)]
+    #[case::sub("dd_14.xml", "RINCON_02AABBCC131401400", Model::Sub)]
+    #[case::five_left("dd_15.xml", "RINCON_02AABBCC111501400", Model::Five)]
+    #[case::five_right("dd_16.xml", "RINCON_02AABBCC121601400", Model::Five)]
+    #[case::play1_left_rear("dd_17.xml", "RINCON_02AABBCC331701400", Model::Play1)]
+    fn descriptions_name_the_model(#[case] file: &str, #[case] id: &str, #[case] model: Model) {
         let description = parse(&fixture_text(&format!("device_description/{file}"))).unwrap();
         assert_eq!(
             description,
             Description {
                 id: PlayerId::try_new(id).unwrap(),
-                model,
-                software: software.to_owned()
+                model
             }
         );
     }
 
-    #[test]
+    #[rstest]
     fn an_unknown_model_keeps_its_names() {
         let xml = "<root><device><UDN>uuid:RINCON_A1</UDN><modelNumber>S38</modelNumber><displayName>Era 100</displayName></device></root>";
         assert_eq!(

@@ -6,7 +6,7 @@ use crate::model::{
     GroupId, HomeTheatre, Level, Rendering, RoomId, SleepTimer, Source, SubSettings, Track,
     Transport, Volume,
 };
-use crate::plan::{balance, classify_source, derived_valid_modes};
+use crate::plan::{Stereo, classify_source, derived_valid_modes};
 use crate::wire::actions::{self, Action, Channel, EqType};
 use crate::wire::didl::{self, Didl};
 use crate::wire::lastchange::{RenderingChange, TransportChange};
@@ -35,20 +35,24 @@ impl<C: Default> Awaiting<C> {
     }
 }
 
+/// The report is older than the last write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stale;
+
 fn take<T: Copy + PartialEq>(
     known: &mut Option<T>,
     awaited: &mut Option<T>,
     reported: Option<T>,
-) -> bool {
+) -> Result<(), Stale> {
     let Some(value) = reported else {
-        return true;
+        return Ok(());
     };
     if awaited.is_some_and(|wrote| wrote != value) {
-        return false;
+        return Err(Stale);
     }
     *awaited = None;
     *known = Some(value);
-    true
+    Ok(())
 }
 
 macro_rules! rendering_fields {
@@ -92,7 +96,7 @@ impl RoomEntry {
         let mut stale = false;
         macro_rules! absorb {
             ($field:ident) => {
-                stale |= !take(&mut known.$field, &mut awaited.$field, change.$field);
+                stale |= take(&mut known.$field, &mut awaited.$field, change.$field).is_err();
             };
         }
         rendering_fields!(absorb);
@@ -130,7 +134,7 @@ impl RoomEntry {
                 known
                     .volume_lf
                     .zip(known.volume_rf)
-                    .map(|(lf, rf)| balance(lf, rf))
+                    .map(|(left, right)| Stereo { left, right }.balance())
             } else {
                 None
             },
@@ -193,7 +197,7 @@ impl GroupEntry {
 
     pub fn report_volume(&mut self, volume: Volume, now: Instant) {
         let awaited = &mut self.awaiting.at(now).volume;
-        if !take(&mut self.volume, awaited, Some(volume)) {
+        if take(&mut self.volume, awaited, Some(volume)).is_err() {
             debug!(
                 "{}: dropping group volume {volume:?}, older than the last write",
                 self.coordinator
@@ -203,7 +207,7 @@ impl GroupEntry {
 
     pub fn report_mute(&mut self, mute: bool, now: Instant) {
         let awaited = &mut self.awaiting.at(now).mute;
-        if !take(&mut self.mute, awaited, Some(mute)) {
+        if take(&mut self.mute, awaited, Some(mute)).is_err() {
             debug!(
                 "{}: dropping group mute {mute}, older than the last write",
                 self.coordinator
@@ -297,6 +301,14 @@ pub enum RoomRead {
 }
 
 impl RoomRead {
+    pub const ESSENTIAL: [Self; 5] = [
+        Self::Volume(Channel::Master),
+        Self::Mute,
+        Self::Bass,
+        Self::Treble,
+        Self::Loudness,
+    ];
+
     pub fn action(self) -> Action {
         match self {
             Self::Volume(channel) => actions::get_volume(channel),
@@ -323,16 +335,6 @@ impl RoomRead {
         }
         change
     }
-}
-
-impl RoomRead {
-    pub const ESSENTIAL: [Self; 5] = [
-        Self::Volume(Channel::Master),
-        Self::Mute,
-        Self::Bass,
-        Self::Treble,
-        Self::Loudness,
-    ];
 }
 
 pub fn room_extras(topo: &RoomTopology) -> Vec<RoomRead> {
@@ -384,12 +386,9 @@ impl GroupRead {
 
     pub const EXTRAS: [Self; 3] = [Self::TransportSettings, Self::Crossfade, Self::Sleep];
 
-    pub const TRANSPORT: [Self; 4] = [
-        Self::TransportInfo,
-        Self::TransportActions,
-        Self::MediaInfo,
-        Self::PositionInfo,
-    ];
+    /// What a changed transport state leaves out of date.
+    pub const AFTER_A_MOVE: [Self; 3] =
+        [Self::TransportActions, Self::MediaInfo, Self::PositionInfo];
 
     pub fn action(self) -> Action {
         match self {

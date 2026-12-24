@@ -49,7 +49,12 @@ pub enum Model {
     Playbar,
     Play1,
     Sub,
-    Other { number: String, name: String },
+    Other {
+        number: String,
+        name: String,
+    },
+    /// The player has not described itself yet.
+    Unknown,
 }
 
 impl Model {
@@ -77,6 +82,7 @@ impl Model {
             Self::Play1 => "Play:1",
             Self::Sub => "Sub",
             Self::Other { name, .. } => name,
+            Self::Unknown => "Speaker",
         }
     }
 }
@@ -148,13 +154,6 @@ pub struct Room {
     pub rendering: Option<Rendering>,
 }
 
-impl Room {
-    #[must_use]
-    pub fn cmp_by_name(&self, other: &Self) -> std::cmp::Ordering {
-        crate::plan::by_name((&self.name, &self.id), (&other.name, &other.id))
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     Ok,
@@ -165,8 +164,14 @@ pub enum Reach {
 pub struct Makeup {
     pub main: Model,
     pub pair: bool,
-    pub surrounds: Option<(Model, u8)>,
+    pub surrounds: Option<Surrounds>,
     pub sub: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Surrounds {
+    pub model: Model,
+    pub count: usize,
 }
 
 impl Makeup {
@@ -310,5 +315,4 @@ pub enum TvInput {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SleepTimer {
     pub ends_at: SystemTime,
-    pub generation: u32,
 }

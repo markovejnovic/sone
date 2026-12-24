@@ -3,21 +3,25 @@ use std::time::Duration;
 use strum::IntoStaticStr;
 
 use super::services::Service;
-use crate::model::{Level, PlayMode, PlayerId, Repeat, Tone, Volume, VolumeStep};
+use crate::model::{Level, PlayMode, PlayerId, Tone, Volume, VolumeStep};
 use crate::plan::{TransportAction, format_sleep};
+
+/// Whether an action changes anything on the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Access {
+    Read,
+    Write,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Action {
     pub service: Service,
+    pub access: Access,
     pub name: &'static str,
     pub args: Vec<(&'static str, String)>,
 }
 
 impl Action {
-    pub fn is_read(&self) -> bool {
-        self.name.starts_with("Get")
-    }
-
     pub fn summary(&self) -> String {
         self.args
             .iter()
@@ -57,26 +61,26 @@ pub enum EqType {
     SubGain,
 }
 
-fn action(service: Service, name: &'static str, extra: Vec<(&'static str, String)>) -> Action {
+type Arguments = Vec<(&'static str, String)>;
+
+fn read(service: Service, name: &'static str, extra: Arguments) -> Action {
+    on_instance(service, Access::Read, name, extra)
+}
+
+fn write(service: Service, name: &'static str, extra: Arguments) -> Action {
+    on_instance(service, Access::Write, name, extra)
+}
+
+/// Players hold one instance of each service, `0`.
+fn on_instance(service: Service, access: Access, name: &'static str, extra: Arguments) -> Action {
     let mut args = vec![("InstanceID", "0".to_owned())];
     args.extend(extra);
     Action {
         service,
+        access,
         name,
         args,
     }
-}
-
-fn rc(name: &'static str, extra: Vec<(&'static str, String)>) -> Action {
-    action(Service::RenderingControl, name, extra)
-}
-
-fn avt(name: &'static str, extra: Vec<(&'static str, String)>) -> Action {
-    action(Service::AvTransport, name, extra)
-}
-
-fn grc(name: &'static str, extra: Vec<(&'static str, String)>) -> Action {
-    action(Service::GroupRenderingControl, name, extra)
 }
 
 fn flag(on: bool) -> String {
@@ -90,73 +94,99 @@ fn channel(channel: Channel) -> (&'static str, String) {
 pub const fn get_zone_group_state() -> Action {
     Action {
         service: Service::ZoneGroupTopology,
+        access: Access::Read,
         name: "GetZoneGroupState",
         args: Vec::new(),
     }
 }
 
 pub fn get_volume(on: Channel) -> Action {
-    rc("GetVolume", vec![channel(on)])
+    read(Service::RenderingControl, "GetVolume", vec![channel(on)])
 }
 
 pub fn set_volume(on: Channel, volume: Volume) -> Action {
-    rc(
+    write(
+        Service::RenderingControl,
         "SetVolume",
         vec![channel(on), ("DesiredVolume", volume.to_string())],
     )
 }
 
 pub fn set_relative_volume(by: VolumeStep) -> Action {
-    rc(
+    write(
+        Service::RenderingControl,
         "SetRelativeVolume",
         vec![channel(Channel::Master), ("Adjustment", by.0.to_string())],
     )
 }
 
 pub fn get_mute() -> Action {
-    rc("GetMute", vec![channel(Channel::Master)])
+    read(
+        Service::RenderingControl,
+        "GetMute",
+        vec![channel(Channel::Master)],
+    )
 }
 
 pub fn set_mute(on: bool) -> Action {
-    rc(
+    write(
+        Service::RenderingControl,
         "SetMute",
         vec![channel(Channel::Master), ("DesiredMute", flag(on))],
     )
 }
 
 pub fn get_bass() -> Action {
-    rc("GetBass", Vec::new())
+    read(Service::RenderingControl, "GetBass", Vec::new())
 }
 
 pub fn set_bass(bass: Tone) -> Action {
-    rc("SetBass", vec![("DesiredBass", bass.to_string())])
+    write(
+        Service::RenderingControl,
+        "SetBass",
+        vec![("DesiredBass", bass.to_string())],
+    )
 }
 
 pub fn get_treble() -> Action {
-    rc("GetTreble", Vec::new())
+    read(Service::RenderingControl, "GetTreble", Vec::new())
 }
 
 pub fn set_treble(treble: Tone) -> Action {
-    rc("SetTreble", vec![("DesiredTreble", treble.to_string())])
+    write(
+        Service::RenderingControl,
+        "SetTreble",
+        vec![("DesiredTreble", treble.to_string())],
+    )
 }
 
 pub fn get_loudness() -> Action {
-    rc("GetLoudness", vec![channel(Channel::Master)])
+    read(
+        Service::RenderingControl,
+        "GetLoudness",
+        vec![channel(Channel::Master)],
+    )
 }
 
 pub fn set_loudness(on: bool) -> Action {
-    rc(
+    write(
+        Service::RenderingControl,
         "SetLoudness",
         vec![channel(Channel::Master), ("DesiredLoudness", flag(on))],
     )
 }
 
 pub fn get_eq(eq: EqType) -> Action {
-    rc("GetEQ", vec![("EQType", eq.into_str().to_owned())])
+    read(
+        Service::RenderingControl,
+        "GetEQ",
+        vec![("EQType", eq.into_str().to_owned())],
+    )
 }
 
 pub fn set_eq_flag(eq: EqType, on: bool) -> Action {
-    rc(
+    write(
+        Service::RenderingControl,
         "SetEQ",
         vec![
             ("EQType", eq.into_str().to_owned()),
@@ -166,7 +196,8 @@ pub fn set_eq_flag(eq: EqType, on: bool) -> Action {
 }
 
 pub fn set_eq_level(eq: EqType, level: Level) -> Action {
-    rc(
+    write(
+        Service::RenderingControl,
         "SetEQ",
         vec![
             ("EQType", eq.into_str().to_owned()),
@@ -176,31 +207,39 @@ pub fn set_eq_level(eq: EqType, level: Level) -> Action {
 }
 
 pub fn get_transport_info() -> Action {
-    avt("GetTransportInfo", Vec::new())
+    read(Service::AvTransport, "GetTransportInfo", Vec::new())
 }
 
 pub fn get_current_transport_actions() -> Action {
-    avt("GetCurrentTransportActions", Vec::new())
+    read(
+        Service::AvTransport,
+        "GetCurrentTransportActions",
+        Vec::new(),
+    )
 }
 
 pub fn get_media_info() -> Action {
-    avt("GetMediaInfo", Vec::new())
+    read(Service::AvTransport, "GetMediaInfo", Vec::new())
 }
 
 pub fn get_position_info() -> Action {
-    avt("GetPositionInfo", Vec::new())
+    read(Service::AvTransport, "GetPositionInfo", Vec::new())
 }
 
 pub fn get_transport_settings() -> Action {
-    avt("GetTransportSettings", Vec::new())
+    read(Service::AvTransport, "GetTransportSettings", Vec::new())
 }
 
 pub fn get_crossfade_mode() -> Action {
-    avt("GetCrossfadeMode", Vec::new())
+    read(Service::AvTransport, "GetCrossfadeMode", Vec::new())
 }
 
 pub fn get_remaining_sleep_timer_duration() -> Action {
-    avt("GetRemainingSleepTimerDuration", Vec::new())
+    read(
+        Service::AvTransport,
+        "GetRemainingSleepTimerDuration",
+        Vec::new(),
+    )
 }
 
 pub fn transport(op: TransportAction) -> Action {
@@ -211,22 +250,28 @@ pub fn transport(op: TransportAction) -> Action {
         | TransportAction::Next
         | TransportAction::Previous => Vec::new(),
     };
-    avt(op.name(), extra)
+    write(Service::AvTransport, op.into_str(), extra)
 }
 
 pub fn set_play_mode(mode: PlayMode) -> Action {
-    avt(
+    write(
+        Service::AvTransport,
         "SetPlayMode",
-        vec![("NewPlayMode", play_mode_to_wire(mode).to_owned())],
+        vec![("NewPlayMode", <&str>::from(mode).to_owned())],
     )
 }
 
 pub fn set_crossfade_mode(on: bool) -> Action {
-    avt("SetCrossfadeMode", vec![("CrossfadeMode", flag(on))])
+    write(
+        Service::AvTransport,
+        "SetCrossfadeMode",
+        vec![("CrossfadeMode", flag(on))],
+    )
 }
 
 pub fn configure_sleep_timer(duration: Option<Duration>) -> Action {
-    avt(
+    write(
+        Service::AvTransport,
         "ConfigureSleepTimer",
         vec![(
             "NewSleepTimerDuration",
@@ -236,7 +281,8 @@ pub fn configure_sleep_timer(duration: Option<Duration>) -> Action {
 }
 
 pub fn join(coordinator: &PlayerId) -> Action {
-    avt(
+    write(
+        Service::AvTransport,
         "SetAVTransportURI",
         vec![
             ("CurrentURI", format!("x-rincon:{coordinator}")),
@@ -246,48 +292,51 @@ pub fn join(coordinator: &PlayerId) -> Action {
 }
 
 pub fn leave() -> Action {
-    avt("BecomeCoordinatorOfStandaloneGroup", Vec::new())
+    write(
+        Service::AvTransport,
+        "BecomeCoordinatorOfStandaloneGroup",
+        Vec::new(),
+    )
 }
 
 pub fn get_group_volume() -> Action {
-    grc("GetGroupVolume", Vec::new())
+    read(Service::GroupRenderingControl, "GetGroupVolume", Vec::new())
 }
 
 pub fn set_group_volume(volume: Volume) -> Action {
-    grc(
+    write(
+        Service::GroupRenderingControl,
         "SetGroupVolume",
         vec![("DesiredVolume", volume.to_string())],
     )
 }
 
 pub fn set_relative_group_volume(by: VolumeStep) -> Action {
-    grc(
+    write(
+        Service::GroupRenderingControl,
         "SetRelativeGroupVolume",
         vec![("Adjustment", by.0.to_string())],
     )
 }
 
 pub fn snapshot_group_volume() -> Action {
-    grc("SnapshotGroupVolume", Vec::new())
+    write(
+        Service::GroupRenderingControl,
+        "SnapshotGroupVolume",
+        Vec::new(),
+    )
 }
 
 pub fn get_group_mute() -> Action {
-    grc("GetGroupMute", Vec::new())
+    read(Service::GroupRenderingControl, "GetGroupMute", Vec::new())
 }
 
 pub fn set_group_mute(on: bool) -> Action {
-    grc("SetGroupMute", vec![("DesiredMute", flag(on))])
-}
-
-pub const fn play_mode_to_wire(mode: PlayMode) -> &'static str {
-    match (mode.shuffle, mode.repeat) {
-        (false, Repeat::Off) => "NORMAL",
-        (false, Repeat::All) => "REPEAT_ALL",
-        (false, Repeat::One) => "REPEAT_ONE",
-        (true, Repeat::Off) => "SHUFFLE_NOREPEAT",
-        (true, Repeat::All) => "SHUFFLE",
-        (true, Repeat::One) => "SHUFFLE_REPEAT_ONE",
-    }
+    write(
+        Service::GroupRenderingControl,
+        "SetGroupMute",
+        vec![("DesiredMute", flag(on))],
+    )
 }
 
 #[cfg(test)]
@@ -313,13 +362,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case::get(get_volume(Channel::Master), true)]
-    #[case::get_eq(get_eq(EqType::SubGain), true)]
-    #[case::set(set_mute(true), false)]
-    #[case::snapshot(snapshot_group_volume(), false)]
-    #[case::configure(configure_sleep_timer(None), false)]
-    #[case::leave(leave(), false)]
-    fn reads_are_told_from_writes(#[case] action: Action, #[case] read: bool) {
-        assert_eq!(action.is_read(), read);
+    #[case::get(get_volume(Channel::Master), Access::Read)]
+    #[case::get_eq(get_eq(EqType::SubGain), Access::Read)]
+    #[case::set(set_mute(true), Access::Write)]
+    #[case::snapshot(snapshot_group_volume(), Access::Write)]
+    #[case::configure(configure_sleep_timer(None), Access::Write)]
+    #[case::leave(leave(), Access::Write)]
+    fn reads_are_told_from_writes(#[case] action: Action, #[case] access: Access) {
+        assert_eq!(action.access, access);
     }
 }

@@ -6,10 +6,8 @@ use std::{
 
 use anyhow::{Context as _, bail};
 use sone_kit::{fixtures::Fixture, shell, shot::ShotPolicy, vm::Vm};
-use sone_sonos::Writes;
+use sone_sonos::{UPNP_PORT, Writes};
 use strum::VariantNames as _;
-
-const PLAYER_PORT: u16 = 1400;
 
 #[derive(Debug)]
 pub struct Launch {
@@ -137,7 +135,7 @@ fn seeds(raw: &str) -> anyhow::Result<Vec<SocketAddrV4>> {
             let with_port = if seed.contains(':') {
                 seed.to_owned()
             } else {
-                format!("{seed}:{PLAYER_PORT}")
+                format!("{seed}:{UPNP_PORT}")
             };
             with_port
                 .to_socket_addrs()

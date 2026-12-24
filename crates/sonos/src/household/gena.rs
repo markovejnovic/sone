@@ -11,6 +11,7 @@ use tokio::runtime;
 use tokio::sync::oneshot;
 
 use super::{Msg, StartError};
+use crate::wire::events::Sid;
 use crate::wire::http::MAX_BYTES;
 
 const THREAD: &str = "sonos-gena";
@@ -21,7 +22,7 @@ const STOP_WAIT: Duration = Duration::from_millis(100);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notification {
     pub path: String,
-    pub sid: Option<String>,
+    pub sid: Option<Sid>,
     pub seq: Option<u32>,
     pub body: String,
 }
@@ -82,7 +83,7 @@ fn bind(host: Ipv4Addr, first_port: u16) -> Result<(TcpListener, u16), StartErro
             Err(err) => last_error = Some(err),
         }
     }
-    let source = last_error.unwrap_or_else(|| std::io::Error::other("empty port range"));
+    let source = last_error.unwrap_or_else(|| io::Error::other("empty port range"));
     Err(StartError::NoCallbackPort {
         first: first_port,
         last,
@@ -130,7 +131,7 @@ async fn receive(State(msgs): State<flume::Sender<Msg>>, request: Request) -> St
         return StatusCode::METHOD_NOT_ALLOWED;
     }
     let header = |name| head.headers.get(name)?.to_str().ok();
-    let sid = header("SID").map(str::to_owned);
+    let sid = header("SID").and_then(|sid| Sid::try_new(sid).ok());
     let seq = header("SEQ").and_then(|seq| seq.trim().parse().ok());
     let path = head.uri.path().to_owned();
     let request = Request::from_parts(head, body);
@@ -193,7 +194,7 @@ mod tests {
         fn heard(&self) -> Option<Notification> {
             match self.inbox.recv_timeout(PROMPTLY) {
                 Ok(Msg::Notify(notification)) => Some(notification),
-                _ => None,
+                Ok(_) | Err(_) => None,
             }
         }
     }
@@ -219,7 +220,7 @@ mod tests {
             listening.heard(),
             Some(Notification {
                 path: "/1/2".to_owned(),
-                sid: Some("uuid:s".to_owned()),
+                sid: Sid::try_new("uuid:s").ok(),
                 seq: Some(7),
                 body: "<a/>".to_owned(),
             })

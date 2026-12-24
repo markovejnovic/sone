@@ -5,16 +5,29 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, SendError, Sender, bounded, select_biased, unbounded};
+use derive_more::Display;
 use log::{debug, warn};
+use ureq::http::StatusCode;
 
 use super::{Msg, StartError, Writes};
-use crate::wire::actions::Action;
+use crate::wire::actions::{Access, Action};
 use crate::wire::description::{self, Description, DescriptionError};
-use crate::wire::http::{self, HttpError, Timeouts};
+use crate::wire::events::{Callback, Sid};
+use crate::wire::http::{self, HttpError, Method, Request, Timeouts};
 use crate::wire::services::Service;
 use crate::wire::soap::{self, Args, SoapError};
 
-pub type JobId = u64;
+#[derive(Clone, Copy, Debug, Default, Display, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct JobId(u64);
+
+impl JobId {
+    /// Hands this one out and moves on to the next.
+    pub const fn advance(&mut self) -> Self {
+        let id = *self;
+        self.0 = self.0.wrapping_add(1);
+        id
+    }
+}
 
 #[derive(Debug)]
 pub struct Job {
@@ -36,16 +49,16 @@ pub enum Lane {
 pub enum Work {
     Soap(Vec<Action>),
     Describe,
-    Subscribe { service: Service, callback: String },
-    Renew { service: Service, sid: String },
-    Unsubscribe { service: Service, sid: String },
+    Subscribe(Callback),
+    Renew { service: Service, sid: Sid },
+    Unsubscribe { service: Service, sid: Sid },
 }
 
 #[derive(Debug)]
 pub enum Outcome {
     Args(Args),
     Description(Description),
-    Subscribed { sid: String },
+    Subscribed(Sid),
     Unsubscribed,
 }
 
@@ -57,8 +70,8 @@ pub enum JobError {
     Http(#[from] HttpError),
     #[error(transparent)]
     Description(#[from] DescriptionError),
-    #[error("{method} answered HTTP {status}")]
-    Status { method: &'static str, status: u16 },
+    #[error("{method} answered {status}")]
+    Status { method: Method, status: StatusCode },
     #[error("SUBSCRIBE answered without a SID")]
     NoSid,
     #[error("refused to send {action} in dry-run mode")]
@@ -80,7 +93,9 @@ impl JobError {
     }
 }
 
-pub const SUBSCRIPTION_TIMEOUT: &str = "Second-1800";
+const SUBSCRIPTION_TIMEOUT: &str = "Second-1800";
+const STOP_POLL: Duration = Duration::from_millis(5);
+const THREAD: &str = "sonos-io";
 
 #[derive(Debug)]
 struct Lanes<T> {
@@ -185,12 +200,12 @@ impl Pool {
         for n in 0..Self::WORKERS {
             let inbox = queue.inbox.clone();
             let msgs = msgs.clone();
-            let name = format!("sonos-io-{n}");
+            let name = format!("{THREAD}-{n}");
             let worker = thread::Builder::new()
                 .name(name)
                 .spawn(move || work(&inbox, &msgs, writes))
                 .map_err(|source| StartError::Spawn {
-                    thread: "sonos-io",
+                    thread: THREAD,
                     source,
                 })?;
             workers.push(worker);
@@ -214,7 +229,7 @@ impl Pool {
     pub fn shutdown(&mut self, deadline: Instant) {
         self.queue.close();
         while self.workers.iter().any(|worker| !worker.is_finished()) && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(5));
+            thread::sleep(STOP_POLL);
         }
         for worker in self.workers.drain(..) {
             if !worker.is_finished() {
@@ -251,121 +266,123 @@ fn work(inbox: &Inbox, msgs: &flume::Sender<Msg>, writes: Writes) {
 
 fn execute(job: &Job, writes: Writes) -> Result<Outcome, JobError> {
     match &job.work {
-        Work::Soap(actions) => {
-            let mut last = Args::default();
-            for action in actions {
-                if writes == Writes::DryRun && !action.is_read() {
-                    return Err(JobError::DryRun {
-                        action: action.name,
-                    });
-                }
-                let started = Instant::now();
-                let result = soap::call(job.addr, action, job.timeouts);
-                let outcome = match &result {
-                    Ok(_) => "200".to_owned(),
-                    Err(err) => err.to_string(),
-                };
-                debug!(
-                    "POST {} {}#{} {} -> {outcome} in {} ms",
-                    job.addr,
-                    action.service.into_str(),
-                    action.name,
-                    action.summary(),
-                    started.elapsed().as_millis()
-                );
-                last = result?;
-            }
-            Ok(Outcome::Args(last))
-        }
-        Work::Describe => {
-            let response = http::send(job.addr, "GET", description::PATH, &[], "", job.timeouts)?;
-            debug!(
-                "GET {} {} -> {}",
-                job.addr,
-                description::PATH,
-                response.status
-            );
-            if response.status != 200 {
-                return Err(JobError::Status {
-                    method: "GET",
-                    status: response.status,
-                });
-            }
-            Ok(Outcome::Description(description::parse(&response.body)?))
-        }
-        Work::Subscribe { service, callback } => {
-            let callback = format!("<{callback}>");
-            let headers = [
-                ("CALLBACK", callback.as_str()),
-                ("NT", "upnp:event"),
-                ("TIMEOUT", SUBSCRIPTION_TIMEOUT),
-            ];
-            let response = gena_request(job, "SUBSCRIBE", *service, &headers)?;
-            let sid = response
-                .header("SID")
-                .filter(|sid| !sid.is_empty())
-                .ok_or(JobError::NoSid)?;
-            Ok(Outcome::Subscribed {
-                sid: sid.to_owned(),
-            })
-        }
-        Work::Renew { service, sid } => {
-            let response = gena_request(
-                job,
-                "SUBSCRIBE",
-                *service,
-                &[("SID", sid), ("TIMEOUT", SUBSCRIPTION_TIMEOUT)],
-            )?;
-            let sid = response.header("SID").unwrap_or(sid);
-            Ok(Outcome::Subscribed {
-                sid: sid.to_owned(),
-            })
-        }
+        Work::Soap(actions) => call_all(job, actions, writes),
+        Work::Describe => describe(job),
+        Work::Subscribe(callback) => subscribe(job, callback),
+        Work::Renew { service, sid } => renew(job, *service, sid),
         Work::Unsubscribe { service, sid } => {
-            gena_request(job, "UNSUBSCRIBE", *service, &[("SID", sid)])?;
+            let headers = [("SID", sid.as_str())];
+            gena_request(job, Method::Unsubscribe, *service, &headers)?;
             Ok(Outcome::Unsubscribed)
         }
     }
 }
 
+/// Answers with what the last of `actions` returned.
+fn call_all(job: &Job, actions: &[Action], writes: Writes) -> Result<Outcome, JobError> {
+    let mut last = Args::default();
+    for action in actions {
+        if writes == Writes::DryRun && action.access == Access::Write {
+            return Err(JobError::DryRun {
+                action: action.name,
+            });
+        }
+        let started = Instant::now();
+        let result = soap::call(job.addr, action, job.timeouts);
+        let outcome = match &result {
+            Ok(_) => StatusCode::OK.to_string(),
+            Err(err) => err.to_string(),
+        };
+        debug!(
+            "POST {} {}#{} {} -> {outcome} in {} ms",
+            job.addr,
+            action.service,
+            action.name,
+            action.summary(),
+            started.elapsed().as_millis()
+        );
+        last = result?;
+    }
+    Ok(Outcome::Args(last))
+}
+
+fn describe(job: &Job) -> Result<Outcome, JobError> {
+    let request = Request::get(description::PATH);
+    let response = http::send(job.addr, request, job.timeouts)?;
+    debug!(
+        "GET {} {} -> {}",
+        job.addr,
+        description::PATH,
+        response.status
+    );
+    let response = accepted(request.method, response)?;
+    Ok(Outcome::Description(description::parse(&response.body)?))
+}
+
+fn subscribe(job: &Job, callback: &Callback) -> Result<Outcome, JobError> {
+    let service = callback.topic.service;
+    let callback = format!("<{callback}>");
+    let headers = [
+        ("CALLBACK", callback.as_str()),
+        ("NT", "upnp:event"),
+        ("TIMEOUT", SUBSCRIPTION_TIMEOUT),
+    ];
+    let response = gena_request(job, Method::Subscribe, service, &headers)?;
+    sid_in(&response)
+        .map(Outcome::Subscribed)
+        .ok_or(JobError::NoSid)
+}
+
+fn renew(job: &Job, service: Service, sid: &Sid) -> Result<Outcome, JobError> {
+    let headers = [("SID", sid.as_str()), ("TIMEOUT", SUBSCRIPTION_TIMEOUT)];
+    let response = gena_request(job, Method::Subscribe, service, &headers)?;
+    let sid = sid_in(&response).unwrap_or_else(|| sid.clone());
+    Ok(Outcome::Subscribed(sid))
+}
+
+fn sid_in(response: &http::Response) -> Option<Sid> {
+    Sid::try_new(response.header("SID")?).ok()
+}
+
 fn gena_request(
     job: &Job,
-    method: &'static str,
+    method: Method,
     service: Service,
     headers: &[(&str, &str)],
 ) -> Result<http::Response, JobError> {
     let started = Instant::now();
-    let response = http::send(
-        job.addr,
+    let request = Request {
         method,
-        service.event_path(),
+        path: service.event_path(),
         headers,
-        "",
-        job.timeouts,
-    )?;
+        body: "",
+    };
+    let response = http::send(job.addr, request, job.timeouts)?;
     debug!(
-        "{method} {} {} -> {} in {} ms",
+        "{method} {} {service} -> {} in {} ms",
         job.addr,
-        service.into_str(),
         response.status,
         started.elapsed().as_millis()
     );
-    if response.status != 200 {
-        return Err(JobError::Status {
-            method,
-            status: response.status,
-        });
+    accepted(method, response)
+}
+
+fn accepted(method: Method, response: http::Response) -> Result<http::Response, JobError> {
+    match response.status {
+        StatusCode::OK => Ok(response),
+        status => Err(JobError::Status { method, status }),
     }
-    Ok(response)
 }
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
 
-    fn job(id: JobId, lane: Lane) -> Job {
+    fn job(id: u64, lane: Lane) -> Job {
         Job {
-            id,
+            id: JobId(id),
             addr: "127.0.0.1:1400".parse().unwrap(),
             work: Work::Describe,
             timeouts: Timeouts::DEFAULT,
@@ -373,7 +390,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[rstest]
     fn workers_take_the_most_urgent_lane_first() {
         let queue = Queue::new();
         for (id, lane) in [
@@ -385,11 +402,11 @@ mod tests {
         ] {
             queue.push(job(id, lane)).unwrap();
         }
-        let order: Vec<JobId> = (0..5).map(|_| queue.inbox.next().unwrap().id).collect();
+        let order: Vec<u64> = (0..5).map(|_| queue.inbox.next().unwrap().id.0).collect();
         assert_eq!(order, vec![4, 1, 3, 0, 2]);
     }
 
-    #[test]
+    #[rstest]
     fn a_closed_queue_refuses_jobs_and_wakes_its_workers() {
         let mut queue = Queue::new();
         let inbox = queue.inbox.clone();
@@ -399,7 +416,7 @@ mod tests {
         assert!(queue.push(job(0, Lane::Write)).is_err());
     }
 
-    #[test]
+    #[rstest]
     fn a_closed_queue_starts_nothing_it_still_holds() {
         let mut queue = Queue::new();
         queue.push(job(0, Lane::Write)).unwrap();
@@ -407,7 +424,7 @@ mod tests {
         assert!(queue.inbox.next().is_none());
     }
 
-    #[test]
+    #[rstest]
     fn discarding_empties_every_lane() {
         let queue = Queue::new();
         for (id, lane) in [(0, Lane::Write), (1, Lane::Read), (2, Lane::Background)] {

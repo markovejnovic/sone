@@ -105,7 +105,7 @@ mod tests {
         assert_eq!(slot.ready(Instant::now()), Ready::Send(sent));
     }
 
-    #[test]
+    #[rstest]
     fn the_floor_holds_a_second_send() {
         let start = Instant::now();
         let mut slot = Slot::default();

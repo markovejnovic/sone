@@ -1,8 +1,11 @@
 use std::net::SocketAddrV4;
 
+use ureq::http::StatusCode;
+
 use super::actions::Action;
-use super::http::{self, HttpError, Timeouts};
+use super::http::{self, HttpError, Method, Timeouts};
 use super::xml;
+use crate::command::UpnpCode;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Args(Vec<(String, String)>);
@@ -26,8 +29,11 @@ impl Args {
 pub enum SoapError {
     #[error(transparent)]
     Http(#[from] HttpError),
-    #[error("HTTP {status}, UPnP error {code:?}")]
-    Fault { status: u16, code: Option<u16> },
+    #[error("{status}, UPnP error {code:?}")]
+    Fault {
+        status: StatusCode,
+        code: Option<UpnpCode>,
+    },
     #[error("unparsable SOAP body: {0}")]
     Xml(#[from] roxmltree::Error),
     #[error("no <{action}Response> in the body")]
@@ -57,20 +63,26 @@ pub fn call(addr: SocketAddrV4, action: &Action, timeouts: Timeouts) -> Result<A
     let soap_action = format!("\"{}#{}\"", action.service.urn(), action.name);
     let response = http::send(
         addr,
-        "POST",
-        action.service.control_path(),
-        &[
-            ("CONTENT-TYPE", "text/xml; charset=\"utf-8\""),
-            ("SOAPACTION", &soap_action),
-        ],
-        &envelope(action),
+        http::Request {
+            method: Method::Post,
+            path: action.service.control_path(),
+            headers: &[
+                ("CONTENT-TYPE", "text/xml; charset=\"utf-8\""),
+                ("SOAPACTION", &soap_action),
+            ],
+            body: &envelope(action),
+        },
         timeouts,
     )?;
     parse_response(response.status, &response.body, action.name)
 }
 
-pub fn parse_response(status: u16, body: &str, action: &'static str) -> Result<Args, SoapError> {
-    if status != 200 {
+pub fn parse_response(
+    status: StatusCode,
+    body: &str,
+    action: &'static str,
+) -> Result<Args, SoapError> {
+    if status != StatusCode::OK {
         return Err(SoapError::Fault {
             status,
             code: fault_code(body),
@@ -96,11 +108,12 @@ pub fn parse_response(status: u16, body: &str, action: &'static str) -> Result<A
     ))
 }
 
-fn fault_code(body: &str) -> Option<u16> {
+fn fault_code(body: &str) -> Option<UpnpCode> {
     let doc = roxmltree::Document::parse(body).ok()?;
     xml::descendant(doc.root(), "errorCode")
         .and_then(xml::text)
         .and_then(|code| code.parse().ok())
+        .map(UpnpCode)
 }
 
 #[cfg(test)]
@@ -109,15 +122,16 @@ mod tests {
 
     use super::*;
     use crate::model::Volume;
-    use crate::wire::actions::{self, Channel};
+    use crate::wire::actions::{self, Access, Channel};
     use crate::wire::services::Service;
     use crate::wire::tests::read_json_response;
 
-    #[test]
+    #[rstest]
     fn markup_in_an_argument_reaches_the_player_as_text() {
         let value = "x-rincon:RINCON_1 <&> \"q\" 'r'";
         let envelope = envelope(&Action {
             service: Service::AvTransport,
+            access: Access::Write,
             name: "SetAVTransportURI",
             args: vec![("CurrentURI", value.to_owned())],
         });
@@ -126,7 +140,7 @@ mod tests {
         assert_eq!(sent, Some(value));
     }
 
-    #[test]
+    #[rstest]
     fn get_volume_envelope_matches_the_capture() {
         assert_eq!(
             envelope(&actions::get_volume(Channel::Master)),
@@ -134,7 +148,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn set_volume_writes_arguments_in_scpd_order() {
         let body = envelope(&actions::set_volume(
             Channel::Lf,
@@ -268,11 +282,15 @@ mod tests {
         #[case] code: Option<u16>,
     ) {
         let (captured, body) = read_json_response(player, read);
-        let fault = match parse_response(captured, &body, "GetX") {
-            Err(SoapError::Fault { status, code }) => Some((status, code)),
-            _ => None,
-        };
-        assert_eq!(fault, Some((status, code)));
+        let answer = parse_response(captured, &body, "GetX");
+        assert!(
+            matches!(
+                &answer,
+                Err(SoapError::Fault { status: found, code: named })
+                    if *found == status && *named == code.map(UpnpCode)
+            ),
+            "{answer:?}"
+        );
     }
 
     #[rstest]
@@ -282,6 +300,6 @@ mod tests {
         "GetVolume"
     )]
     fn bad_bodies_are_errors_not_panics(#[case] body: &str, #[case] action: &'static str) {
-        assert!(parse_response(200, body, action).is_err());
+        assert!(parse_response(StatusCode::OK, body, action).is_err());
     }
 }

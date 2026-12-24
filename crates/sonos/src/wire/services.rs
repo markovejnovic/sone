@@ -1,6 +1,10 @@
+use derive_more::Display;
 use strum::{EnumString, IntoStaticStr};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, EnumString, IntoStaticStr)]
+#[derive(
+    Clone, Copy, Debug, Display, PartialEq, Eq, Hash, PartialOrd, Ord, EnumString, IntoStaticStr,
+)]
+#[display("{}", self.into_str())]
 #[strum(const_into_str)]
 pub enum Service {
     RenderingControl,

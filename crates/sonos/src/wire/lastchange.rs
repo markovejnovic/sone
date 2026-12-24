@@ -100,9 +100,10 @@ impl RenderingChange {
             ("MusicSurroundLevel", _) => set(&mut self.surround_music, values::level(val)),
             ("SubEnable" | "SubEnabled", _) => set(&mut self.sub_on, values::flag(val)),
             ("SubGain", _) => set(&mut self.sub_gain, values::level(val)),
-            _ => true,
+            // Players report many more variables than Sone shows.
+            _ => Ok(()),
         };
-        if !applied {
+        if applied.is_err() {
             warn!("skipping RenderingControl {name}={val:?}: not a valid value");
         }
     }
@@ -153,20 +154,20 @@ impl TransportChange {
             "SleepTimerGeneration" | "CurrentSleepTimerGeneration" => {
                 set(&mut self.sleep_generation, val.trim().parse().ok())
             }
-            _ => true,
+            // Players report many more variables than Sone shows.
+            _ => Ok(()),
         };
-        if !applied {
+        if applied.is_err() {
             warn!("skipping AVTransport {name}={val:?}: not a valid value");
         }
     }
 }
 
-fn set<T>(field: &mut Option<T>, value: Option<T>) -> bool {
-    let parsed = value.is_some();
-    if parsed {
-        *field = value;
-    }
-    parsed
+struct NotAValue;
+
+fn set<T>(field: &mut Option<T>, value: Option<T>) -> Result<(), NotAValue> {
+    *field = Some(value.ok_or(NotAValue)?);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -181,7 +182,7 @@ mod tests {
         Level::try_new(v).ok()
     }
 
-    #[test]
+    #[rstest]
     fn the_playbar_reports_home_theatre_values() {
         let change = RenderingChange::from_vars(&parse_last_change(&notify_body("001")).unwrap());
         assert_eq!(
@@ -219,7 +220,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn an_incremental_event_carries_only_what_changed() {
         let change = RenderingChange::from_vars(&parse_last_change(&notify_body("029")).unwrap());
         assert_eq!(
@@ -319,7 +320,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn the_topology_event_carries_the_zone_group_state() {
         let properties = parse_properties(&notify_body("004")).unwrap();
         let (_, state) = properties
@@ -339,7 +340,7 @@ mod tests {
         assert!(parse_last_change(body).is_err());
     }
 
-    #[test]
+    #[rstest]
     fn bad_values_are_skipped() {
         let mut change = RenderingChange::default();
         change.apply("Volume", Some("Master"), "loud");

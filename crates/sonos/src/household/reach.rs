@@ -9,6 +9,14 @@ const FAST_PROBE: Duration = Duration::from_secs(5);
 const FAST_FOR: Duration = Duration::from_secs(60);
 const SLOW_PROBE: Duration = Duration::from_secs(30);
 
+/// What an answer or a failure changed about a room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    Unchanged,
+    WentDown,
+    CameBack,
+}
+
 #[derive(Debug, Default)]
 pub struct Reachability {
     rooms: BTreeMap<RoomId, RoomReach>,
@@ -35,28 +43,29 @@ impl Reachability {
             .map_or(Reach::Ok, |down| Reach::Unreachable { since: down.since })
     }
 
-    pub fn answered(&mut self, room: &RoomId) -> bool {
-        self.rooms
-            .remove(room)
-            .is_some_and(|reach| reach.down.is_some())
+    pub fn answered(&mut self, room: &RoomId) -> Turn {
+        match self.rooms.remove(room).and_then(|reach| reach.down) {
+            Some(_) => Turn::CameBack,
+            None => Turn::Unchanged,
+        }
     }
 
-    pub fn failed(&mut self, room: &RoomId, now: Instant, wall: SystemTime) -> bool {
+    pub fn failed(&mut self, room: &RoomId, now: Instant, wall: SystemTime) -> Turn {
         let reach = self.rooms.entry(room.clone()).or_default();
         reach.failures = reach.failures.saturating_add(1);
         if reach.down.is_some() {
-            return false;
+            return Turn::Unchanged;
         }
         if reach.failures < FAILURES {
             reach.probe_at = Some(now + RECHECK);
-            return false;
+            return Turn::Unchanged;
         }
         reach.down = Some(Down {
             since: wall,
             since_instant: now,
         });
         reach.probe_at = Some(now + FAST_PROBE);
-        true
+        Turn::WentDown
     }
 
     pub fn check<'a>(&mut self, rooms: impl IntoIterator<Item = &'a RoomId>, now: Instant) {
@@ -88,13 +97,10 @@ impl Reachability {
         due
     }
 
+    /// Whether there are rooms and none of them answers.
     pub fn all_down<'a>(&self, rooms: impl IntoIterator<Item = &'a RoomId>) -> bool {
-        let mut any = false;
-        let all = rooms.into_iter().all(|room| {
-            any = true;
-            self.reach(room) != Reach::Ok
-        });
-        any && all
+        let mut rooms = rooms.into_iter().peekable();
+        rooms.peek().is_some() && rooms.all(|room| self.reach(room) != Reach::Ok)
     }
 
     pub fn forget(&mut self, room: &RoomId) {
@@ -108,6 +114,8 @@ impl Reachability {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
     use crate::model::PlayerId;
 
@@ -119,28 +127,28 @@ mod tests {
         RoomId::new(PlayerId::try_new("RINCON_02AABBCC311101400").unwrap())
     }
 
-    #[test]
+    #[rstest]
     fn two_failures_in_a_row_mark_a_room_unreachable() {
         let (start, wall) = (Instant::now(), SystemTime::now());
         let mut reach = Reachability::default();
-        assert!(!reach.failed(&room(), start, wall));
+        assert_eq!(reach.failed(&room(), start, wall), Turn::Unchanged);
         assert_eq!(reach.reach(&room()), Reach::Ok);
-        assert!(reach.failed(&room(), start, wall));
+        assert_eq!(reach.failed(&room(), start, wall), Turn::WentDown);
         assert_eq!(reach.reach(&room()), Reach::Unreachable { since: wall });
-        assert!(reach.answered(&room()));
+        assert_eq!(reach.answered(&room()), Turn::CameBack);
         assert_eq!(reach.reach(&room()), Reach::Ok);
     }
 
-    #[test]
+    #[rstest]
     fn an_answer_between_failures_resets_the_count() {
         let (start, wall) = (Instant::now(), SystemTime::now());
         let mut reach = Reachability::default();
         reach.failed(&room(), start, wall);
         reach.answered(&room());
-        assert!(!reach.failed(&room(), start, wall));
+        assert_eq!(reach.failed(&room(), start, wall), Turn::Unchanged);
     }
 
-    #[test]
+    #[rstest]
     fn a_first_failure_is_followed_by_one_probe() {
         let (start, wall) = (Instant::now(), SystemTime::now());
         let mut reach = Reachability::default();
@@ -154,7 +162,7 @@ mod tests {
         );
     }
 
-    #[test]
+    #[rstest]
     fn probes_slow_down_after_a_minute() {
         let (start, wall) = (Instant::now(), SystemTime::now());
         let mut reach = Reachability::default();
@@ -168,7 +176,7 @@ mod tests {
         assert_eq!(reach.next_deadline(), Some(late + SLOW_PROBE));
     }
 
-    #[test]
+    #[rstest]
     fn a_check_probes_once_and_leaves_failing_rooms_alone() {
         let (start, wall) = (Instant::now(), SystemTime::now());
         let mut reach = Reachability::default();

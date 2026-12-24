@@ -32,6 +32,7 @@ pub fn actions(text: &str) -> Actions {
             "Stop" => Actions::STOP,
             "Next" => Actions::NEXT,
             "Previous" => Actions::PREVIOUS,
+            // `Set`, seeking and others Sone has no key for.
             _ => Actions::empty(),
         })
         .collect()
@@ -48,6 +49,19 @@ pub fn play_mode(text: &str) -> Option<PlayMode> {
         _ => return None,
     };
     Some(PlayMode { shuffle, repeat })
+}
+
+impl From<PlayMode> for &'static str {
+    fn from(mode: PlayMode) -> Self {
+        match (mode.shuffle, mode.repeat) {
+            (false, Repeat::Off) => "NORMAL",
+            (false, Repeat::All) => "REPEAT_ALL",
+            (false, Repeat::One) => "REPEAT_ONE",
+            (true, Repeat::Off) => "SHUFFLE_NOREPEAT",
+            (true, Repeat::All) => "SHUFFLE",
+            (true, Repeat::One) => "SHUFFLE_REPEAT_ONE",
+        }
+    }
 }
 
 pub fn valid_modes(text: &str) -> ValidModes {
@@ -90,7 +104,7 @@ mod tests {
     fn play_modes_round_trip(#[case] text: &str, #[case] shuffle: bool, #[case] repeat: Repeat) {
         let mode = PlayMode { shuffle, repeat };
         assert_eq!(play_mode(text), Some(mode));
-        assert_eq!(super::super::actions::play_mode_to_wire(mode), text);
+        assert_eq!(<&str>::from(mode), text);
     }
 
     #[rstest]

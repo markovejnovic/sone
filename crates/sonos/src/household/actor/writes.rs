@@ -1,18 +1,21 @@
+//! Turning commands into requests, one at a time per control.
+
 use std::collections::BTreeSet;
 use std::net::SocketAddrV4;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use log::{info, warn};
 
-use super::Writes;
-use super::actor::{Actor, Purpose, Search};
-use super::io::{JobError, Lane, Outcome, Work};
-use super::state::GroupRead;
+use super::{Actor, Purpose, Search};
 use crate::command::{
-    Command, ControlKey, Eq, Fault, Notice, SleepSet, SurroundTarget, Target, Update, VolumeChange,
+    Command, ControlKey, Eq, Fault, Notice, Refusal, SleepSet, SurroundTarget, Target, Update,
+    VolumeChange,
 };
+use crate::household::Writes;
+use crate::household::io::{JobError, Lane, Outcome, Work};
+use crate::household::state::{GroupEntry, GroupRead};
 use crate::model::{MembershipChange, PlayMode, PlayerId, RoomId, Tone, Volume};
-use crate::plan::{TransportAction, balance_channels, pause_all, transport_action};
+use crate::plan::{Stereo, TransportAction, pause_all, transport_action};
 use crate::slot::{Coalesce, Ready};
 use crate::wire::actions::{self, Action, Channel, EqType};
 use crate::wire::http::HttpError;
@@ -71,13 +74,11 @@ enum BulkKind {
 
 pub const fn fault_of(err: &JobError) -> Fault {
     match err {
-        JobError::Soap(SoapError::Fault { status, code }) => Fault::Refused {
-            code: match code {
-                Some(code) => *code,
-                None => *status,
-            },
-        },
-        JobError::Status { status, .. } => Fault::Refused { code: *status },
+        JobError::Soap(SoapError::Fault { status, code }) => Fault::Refused(match code {
+            Some(code) => Refusal::Upnp(*code),
+            None => Refusal::Http(*status),
+        }),
+        JobError::Status { status, .. } => Fault::Refused(Refusal::Http(*status)),
         JobError::Soap(SoapError::Http(HttpError::Connect(_)))
         | JobError::Http(HttpError::Connect(_)) => Fault::Unreachable,
         JobError::DryRun { .. } => Fault::NotApplied,
@@ -116,7 +117,7 @@ impl Actor {
                 let transport = self
                     .groups
                     .get(&coordinator)
-                    .and_then(super::state::GroupEntry::transport);
+                    .and_then(GroupEntry::transport);
                 let key = ControlKey::Transport(coordinator);
                 match transport.and_then(|transport| transport_action(op, &transport)) {
                     Some(action) => self.push(key, Write::Transport(action)),
@@ -341,10 +342,7 @@ impl Actor {
     }
 
     fn pause_all(&mut self) {
-        let groups: Vec<_> = self.state_groups();
-        let plan = pause_all(&groups, |room| {
-            self.rooms.get(room).map(|entry| entry.topo.name.as_str())
-        });
+        let plan = pause_all(&self.state_groups());
         for (coordinator, action) in plan.writes {
             self.push(ControlKey::Transport(coordinator), Write::Transport(action));
         }
@@ -433,10 +431,10 @@ impl Actor {
             Write::Bass(tone) => vec![actions::set_bass(*tone)],
             Write::Treble(tone) => vec![actions::set_treble(*tone)],
             Write::Balance(balance) => {
-                let (lf, rf) = balance_channels(*balance);
+                let Stereo { left, right } = Stereo::from(*balance);
                 vec![
-                    actions::set_volume(Channel::Lf, lf),
-                    actions::set_volume(Channel::Rf, rf),
+                    actions::set_volume(Channel::Lf, left),
+                    actions::set_volume(Channel::Rf, right),
                 ]
             }
             Write::Loudness(on) => vec![actions::set_loudness(*on)],
@@ -459,7 +457,7 @@ impl Actor {
         }
     }
 
-    fn sleep_remaining(&self, coordinator: &RoomId) -> std::time::Duration {
+    fn sleep_remaining(&self, coordinator: &RoomId) -> Duration {
         self.groups
             .get(coordinator)
             .and_then(|group| group.sleep)
@@ -481,7 +479,7 @@ impl Actor {
         let here = self.is_at(&room, addr);
         let args = match result {
             Ok(Outcome::Args(args)) => args,
-            Ok(Outcome::Description(_) | Outcome::Subscribed { .. } | Outcome::Unsubscribed) => {
+            Ok(Outcome::Description(_) | Outcome::Subscribed(_) | Outcome::Unsubscribed) => {
                 Args::default()
             }
             Err(err) if is_unreadable_success(&err) => {
@@ -493,7 +491,9 @@ impl Actor {
                 if here {
                     self.request_failed(&room, &err, now);
                 }
-                if matches!(key, ControlKey::Membership(_)) && self.membership.cancel(&room) {
+                if matches!(key, ControlKey::Membership(_))
+                    && self.membership.cancel(&room).is_some()
+                {
                     self.bulk_failed(&room);
                     self.settle_bulk();
                 }
@@ -584,10 +584,10 @@ fn room_change(write: &Write, new_volume: Option<Volume>) -> RenderingChange {
             ..none
         },
         Write::Balance(balance) => {
-            let (lf, rf) = balance_channels(*balance);
+            let Stereo { left, right } = Stereo::from(*balance);
             RenderingChange {
-                volume_lf: Some(lf),
-                volume_rf: Some(rf),
+                volume_lf: Some(left),
+                volume_rf: Some(right),
                 ..none
             }
         }
@@ -656,11 +656,11 @@ fn eq_action(eq: Eq) -> Action {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use rstest::rstest;
+    use ureq::http::StatusCode;
 
     use super::*;
+    use crate::command::UpnpCode;
     use crate::model::VolumeStep;
 
     fn set(v: u8) -> Write {
@@ -695,8 +695,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::crossfade_on_spotify(JobError::Soap(SoapError::Fault { status: 500, code: Some(712) }), Fault::Refused { code: 712 })]
-    #[case::empty_fault_body(JobError::Soap(SoapError::Fault { status: 500, code: None }), Fault::Refused { code: 500 })]
+    #[case::crossfade_on_spotify(JobError::Soap(SoapError::Fault { status: StatusCode::INTERNAL_SERVER_ERROR, code: Some(UpnpCode(712)) }), Fault::Refused(Refusal::Upnp(UpnpCode(712))))]
+    #[case::empty_fault_body(JobError::Soap(SoapError::Fault { status: StatusCode::INTERNAL_SERVER_ERROR, code: None }), Fault::Refused(Refusal::Http(StatusCode::INTERNAL_SERVER_ERROR)))]
     #[case::refused_connection(
         JobError::Soap(SoapError::Http(HttpError::Connect(std::io::ErrorKind::ConnectionRefused.into()))),
         Fault::Unreachable

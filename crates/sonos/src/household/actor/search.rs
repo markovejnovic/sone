@@ -1,0 +1,303 @@
+//! Finding a household, and finding it again once it moved.
+
+use std::collections::VecDeque;
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::time::{Duration, Instant};
+
+use derive_more::Display;
+use log::{debug, info, warn};
+
+use super::{Actor, Purpose};
+use crate::household::discover::Discovery;
+use crate::household::io::{JobError, Lane, Outcome, Work};
+use crate::household::watch::Route;
+use crate::model::{Phase, PlayerId, Reach, RoomId};
+use crate::wire::actions;
+use crate::wire::topology::Topology;
+
+const DESCRIBE_WAIT: Duration = Duration::from_secs(1);
+const SEARCH_RETRY: [Duration; 3] = [
+    Duration::from_secs(30),
+    Duration::from_mins(2),
+    Duration::from_mins(10),
+];
+const MDNS_GROUP: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(224, 0, 0, 251), 5353);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Display)]
+pub enum Search {
+    #[display("asked to search")]
+    Asked,
+    #[display("asked to resync")]
+    Resync,
+    #[display("the Mac slept for about {} s", _0.as_secs())]
+    Slept(Duration),
+    #[display(
+        "the local address towards the household went from {} to {}",
+        ip_or_none(*from),
+        ip_or_none(*to)
+    )]
+    Moved {
+        from: Option<Ipv4Addr>,
+        to: Option<Ipv4Addr>,
+    },
+    #[display("every room is unreachable")]
+    AllDown,
+    #[display("the last search found nobody")]
+    Retry,
+}
+
+impl Search {
+    const fn asks_known_players(self) -> bool {
+        match self {
+            Self::Asked | Self::Resync | Self::Slept(_) => true,
+            Self::Moved { .. } | Self::AllDown | Self::Retry => false,
+        }
+    }
+}
+
+fn ip_or_none(ip: Option<Ipv4Addr>) -> String {
+    ip.map_or_else(|| "none".to_owned(), |ip| ip.to_string())
+}
+
+impl Actor {
+    pub fn begin_search(&mut self, known: Vec<SocketAddrV4>, now: Instant) {
+        self.search_deadline = Some(now + self.config.discovery_timeout);
+        self.search_retry = None;
+        self.dirty = true;
+        let mut candidates = VecDeque::from(known);
+        for seed in &self.config.seeds {
+            if !candidates.contains(seed) {
+                candidates.push_back(*seed);
+            }
+        }
+        self.candidates = candidates;
+        if self.config.seeds.is_empty() {
+            match Discovery::start(self.msgs.clone()) {
+                Ok(discovery) => self.discovery = Some(discovery),
+                Err(err) => warn!("{err}; no players can be found"),
+            }
+        } else if self.first_player.is_none() {
+            self.first_player = Some(now);
+        }
+        self.ask_next();
+    }
+
+    pub fn search(&mut self, why: Search, now: Instant) {
+        if why == Search::Asked && self.phase == Phase::NoneFound {
+            self.phase = Phase::Discovering;
+            self.dirty = true;
+        }
+        if self.search_deadline.is_some() {
+            return;
+        }
+        info!("{why}; looking for the household");
+        if matches!(why, Search::Moved { .. }) {
+            self.failed_searches = 0;
+        }
+        let known = if why.asks_known_players() {
+            self.known_addrs()
+        } else {
+            Vec::new()
+        };
+        self.begin_search(known, now);
+    }
+
+    pub fn recheck(&mut self, why: Search, now: Instant) {
+        if self.check_route(now) == Route::Same {
+            self.search(why, now);
+        }
+    }
+
+    fn known_addrs(&self) -> Vec<SocketAddrV4> {
+        let mut rooms: Vec<&RoomId> = self.zgt_host.iter().chain(&self.order).collect();
+        rooms.sort_by_key(|room| self.reach.reach(room) != Reach::Ok);
+        let mut addrs = Vec::new();
+        for room in rooms {
+            if let Some(entry) = self.rooms.get(room)
+                && !addrs.contains(&entry.topo.addr)
+            {
+                addrs.push(entry.topo.addr);
+            }
+        }
+        addrs
+    }
+
+    pub fn maybe_search_again(&mut self, now: Instant) {
+        if self.search_deadline.is_some() || self.search_retry.is_none_or(|at| at > now) {
+            return;
+        }
+        self.search_retry = None;
+        let lost = match self.phase {
+            Phase::NoneFound => true,
+            Phase::Ready => self.reach.all_down(self.rooms.keys()),
+            Phase::Discovering => false,
+        };
+        if lost {
+            self.search(Search::Retry, now);
+        }
+    }
+
+    /// Searches when the way to the household changed.
+    pub fn check_route(&mut self, now: Instant) -> Route {
+        let target = self.route_target();
+        let route = self.watch.route(target, &local_ip_towards(target));
+        if let Route::Changed { from, to } = route {
+            self.search(Search::Moved { from, to }, now);
+        }
+        route
+    }
+
+    fn route_target(&self) -> SocketAddrV4 {
+        self.zgt_host
+            .iter()
+            .chain(&self.order)
+            .find_map(|room| self.rooms.get(room))
+            .map(|entry| entry.topo.addr)
+            .or_else(|| self.config.seeds.first().copied())
+            .unwrap_or(MDNS_GROUP)
+    }
+
+    pub fn found(&mut self, player: &PlayerId, addr: SocketAddrV4, now: Instant) {
+        if self.first_player.is_none() {
+            self.first_player = Some(now);
+            info!(
+                "first player {player} at {addr} after {} ms",
+                now.duration_since(self.started).as_millis()
+            );
+        }
+        if self.search_deadline.is_none() || self.candidates.contains(&addr) {
+            return;
+        }
+        self.candidates.push_back(addr);
+        self.ask_next();
+    }
+
+    fn ask_next(&mut self) {
+        if self.asking.is_some() {
+            return;
+        }
+        let Some(addr) = self.candidates.pop_front() else {
+            return;
+        };
+        self.asking = Some(addr);
+        self.submit(
+            addr,
+            Work::Soap(vec![actions::get_zone_group_state()]),
+            Purpose::Search { from: addr },
+            Lane::Read,
+        );
+    }
+
+    pub fn search_answered(
+        &mut self,
+        from: SocketAddrV4,
+        result: Result<Outcome, JobError>,
+        now: Instant,
+    ) {
+        self.asking = None;
+        if let Some(topology) = super::topology::read_answer(from, result) {
+            return self.found_household(from, topology, now);
+        }
+        self.ask_next();
+        let exhausted =
+            self.asking.is_none() && self.discovery.is_none() && self.search_deadline.is_some();
+        if exhausted {
+            self.search_failed(now);
+        }
+    }
+
+    pub fn search_failed(&mut self, now: Instant) {
+        self.search_deadline = None;
+        self.dirty = true;
+        self.discovery = None;
+        self.candidates.clear();
+        let wait = search_retry_after(self.failed_searches);
+        self.failed_searches = self.failed_searches.saturating_add(1);
+        self.search_retry = Some(now + wait);
+        if self.phase == Phase::Ready {
+            info!("no player answered the search; trying again in {wait:?}");
+            let rooms: Vec<RoomId> = self.rooms.keys().cloned().collect();
+            self.reach.check(&rooms, now);
+        } else {
+            info!(
+                "no player answered within {:?}; trying again in {wait:?}",
+                self.config.discovery_timeout
+            );
+            self.phase = Phase::NoneFound;
+        }
+    }
+
+    fn found_household(&mut self, from: SocketAddrV4, topology: Topology, now: Instant) {
+        self.search_deadline = None;
+        self.dirty = true;
+        self.search_retry = None;
+        self.failed_searches = 0;
+        self.candidates.clear();
+        self.discovery = None;
+        self.watch.forget_route();
+        self.listen_towards(from);
+        let refound = self.phase == Phase::Ready;
+        if self.phase == Phase::NoneFound {
+            self.phase = Phase::Discovering;
+        }
+        debug!(
+            "topology from {from} after {} ms",
+            now.duration_since(self.started).as_millis()
+        );
+        let read = self.apply_topology(topology);
+        let target = self.route_target();
+        self.watch.route(target, &local_ip_towards(target));
+        if self.phase == Phase::Discovering && self.ready_by.is_none() {
+            self.ready_by = Some(now + DESCRIBE_WAIT);
+            self.described(now);
+        }
+        if refound {
+            self.resync(&read);
+        }
+    }
+
+    fn listen_towards(&mut self, player: SocketAddrV4) {
+        let found = local_ip_towards(player)
+            .inspect_err(|err| {
+                warn!("no local address towards {player}: {err}; events are off");
+            })
+            .ok();
+        if let Some(ip) = found
+            && found != self.local_ip
+        {
+            info!("players call back on {ip}");
+        }
+        self.local_ip = found;
+    }
+}
+
+fn search_retry_after(failed: usize) -> Duration {
+    SEARCH_RETRY[failed.min(SEARCH_RETRY.len() - 1)]
+}
+
+fn local_ip_towards(player: SocketAddrV4) -> std::io::Result<Ipv4Addr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+    socket.connect(player)?;
+    match socket.local_addr()? {
+        SocketAddr::V4(addr) => Ok(*addr.ip()),
+        SocketAddr::V6(addr) => Err(std::io::Error::other(format!(
+            "an IPv6 route ({addr}) to an IPv4 player"
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::first(0, 30)]
+    #[case::second(1, 120)]
+    #[case::third(2, 600)]
+    #[case::stays_at_ten_minutes(40, 600)]
+    fn searches_back_off_to_ten_minutes(#[case] failed: usize, #[case] wait_s: u64) {
+        assert_eq!(search_retry_after(failed), Duration::from_secs(wait_s));
+    }
+}

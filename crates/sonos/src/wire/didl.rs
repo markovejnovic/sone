@@ -3,7 +3,6 @@ pub struct Didl {
     pub title: Option<String>,
     pub creator: Option<String>,
     pub album: Option<String>,
-    pub class: Option<String>,
     pub stream_content: Option<String>,
 }
 
@@ -22,7 +21,6 @@ pub fn parse(xml: &str) -> Result<Option<Didl>, roxmltree::Error> {
         title: text_of("title"),
         creator: text_of("creator"),
         album: text_of("album"),
-        class: text_of("class"),
         stream_content: text_of("streamContent"),
     }))
 }
@@ -30,57 +28,39 @@ pub fn parse(xml: &str) -> Result<Option<Didl>, roxmltree::Error> {
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
+    use ureq::http::StatusCode;
 
     use super::*;
     use crate::wire::lastchange;
     use crate::wire::tests::{notify_body, read_json_response};
 
     #[rstest]
-    #[case::gallery_track(
-        "010",
-        "CurrentTrackMetaData",
-        Some("Audio Component"),
-        Some("object.item")
-    )]
-    #[case::gallery_source(
-        "010",
-        "AVTransportURIMetaData",
-        Some("Line-In"),
-        Some("object.item.audioItem.linein")
-    )]
-    #[case::library_source(
-        "008",
-        "AVTransportURIMetaData",
-        Some("Spotify"),
-        Some("object.item.audioItem.linein")
-    )]
-    #[case::library_blank_title("008", "CurrentTrackMetaData", None, Some("object.item"))]
+    #[case::gallery_track("010", "CurrentTrackMetaData", Some("Audio Component"))]
+    #[case::gallery_source("010", "AVTransportURIMetaData", Some("Line-In"))]
+    #[case::library_source("008", "AVTransportURIMetaData", Some("Spotify"))]
+    #[case::library_blank_title("008", "CurrentTrackMetaData", None)]
     #[case::tv_title_is_the_player(
         "002",
         "AVTransportURIMetaData",
-        Some("RINCON_02AABBCC311101400"),
-        Some("object.item.audioItem.linein.homeTheater")
+        Some("RINCON_02AABBCC311101400")
     )]
     fn decodes_event_metadata(
         #[case] capture: &str,
         #[case] variable: &str,
         #[case] title: Option<&str>,
-        #[case] class: Option<&str>,
     ) {
         let vars = lastchange::parse_last_change(&notify_body(capture)).unwrap();
         let value = &vars.iter().find(|var| var.name == variable).unwrap().val;
         let didl = parse(value).unwrap().unwrap();
-        assert_eq!(
-            (didl.title.as_deref(), didl.class.as_deref()),
-            (title, class)
-        );
+        assert_eq!(didl.title.as_deref(), title);
     }
 
-    #[test]
+    #[rstest]
     fn decodes_soap_metadata() {
         let (_, body) =
             read_json_response("Gallery(.15 Five L, coord)", "AVTransport.GetMediaInfo");
-        let args = crate::wire::soap::parse_response(200, &body, "GetMediaInfo").unwrap();
+        let args =
+            crate::wire::soap::parse_response(StatusCode::OK, &body, "GetMediaInfo").unwrap();
         let didl = parse(args.get("CurrentURIMetaData").unwrap())
             .unwrap()
             .unwrap();
@@ -94,7 +74,7 @@ mod tests {
         assert_eq!(parse(xml), Ok(None));
     }
 
-    #[test]
+    #[rstest]
     fn garbage_is_an_error() {
         assert!(parse("<DIDL-Lite><item>").is_err());
     }

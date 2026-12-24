@@ -11,8 +11,8 @@ use sone_kit::{
 };
 use sone_sonos::{
     Actions, ControlKey, Events, HomeTheatre, HouseholdState, Level, Makeup, Model, Notice,
-    Overlay, Phase, Reach, Rendering, Source, SubSettings, Tone, Track, TransportState, TvInput,
-    Volume,
+    Overlay, Phase, Reach, Rendering, Source, SubSettings, Surrounds, Tone, Track, TransportState,
+    TvInput, Volume,
 };
 use strum::VariantArray as _;
 
@@ -107,7 +107,15 @@ fn household(living_room: LivingRoom) -> HouseholdState {
             room(
                 LIVING_ROOM,
                 "Living Room",
-                makeup(Model::Playbar, false, Some((Model::Play1, 2)), false),
+                makeup(
+                    Model::Playbar,
+                    false,
+                    Some(Surrounds {
+                        model: Model::Play1,
+                        count: 2,
+                    }),
+                    false,
+                ),
                 living_room,
             ),
         ],
@@ -207,8 +215,8 @@ fn paused_all(at: &Now) -> (HouseholdState, UiState) {
     let state = household(LivingRoom::Tv);
     let mut ui = ui(LIVING_ROOM, at);
     let notice = Notice::PausedAll {
-        paused: vec!["Bedroom".into(), "Kitchen".into()],
-        skipped: vec!["Living Room".into()],
+        paused: vec![id(BEDROOM), id(KITCHEN)],
+        skipped: vec![id(LIVING_ROOM)],
     };
     on_notice(&notice, &state, &mut ui, at);
     (state, ui)

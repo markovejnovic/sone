@@ -7,59 +7,66 @@ pub const TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Default)]
 pub struct Membership {
-    pending: BTreeMap<RoomId, (MembershipChange, Instant)>,
+    pending: BTreeMap<RoomId, Pending>,
+}
+
+#[derive(Debug)]
+struct Pending {
+    change: MembershipChange,
+    deadline: Instant,
 }
 
 impl Membership {
     pub fn start(&mut self, room: RoomId, change: MembershipChange, now: Instant) {
-        self.pending.insert(room, (change, now + TIMEOUT));
+        let deadline = now + TIMEOUT;
+        self.pending.insert(room, Pending { change, deadline });
     }
 
-    pub fn cancel(&mut self, room: &RoomId) -> bool {
-        self.pending.remove(room).is_some()
+    /// Forgets the change `room` was waiting for, if any.
+    pub fn cancel(&mut self, room: &RoomId) -> Option<MembershipChange> {
+        self.pending.remove(room).map(|pending| pending.change)
     }
 
     pub fn is_pending(&self, room: &RoomId) -> bool {
         self.pending.contains_key(room)
     }
 
+    /// Forgets the changes the topology now shows.
     pub fn resolve(
         &mut self,
         coordinator_of: impl Fn(&RoomId) -> Option<RoomId>,
         alone: impl Fn(&RoomId) -> bool,
-    ) -> bool {
-        let before = self.pending.len();
-        self.pending.retain(|room, (change, _)| match change {
+    ) {
+        self.pending.retain(|room, pending| match &pending.change {
             MembershipChange::Joining { to } => {
                 let (mine, theirs) = (coordinator_of(room), coordinator_of(to));
                 mine.is_none() || mine != theirs
             }
             MembershipChange::Leaving => !alone(room),
         });
-        self.pending.len() != before
     }
 
     pub fn expired(&mut self, now: Instant) -> Vec<(RoomId, MembershipChange)> {
         let (expired, pending): (BTreeMap<_, _>, BTreeMap<_, _>) =
             std::mem::take(&mut self.pending)
                 .into_iter()
-                .partition(|(_, (_, deadline))| *deadline <= now);
+                .partition(|(_, pending)| pending.deadline <= now);
         self.pending = pending;
         expired
             .into_iter()
-            .map(|(room, (change, _))| (room, change))
+            .map(|(room, pending)| (room, pending.change))
             .collect()
     }
 
     pub fn snapshot(&self) -> BTreeMap<RoomId, MembershipChange> {
         self.pending
             .iter()
-            .map(|(room, (change, _))| (room.clone(), change.clone()))
+            .map(|(room, pending)| (room.clone(), pending.change.clone()))
             .collect()
     }
 
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.pending.values().map(|(_, deadline)| *deadline).min()
+        self.pending.values().map(|pending| pending.deadline).min()
     }
 }
 
@@ -88,7 +95,7 @@ mod tests {
         let start = Instant::now();
         let mut membership = Membership::default();
         membership.start(room("K"), change, start);
-        let changed = membership.resolve(
+        membership.resolve(
             |r| {
                 Some(if *r == room("K") {
                     room(kitchen_led_by)
@@ -98,13 +105,10 @@ mod tests {
             },
             |r| *r == room("K") && kitchen_alone,
         );
-        assert_eq!(
-            (changed, membership.snapshot().is_empty()),
-            (resolved, resolved)
-        );
+        assert_eq!(membership.snapshot().is_empty(), resolved);
     }
 
-    #[test]
+    #[rstest]
     fn a_change_expires_after_three_seconds() {
         let start = Instant::now();
         let mut membership = Membership::default();

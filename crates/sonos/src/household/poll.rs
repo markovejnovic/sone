@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use bitflags::bitflags;
+
 use crate::command::Activity;
 
 const RESUBSCRIBE_EVERY: Duration = Duration::from_mins(5);
@@ -20,11 +22,14 @@ const fn full_every(activity: Activity) -> Option<Duration> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Due {
-    pub round: bool,
-    pub full: bool,
-    pub resubscribe: bool,
+bitflags! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct Due: u8 {
+        /// What changes most: volumes, transport and grouping.
+        const ROUND = 1;
+        const EVERYTHING = 1 << 1;
+        const RESUBSCRIBE = 1 << 2;
+    }
 }
 
 #[derive(Debug, Default)]
@@ -64,23 +69,23 @@ impl Poll {
     }
 
     pub fn due(&mut self, activity: Activity, now: Instant) -> Due {
-        let mut due = Due::default();
+        let mut due = Due::empty();
         if let Some(at) = self.round
             && at <= now
         {
-            due.round = true;
+            due |= Due::ROUND;
             self.round = round_every(activity).map(|every| now + every);
         }
         if let Some(at) = self.full
             && at <= now
         {
-            due.full = true;
+            due |= Due::EVERYTHING;
             self.full = full_every(activity).map(|every| now + every);
         }
         if let Some(at) = self.resubscribe
             && at <= now
         {
-            due.resubscribe = true;
+            due |= Due::RESUBSCRIBE;
             self.resubscribe = Some(now + RESUBSCRIBE_EVERY);
         }
         due
@@ -109,21 +114,21 @@ mod tests {
         let mut poll = Poll::default();
         poll.start(activity, start);
         let first = poll.due(activity, start);
-        assert_eq!(first.round, every_s.is_some());
+        assert_eq!(first.contains(Due::ROUND), every_s.is_some());
         let round = poll
             .next_deadline()
             .filter(|at| *at < start + Duration::from_secs(30));
         assert_eq!(round, every_s.map(|s| start + Duration::from_secs(s)));
     }
 
-    #[test]
+    #[rstest]
     fn becoming_key_polls_at_once() {
         let start = Instant::now();
         let mut poll = Poll::default();
         poll.start(Activity::Hidden, start);
         let later = start + Duration::from_secs(60);
         poll.set_activity(Activity::Key, later);
-        assert!(poll.due(Activity::Key, later).round);
+        assert!(poll.due(Activity::Key, later).contains(Due::ROUND));
     }
 
     #[rstest]
@@ -135,14 +140,14 @@ mod tests {
         let mut poll = Poll::default();
         poll.start(activity, start);
         let at = |s: u64| start + Duration::from_secs(s);
-        let due = every_s.map(|s| poll.due(activity, at(s)).full);
+        let due = every_s.map(|s| poll.due(activity, at(s)).contains(Due::EVERYTHING));
         assert_eq!(due, every_s.map(|_| true));
         if let Some(s) = every_s {
-            assert!(!poll.due(activity, at(s + 1)).full);
+            assert!(!poll.due(activity, at(s + 1)).contains(Due::EVERYTHING));
         }
     }
 
-    #[test]
+    #[rstest]
     fn stopped_polling_has_no_deadline() {
         let mut poll = Poll::default();
         poll.start(Activity::Key, Instant::now());

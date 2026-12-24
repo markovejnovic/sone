@@ -2,12 +2,13 @@ use std::cmp::Ordering;
 use std::time::Duration;
 
 use jiff::civil::Time;
+use strum::IntoStaticStr;
 use unicase::UniCase;
 
 use crate::command::TransportOp;
 use crate::model::{
-    Actions, Group, Makeup, RoomId, Source, Tone, Transport, TransportState, TvInput, ValidModes,
-    Volume,
+    Actions, Group, Makeup, RoomId, Source, Surrounds, Tone, Transport, TransportState, TvInput,
+    ValidModes, Volume,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -47,32 +48,21 @@ pub fn makeup_label(makeup: &Makeup) -> String {
     let surrounds = makeup
         .surrounds
         .as_ref()
-        .map_or_else(String::new, |(model, count)| {
+        .map_or_else(String::new, |Surrounds { model, count }| {
             format!(" + {count} {}", model.display_name())
         });
     let sub = if makeup.sub { " + Sub" } else { "" };
     format!("{pair}{main}{surrounds}{sub}")
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr)]
+#[strum(const_into_str)]
 pub enum TransportAction {
     Play,
     Pause,
     Stop,
     Next,
     Previous,
-}
-
-impl TransportAction {
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Play => "Play",
-            Self::Pause => "Pause",
-            Self::Stop => "Stop",
-            Self::Next => "Next",
-            Self::Previous => "Previous",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -132,11 +122,11 @@ pub fn transport_action(op: TransportOp, transport: &Transport) -> Option<Transp
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PauseAll {
     pub writes: Vec<(RoomId, TransportAction)>,
-    pub paused: Vec<String>,
-    pub skipped: Vec<String>,
+    pub paused: Vec<RoomId>,
+    pub skipped: Vec<RoomId>,
 }
 
-pub fn pause_all<'a>(groups: &[Group], name_of: impl Fn(&RoomId) -> Option<&'a str>) -> PauseAll {
+pub fn pause_all(groups: &[Group]) -> PauseAll {
     let mut plan = PauseAll::default();
     for group in groups {
         let Some(transport) = &group.transport else {
@@ -145,13 +135,13 @@ pub fn pause_all<'a>(groups: &[Group], name_of: impl Fn(&RoomId) -> Option<&'a s
         if !is_playing(transport.state) {
             continue;
         }
-        let names = group.members.iter().filter_map(&name_of).map(str::to_owned);
+        let members = group.members.iter().cloned();
         match transport_action(TransportOp::PlayPause, transport) {
             Some(action) => {
                 plan.writes.push((group.coordinator.clone(), action));
-                plan.paused.extend(names);
+                plan.paused.extend(members);
             }
-            None => plan.skipped.extend(names),
+            None => plan.skipped.extend(members),
         }
     }
     plan
@@ -213,28 +203,46 @@ pub fn format_sleep(duration: Duration) -> String {
         .to_string()
 }
 
-pub fn balance(lf: Volume, rf: Volume) -> Tone {
-    let steps_down = |channel: Volume| (100 - i32::from(channel.into_inner()) + 5) / 10;
-    match lf.cmp(&rf) {
-        Ordering::Greater => Tone::clamped(-steps_down(rf)),
-        Ordering::Less => Tone::clamped(steps_down(lf)),
-        Ordering::Equal => Tone::ZERO,
+/// How loud the two speakers of a pair play against their room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stereo {
+    pub left: Volume,
+    pub right: Volume,
+}
+
+impl Stereo {
+    /// How much quieter one step of balance makes the far speaker.
+    const STEP: i32 = 10;
+
+    pub fn balance(self) -> Tone {
+        let steps_down = |channel: Volume| {
+            let down = i32::from(Volume::MAX.into_inner()) - i32::from(channel.into_inner());
+            (down + Self::STEP / 2) / Self::STEP
+        };
+        match self.left.cmp(&self.right) {
+            Ordering::Greater => Tone::clamped(-steps_down(self.right)),
+            Ordering::Less => Tone::clamped(steps_down(self.left)),
+            Ordering::Equal => Tone::ZERO,
+        }
     }
 }
 
-pub fn balance_channels(balance: Tone) -> (Volume, Volume) {
-    let down = Volume::clamped(100 - 10 * i32::from(balance.into_inner().unsigned_abs()));
-    match balance.into_inner().cmp(&0) {
-        Ordering::Less => (Volume::MAX, down),
-        Ordering::Greater => (down, Volume::MAX),
-        Ordering::Equal => (Volume::MAX, Volume::MAX),
+impl From<Tone> for Stereo {
+    fn from(balance: Tone) -> Self {
+        let steps = i32::from(balance.into_inner().unsigned_abs());
+        let down = Volume::clamped(i32::from(Volume::MAX.into_inner()) - Self::STEP * steps);
+        let (left, right) = match balance.cmp(&Tone::ZERO) {
+            Ordering::Less => (Volume::MAX, down),
+            Ordering::Greater => (down, Volume::MAX),
+            Ordering::Equal => (Volume::MAX, Volume::MAX),
+        };
+        Self { left, right }
     }
 }
 
-pub fn by_name(a: (&str, &RoomId), b: (&str, &RoomId)) -> Ordering {
-    UniCase::new(a.0)
-        .cmp(&UniCase::new(b.0))
-        .then_with(|| a.1.cmp(b.1))
+/// What rooms sort by: their name whatever its case, then their id.
+pub fn name_key<'a>(name: &'a str, id: &'a RoomId) -> impl Ord + 'a {
+    (UniCase::new(name), id)
 }
 
 #[cfg(test)]
@@ -249,7 +257,7 @@ mod tests {
         RoomId::new(PlayerId::try_new(format!("RINCON_{id}")).unwrap())
     }
 
-    #[test]
+    #[rstest]
     fn tray_keeps_groups_together_by_coordinator_name() {
         let (bed, kit, liv, office) = (room("B"), room("K"), room("L"), room("O"));
         let rooms = [
@@ -277,7 +285,7 @@ mod tests {
         assert_eq!(tray_order(&rooms), vec![liv.clone(), bed, kit, office]);
     }
 
-    #[test]
+    #[rstest]
     fn tray_sorts_single_rooms_by_name() {
         let (bed, kit, liv) = (room("B"), room("K"), room("L"));
         let rooms = [
@@ -301,14 +309,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::home_theatre(Model::Playbar, false, Some((Model::Play1, 2)), false, "Playbar + 2 Play:1")]
+    #[case::home_theatre(Model::Playbar, false, Some(Surrounds { model: Model::Play1, count: 2 }), false, "Playbar + 2 Play:1")]
     #[case::pair_with_sub(Model::Five, true, None, true, "2 Five + Sub")]
     #[case::single(Model::OneSl, false, None, false, "One SL")]
-    #[case::home_theatre_with_sub(Model::Playbar, false, Some((Model::Play1, 2)), true, "Playbar + 2 Play:1 + Sub")]
+    #[case::home_theatre_with_sub(Model::Playbar, false, Some(Surrounds { model: Model::Play1, count: 2 }), true, "Playbar + 2 Play:1 + Sub")]
     fn makeup_labels(
         #[case] main: Model,
         #[case] pair: bool,
-        #[case] surrounds: Option<(Model, u8)>,
+        #[case] surrounds: Option<Surrounds>,
         #[case] sub: bool,
         #[case] label: &str,
     ) {
@@ -396,7 +404,7 @@ mod tests {
         assert_eq!(transport_action(op, &transport(state, actions)), expected);
     }
 
-    #[test]
+    #[rstest]
     fn pause_all_pauses_what_it_can_and_names_what_it_skips() {
         let group = |id: &str, members: &[&str], state, actions| Group {
             id: crate::model::GroupId::new(id),
@@ -417,28 +425,15 @@ mod tests {
             group("g3", &["O"], TransportState::Paused, "Set, Stop, Play"),
             group("g4", &["S"], TransportState::Playing, "Set, Stop, Play"),
         ];
-        let names = [
-            ("L", "Living Room"),
-            ("K", "Kitchen"),
-            ("B", "Bedroom"),
-            ("O", "Office"),
-            ("S", "Study"),
-        ];
-        let plan = pause_all(&groups, |id| {
-            names
-                .iter()
-                .find(|(key, _)| id.as_str().ends_with(key))
-                .map(|(_, name)| *name)
-        });
         assert_eq!(
-            plan,
+            pause_all(&groups),
             PauseAll {
                 writes: vec![
                     (room("K"), TransportAction::Pause),
                     (room("S"), TransportAction::Stop)
                 ],
-                paused: vec!["Kitchen".into(), "Bedroom".into(), "Study".into()],
-                skipped: vec!["Living Room".into()],
+                paused: vec![room("K"), room("B"), room("S")],
+                skipped: vec![room("L")],
             }
         );
     }
@@ -486,7 +481,7 @@ mod tests {
         assert_eq!(parse_sleep(text), Err(SleepFormatError(text.to_owned())));
     }
 
-    #[test]
+    #[rstest]
     fn sleep_format_caps_at_the_maximum() {
         assert_eq!(format_sleep(Duration::from_hours(30)), "23:59:59");
     }
@@ -497,11 +492,12 @@ mod tests {
     #[case::left_3(100, 70, -3)]
     #[case::right_10(0, 100, 10)]
     #[case::rounds_to_the_nearest_step(100, 76, -2)]
-    fn balance_from_channels(#[case] lf: u8, #[case] rf: u8, #[case] expected: i8) {
-        assert_eq!(
-            balance(Volume::try_new(lf).unwrap(), Volume::try_new(rf).unwrap()),
-            Tone::try_new(expected).unwrap()
-        );
+    fn balance_from_channels(#[case] left: u8, #[case] right: u8, #[case] expected: i8) {
+        let stereo = Stereo {
+            left: Volume::try_new(left).unwrap(),
+            right: Volume::try_new(right).unwrap(),
+        };
+        assert_eq!(stereo.balance(), Tone::try_new(expected).unwrap());
     }
 
     proptest! {
@@ -514,8 +510,7 @@ mod tests {
         #[test]
         fn balance_round_trips(value in -10..=10_i8) {
             let tone = Tone::try_new(value).unwrap();
-            let (lf, rf) = balance_channels(tone);
-            prop_assert_eq!(balance(lf, rf), tone);
+            prop_assert_eq!(Stereo::from(tone).balance(), tone);
         }
     }
 }
