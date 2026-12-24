@@ -13,9 +13,10 @@ required!
 > Sone is 100% vibe-coded. I haven't read a single line of the code.
 > Use it at your own discretion.
 
-I just wanted to turn down my roommate's speakers while watching TV. I sniffed
-the traffic from/to my Sonos speakers and reverse-engineered the protocol. I
-didn't use the official Sonos API or documentation.
+I just wanted to turn down my roommate's Sonos speakers while watching TV, but
+I couldn't be bothered to install the Sonos app and go log in and deal with all
+that. I just wanted to control speaker volume. I ended up reverse-engineering
+the Sonos speaker protocol and implementing a cross-platform Rust app.
 
 ## Install Sone
 
@@ -34,7 +35,8 @@ You'll need a Mac with Apple silicon running macOS 14 or later.
 You'll need 64-bit Windows 10 or 11. Download `Sone-windows.exe` from
 [GitHub Releases](https://github.com/markovejnovic/sone/releases) and open it.
 Sone isn't signed, so Windows may ask you to confirm: select **More info**,
-then **Run anyway**. If Windows Firewall asks, allow access on private networks.
+then **Run anyway**. If Windows Firewall asks, allow access on private
+networks.
 
 ### Linux
 
@@ -52,8 +54,7 @@ Open **Sone** from your apps. If it isn't there, log out and back in.
 
 ### iPhone
 
-If you have a TestFlight invitation, open it on your iPhone and tap **Install**.
-The `Sone-ios-simulator.zip` download runs only in Xcode's Simulator on a Mac.
+Coming soon.
 
 ### Android
 
@@ -72,41 +73,40 @@ If no rooms appear, check that you're on your home Wi-Fi and select
 
 ## Build from source
 
-To build for **Mac or iPhone Simulator**, install
-[Xcode 26 or later](https://developer.apple.com/xcode/resources/) on
-macOS 15.6 or later. Open Xcode once to finish setup.
+### Apple
 
-| Target | Build command | Output |
-| --- | --- | --- |
-| Mac | `cargo mac` | `target/Sone.app` |
-| iPhone Simulator | `cargo ios` | `target/ios/Sone.app` |
+To build for **Mac or iPhone Simulator**, install [Xcode 26 or
+later](https://developer.apple.com/xcode/resources/) on macOS 15.6 or later.
+Open Xcode once to finish setup. Run `cargo mac` to run the Mac build,
+`cargo ios` for the iPhone build.
 
-Build for **Windows** on Windows, with
-[Rust](https://rustup.rs) and the **Desktop development with C++** workload of
-Visual Studio 2022 or its Build Tools. Build for **Linux** on Linux; on Ubuntu
-or Debian, install the libraries first:
+### Windows
+
+Ensure you have [Rust](https://rustup.rs) and the **Desktop development with
+C++** workload of Visual Studio 2022. Then run `cargo windows`.
+
+### Linux
+
+Make sure you have the following installed.
 
 ```sh
 sudo apt install build-essential pkg-config libfontconfig-dev libwayland-dev \
   libx11-xcb-dev libxkbcommon-x11-dev
 ```
 
-| Target | Build command | Output |
-| --- | --- | --- |
-| Windows | `cargo windows` | `target/Sone-windows.exe` |
-| Linux | `cargo linux` | `target/Sone-linux-x86_64.tar.gz` |
+Then, simply run `cargo linux`.
 
-**Android** builds use JDK 17, Gradle 8.11.1, Android SDK 36, Build Tools
-35.0.0, and NDK 29.0.14206865. Set `ANDROID_HOME` to your SDK folder.
+### Android
+
+Android builds use JDK 17, Gradle 8.11.1, Android SDK 36, Build Tools
+35.0.0, and NDK 29.0.14206865. Set `ANDROID_HOME` to your SDK folder. Other
+versions will likely work.
 
 ```sh
 rustup target add aarch64-linux-android
 cargo install cargo-ndk --version 4.1.2 --locked
 cargo android
 ```
-
-Copy `android/build/outputs/apk/debug/Sone-debug.apk` to your phone and
-tap it to install.
 
 ## Contributions
 
