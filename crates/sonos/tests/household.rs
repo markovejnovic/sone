@@ -1,4 +1,8 @@
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "the lints only excuse test functions, not their helpers"
+)]
 
 mod fake_player;
 mod moves;
@@ -117,7 +121,7 @@ impl Run {
     ) -> Arc<HouseholdState> {
         self.wait_for(within, what, |update| match update {
             Update::State(state) if wanted(state) => Some(Arc::clone(state)),
-            _ => None,
+            Update::State(_) | Update::Fault { .. } | Update::Notice(_) => None,
         })
     }
 
@@ -161,7 +165,7 @@ impl Run {
     fn last_state(&self) -> Option<Arc<HouseholdState>> {
         self.seen.iter().rev().find_map(|update| match update {
             Update::State(state) => Some(Arc::clone(state)),
-            _ => None,
+            Update::Fault { .. } | Update::Notice(_) => None,
         })
     }
 
@@ -290,7 +294,7 @@ fn the_rooms_are_published_before_ready() {
         .iter()
         .filter_map(|update| match update {
             Update::State(state) if state.phase == Phase::Discovering => Some(capabilities(state)),
-            _ => None,
+            Update::State(_) | Update::Fault { .. } | Update::Notice(_) => None,
         })
         .collect();
     let made_of = |capabilities: &Capabilities| -> Vec<(String, String)> {
@@ -409,7 +413,7 @@ fn a_soap_fault_reaches_the_ui(
             "Update::Fault",
             |update| match update {
                 Update::Fault { control, fault, .. } => Some((control.clone(), *fault)),
-                _ => None,
+                Update::State(_) | Update::Notice(_) => None,
             },
         );
     assert_eq!(
@@ -449,7 +453,7 @@ fn a_join_the_topology_never_shows_times_out() {
         "Update::Fault",
         |update| match update {
             Update::Fault { control, fault, .. } => Some((control.clone(), *fault)),
-            _ => None,
+            Update::State(_) | Update::Notice(_) => None,
         },
     );
     let waited = sent.elapsed();

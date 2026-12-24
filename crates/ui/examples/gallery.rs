@@ -1,4 +1,7 @@
-#![allow(clippy::suboptimal_flops)]
+#![allow(
+    clippy::suboptimal_flops,
+    reason = "layout arithmetic reads better plain"
+)]
 
 use std::time::Instant;
 

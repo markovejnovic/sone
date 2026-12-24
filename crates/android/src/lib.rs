@@ -1,6 +1,6 @@
 #![cfg(target_os = "android")]
 
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "the activity looks its entry point up by name")]
 #[unsafe(no_mangle)]
 extern "Rust" fn android_main(app: gpui_android::AndroidApp) {
     if let Some(dir) = app.internal_data_path() {

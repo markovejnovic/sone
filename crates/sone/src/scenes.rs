@@ -67,7 +67,10 @@ fn kitchen_offline() -> HouseholdState {
 pub const SKIP: Actions = Actions::NEXT.union(Actions::PREVIOUS);
 
 #[must_use]
-#[expect(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "the ids are written below, not read from anywhere"
+)]
 pub fn id(raw: &str) -> RoomId {
     RoomId::new(PlayerId::try_new(raw).expect("the scenes' ids are RINCON_ ids"))
 }

@@ -28,6 +28,10 @@ struct Harness {
 }
 
 impl Harness {
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "only these intents change the page"
+    )]
     fn follow(&mut self, intent: &Intent) {
         match intent {
             Intent::TogglePage(page) if self.vm.page == *page => self.vm.page = Page::Keypad,
@@ -77,7 +81,10 @@ fn open_vm(cx: &mut TestAppContext, vm: Vm) -> (Log, Entity<Harness>, &mut Visua
     (log, view, window)
 }
 
-#[expect(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "the lint only excuses test functions, not their helpers"
+)]
 fn tap(cx: &mut VisualTestContext, key: &'static str) {
     cx.simulate_keystrokes(key);
     cx.simulate_event(KeyUpEvent {

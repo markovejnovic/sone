@@ -20,7 +20,10 @@ impl Variant {
 }
 
 #[track_caller]
-#[expect(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "the lint only excuses test functions, not their helpers"
+)]
 fn text(variant: Variant, art: Art) -> &'static str {
     std::str::from_utf8(variant.of(art.file())).expect("an SVG is UTF-8")
 }

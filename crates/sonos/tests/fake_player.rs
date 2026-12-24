@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test uses only some of the household")]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;

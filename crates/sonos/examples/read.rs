@@ -1,4 +1,4 @@
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, reason = "printing is what this example is for")]
 
 use std::net::SocketAddrV4;
 use std::process::ExitCode;

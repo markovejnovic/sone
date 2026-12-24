@@ -63,6 +63,10 @@ pub enum HttpError {
     TooLarge,
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "both enums grow; what is new counts as neither a refusal nor a time out"
+)]
 impl From<ureq::Error> for HttpError {
     fn from(err: ureq::Error) -> Self {
         match err {
@@ -284,15 +288,13 @@ mod tests {
             request.starts_with("SUBSCRIBE /x HTTP/1.1\r\n"),
             "{request}"
         );
-        for header in [
-            "SOAPACTION: \"a#b\"\r\n".to_owned(),
-            format!("Host: {addr}\r\n"),
-        ] {
-            assert!(
-                request.to_lowercase().contains(&header.to_lowercase()),
-                "{request}"
-            );
-        }
+        let request = request.to_lowercase();
+        let action = "soapaction: \"a#b\"\r\n";
+        let host = format!("host: {addr}\r\n");
+        assert!(
+            request.contains(action) && request.contains(&host),
+            "{request}"
+        );
     }
 
     #[rstest]

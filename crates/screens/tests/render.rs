@@ -1,4 +1,7 @@
-#![expect(clippy::panic)]
+#![expect(
+    clippy::panic,
+    reason = "the lint only excuses test functions, not their helpers"
+)]
 
 use std::sync::Arc;
 
@@ -78,7 +81,10 @@ struct Shot {
 }
 
 impl Shot {
-    #[expect(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "the lint only excuses test functions, not their helpers"
+    )]
     fn take(name: &str, vm: Vm, (w, h): (f32, f32)) -> Self {
         let text: Arc<dyn PlatformTextSystem> =
             Arc::new(gpui_platform_apple::AppleTextSystem::new());
@@ -115,7 +121,10 @@ impl Shot {
         }
     }
 
-    #[expect(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a pixel index is far below 2^24"
+    )]
     fn find(&self, area: Area, is: impl Fn([f32; 3]) -> bool) -> Vec<(f32, f32)> {
         self.rgba
             .as_chunks::<4>()
@@ -193,7 +202,10 @@ fn within(colour: Hsla, distance: f32) -> impl Fn([f32; 3]) -> bool {
     }
 }
 
-#[expect(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "the lint only excuses test functions, not their helpers"
+)]
 const fn current(vm: &mut Vm) -> &mut Current {
     vm.current.as_mut().expect("the fixture has a current room")
 }
@@ -204,7 +216,10 @@ fn main_with(edit: impl FnOnce(&mut Current)) -> Vm {
     vm
 }
 
-#[expect(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "the lint only excuses test functions, not their helpers"
+)]
 fn full_readout(vm: &Vm, (w, h): (f32, f32)) -> (Numeral, Area) {
     let m = metrics(size(px(w), px(h)));
     let art = vm.current.as_ref().expect("a current room").art;
@@ -213,7 +228,10 @@ fn full_readout(vm: &Vm, (w, h): (f32, f32)) -> (Numeral, Area) {
     (numeral, Area::in_display(line))
 }
 
-#[expect(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "the lint only excuses test functions, not their helpers"
+)]
 fn open_page(vm: &Vm, m: &Metrics) -> PageLayout {
     let current = vm.current.as_ref().expect("a current room");
     page_layout(m, PageShape::of(current, vm.page).expect("a page is open"))
