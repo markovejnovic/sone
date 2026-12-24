@@ -3,16 +3,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use dial_kit::layout::RULER_HEIGHT;
-use dial_kit::{
-    layout::{KNOB_WIDTH as CAP_W, MOBILE, TRACK_HEIGHT as TRACK_H},
-    theme::Theme,
-    vm::Gesture,
-};
 use gpui::{
     App, Bounds, CursorStyle, Div, ElementId, Entity, Global, Hitbox, HitboxBehavior, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
     RenderOnce, ScrollEvent, StyleRefinement, Styled, Window, canvas, div, px,
+};
+pub use sone_kit::layout::RULER_HEIGHT;
+use sone_kit::{
+    layout::{KNOB_WIDTH as CAP_W, MOBILE, TRACK_HEIGHT as TRACK_H},
+    theme::Theme,
+    vm::Gesture,
 };
 
 use crate::{

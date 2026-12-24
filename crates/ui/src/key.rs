@@ -3,13 +3,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dial_kit::theme::Theme;
 use gpui::{
     AnyElement, App, Background, BoxShadow, ClickEvent, Div, ElementId, Entity, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement,
     Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Task, Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
+use sone_kit::theme::Theme;
 
 use crate::{
     flash::flash_lit,

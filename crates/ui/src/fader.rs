@@ -3,17 +3,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dial_kit::{
-    layout::{KNOB_WIDTH as CAP_W, MOBILE},
-    theme::Theme,
-    vm::Gesture,
-};
 use gpui::{
     AnyElement, App, Bounds, Div, ElementId, Entity, FontWeight, HitboxBehavior,
     InteractiveElement as _, IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, RenderOnce, ScrollEvent, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, actions, canvas, div,
     prelude::FluentBuilder as _, px,
+};
+use sone_kit::{
+    layout::{KNOB_WIDTH as CAP_W, MOBILE},
+    theme::Theme,
+    vm::Gesture,
 };
 
 use crate::{
@@ -44,7 +44,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-pub const HEIGHT: Pixels = dial_kit::layout::FADER;
+pub const HEIGHT: Pixels = sone_kit::layout::FADER;
 pub(crate) const CAP_H: f32 = if MOBILE { 30. } else { 22. };
 const GROOVE_Y: f32 = if MOBILE { 27. } else { 21. };
 const GROOVE_H: f32 = if MOBILE { 8. } else { 6. };

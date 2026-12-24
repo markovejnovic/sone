@@ -1,15 +1,15 @@
 use std::{cell::RefCell, rc::Rc};
 
-use dial_kit::{
-    fixtures,
-    theme::Theme,
-    vm::{Channel, Direction, Intent, Page, Vm},
-};
-use dial_screens::{Quit, Screen, bind_keys};
 use gpui::{
     Context, Entity, FocusHandle, IntoElement, KeyUpEvent, Keystroke, Render, TestAppContext,
     VisualTestContext, Window,
 };
+use sone_kit::{
+    fixtures,
+    theme::Theme,
+    vm::{Channel, Direction, Intent, Page, Vm},
+};
+use sone_screens::{Quit, Screen, bind_keys};
 
 #[derive(Clone, Default)]
 struct Log(Rc<RefCell<Vec<Intent>>>);

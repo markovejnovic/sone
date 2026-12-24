@@ -3,16 +3,16 @@ use std::{
     time::{Instant, SystemTime},
 };
 
-use dial_kit::vm::{
+use gpui::SharedString;
+use jiff::{Timestamp, tz::TimeZone};
+use sone_kit::vm::{
     Art, Caption, Center, Channel, Current, HomeTheatre, Level, Line, Page, Phase, PictureState,
     RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, With,
 };
-use dial_sonos::{
+use sone_sonos::{
     Actions, ControlKey, Events, HouseholdState, Model, Overlay, PlayPause, Reach, Room, RoomId,
     Shown, Source, Transport, TvInput,
 };
-use gpui::SharedString;
-use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{
     here::{Here, is_offline, plays},
@@ -33,11 +33,11 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
         now: now.instant,
     };
     let phase = match state.phase {
-        dial_sonos::Phase::Discovering if ui.blank(now.instant) => Phase::Blank,
-        dial_sonos::Phase::Discovering => Phase::Discovering,
-        dial_sonos::Phase::Ready if lost(state) && state.searching => Phase::Discovering,
-        dial_sonos::Phase::Ready if !lost(state) => Phase::Ready,
-        dial_sonos::Phase::Ready | dial_sonos::Phase::NoneFound => Phase::NoneFound,
+        sone_sonos::Phase::Discovering if ui.blank(now.instant) => Phase::Blank,
+        sone_sonos::Phase::Discovering => Phase::Discovering,
+        sone_sonos::Phase::Ready if lost(state) && state.searching => Phase::Discovering,
+        sone_sonos::Phase::Ready if !lost(state) => Phase::Ready,
+        sone_sonos::Phase::Ready | sone_sonos::Phase::NoneFound => Phase::NoneFound,
     };
     let here = match phase {
         Phase::Ready => Here::current(state, ui),
@@ -383,8 +383,8 @@ fn sound_page(view: &View, here: &Here) -> SoundPage {
                         .shown(
                             &ControlKey::SurroundLevel(room.clone()),
                             match target {
-                                dial_sonos::SurroundTarget::Tv => ht.surround_tv,
-                                dial_sonos::SurroundTarget::Music => ht.surround_music,
+                                sone_sonos::SurroundTarget::Tv => ht.surround_tv,
+                                sone_sonos::SurroundTarget::Music => ht.surround_music,
                             },
                         )
                         .into_inner(),
@@ -419,8 +419,8 @@ fn clock(at: SystemTime, zone: &TimeZone) -> String {
 pub mod tests {
     use std::time::Duration;
 
-    use dial_sonos::Track;
     use rstest::rstest;
+    use sone_sonos::Track;
 
     use super::*;
     pub use crate::scenes::{
@@ -625,7 +625,7 @@ pub mod tests {
         let mut overlay = Overlay::default();
         overlay.set(
             ControlKey::Volume(id(LIVING_ROOM)),
-            dial_sonos::Volume::try_new(55).unwrap(),
+            sone_sonos::Volume::try_new(55).unwrap(),
             at.instant,
         );
         let shown = |instant| {

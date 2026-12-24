@@ -3,11 +3,11 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dial_sonos::{
+use rstest::rstest;
+use sone_sonos::{
     Activity, Change, ClockShift, Command, Config, Events, Fault, HouseholdState, Notice, Reach,
     Target, Update, WallClock, Writes,
 };
-use rstest::rstest;
 
 use crate::fake_player::{
     B_STUDIO_LOFT_ID, FakeHousehold, GALLERY, GALLERY_PLAYERS, LIBRARY, Options, STUDIO_LOFT, Which,

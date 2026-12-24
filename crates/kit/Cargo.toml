@@ -1,5 +1,5 @@
 [package]
-name = "dial-kit"
+name = "sone-kit"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

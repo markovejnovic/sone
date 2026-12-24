@@ -1,17 +1,17 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use dial_kit::{theme::Theme, vm::Gesture};
-use dial_ui::{
-    fader::{self, Fader},
-    gesture::MOMENTUM_GAP,
-    key::{Key, Kind},
-    ruler::VolumeInput,
-};
 use gpui::{
     AnyElement, Bounds, Context, FocusHandle, InteractiveElement as _, IntoElement, KeyUpEvent,
     Keystroke, Modifiers, MouseButton, MouseDownEvent, ParentElement as _, Pixels, Point, Render,
     ScrollDelta, ScrollEvent, Styled as _, TestAppContext, TouchPhase, VisualTestContext, Window,
     actions, div, point, px, size,
+};
+use sone_kit::{theme::Theme, vm::Gesture};
+use sone_ui::{
+    fader::{self, Fader},
+    gesture::MOMENTUM_GAP,
+    key::{Key, Kind},
+    ruler::VolumeInput,
 };
 
 actions!(harness, [FocusNext]);

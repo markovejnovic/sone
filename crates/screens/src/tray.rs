@@ -1,16 +1,16 @@
-use dial_kit::{
-    layout::{GUTTER, MARGIN, Metrics, TRAY_GAP},
-    vm::{Intent, TrayKey},
-};
-use dial_ui::{
-    key::{Key, Kind},
-    picture::Picture,
-    print::TrayBracket,
-};
 use gpui::{
     AnyElement, App, Bounds, ElementId, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, ScrollHandle, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div, point, px, size,
+};
+use sone_kit::{
+    layout::{GUTTER, MARGIN, Metrics, TRAY_GAP},
+    vm::{Intent, TrayKey},
+};
+use sone_ui::{
+    key::{Key, Kind},
+    picture::Picture,
+    print::TrayBracket,
 };
 
 use crate::{

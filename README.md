@@ -57,8 +57,8 @@ macOS 15.6 or later. Open Xcode once to finish setup.
 
 | Target | Build command | Output |
 | --- | --- | --- |
-| Mac | `sh tools/bundle.sh` | `target/Sone.app` |
-| iPhone Simulator | `sh tools/bundle-ios.sh` | `target/ios/Sone.app` |
+| Mac | `cargo mac` | `target/Sone.app` |
+| iPhone Simulator | `cargo ios` | `target/ios/Sone.app` |
 
 **Android** builds use JDK 17, Gradle 8.11.1, Android SDK 36, Build Tools
 35.0.0, and NDK 29.0.14206865. Set `ANDROID_HOME` to your SDK folder.
@@ -66,7 +66,7 @@ macOS 15.6 or later. Open Xcode once to finish setup.
 ```sh
 rustup target add aarch64-linux-android
 cargo install cargo-ndk --version 4.1.2 --locked
-sh tools/bundle-android.sh
+cargo android
 ```
 
 Copy `android/build/outputs/apk/debug/Sone-debug.apk` to your phone and

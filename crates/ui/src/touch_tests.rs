@@ -1,12 +1,12 @@
 use std::{cell::RefCell, rc::Rc};
 
-use dial_kit::{
-    theme::Theme,
-    vm::{Gesture, Intent},
-};
 use gpui::{
     Bounds, Context, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext,
     TouchEvent, TouchPhase, VisualTestContext, Window, div, point, px, size,
+};
+use sone_kit::{
+    theme::Theme,
+    vm::{Gesture, Intent},
 };
 
 use crate::{fader::Fader, ruler::VolumeInput};

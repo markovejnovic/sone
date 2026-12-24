@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Sone</string>
+  <key>CFBundleDisplayName</key><string>Sone</string>
+  <key>CFBundleIdentifier</key><string>dev.harmont.sone</string>
+  <key>CFBundleExecutable</key><string>Sone</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Sone finds and controls the Sonos speakers on this network.</string>
+  <key>NSBonjourServices</key><array><string>_sonos._tcp</string></array>
+</dict>
+</plist>

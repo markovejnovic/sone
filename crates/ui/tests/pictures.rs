@@ -4,12 +4,12 @@ use std::{
     time::Duration,
 };
 
-use dial_kit::{shot::force_draw, theme::Theme, vm::Art};
-use dial_ui::picture::{MAX_BYTES, Picture, Pictures, RasterKey, SETTLE};
 use gpui::{
     Context, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext,
     VisualTestContext, Window, div, point, px, size,
 };
+use sone_kit::{shot::force_draw, theme::Theme, vm::Art};
+use sone_ui::picture::{MAX_BYTES, Picture, Pictures, RasterKey, SETTLE};
 
 struct Recorder(Mutex<Vec<(ThreadId, String)>>);
 
@@ -17,7 +17,7 @@ static RECORDER: Recorder = Recorder(Mutex::new(Vec::new()));
 
 impl log::Log for Recorder {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-        metadata.target() == "dial_ui::picture"
+        metadata.target() == "sone_ui::picture"
     }
 
     fn log(&self, record: &log::Record<'_>) {
@@ -58,7 +58,7 @@ struct Stage {
 impl Render for Stage {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let square = window.viewport_size().width * self.share;
-        div().size_full().child(dial_ui::picture::Picture::place(
+        div().size_full().child(sone_ui::picture::Picture::place(
             "picture",
             Art::OneSl,
             square,

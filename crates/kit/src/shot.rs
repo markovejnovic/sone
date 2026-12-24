@@ -179,12 +179,12 @@ mod capture {
 
     #[derive(Debug, thiserror::Error)]
     pub enum ShotEnvError {
-        #[error("DIAL_SHOT_DELAY_MS={0:?} is not a whole number of milliseconds")]
+        #[error("SONE_SHOT_DELAY_MS={0:?} is not a whole number of milliseconds")]
         Delay(String),
-        #[error("DIAL_POINTER: {0}")]
+        #[error("SONE_POINTER: {0}")]
         Pointer(#[from] PointerParseError),
         #[error(
-            "DIAL_POINTER is refused: synthetic input never goes to live speakers, and a window \
+            "SONE_POINTER is refused: synthetic input never goes to live speakers, and a window \
              is live unless its binary sets ShotPolicy::FIXTURE"
         )]
         PointerRefused,
@@ -203,16 +203,16 @@ mod capture {
 
     impl ShotRequest {
         pub fn from_env(policy: ShotPolicy, trace: bool) -> Result<Option<Self>, ShotEnvError> {
-            let Some(path) = std::env::var_os("DIAL_SHOT") else {
+            let Some(path) = std::env::var_os("SONE_SHOT") else {
                 return Ok(None);
             };
-            let delay = match std::env::var("DIAL_SHOT_DELAY_MS") {
+            let delay = match std::env::var("SONE_SHOT_DELAY_MS") {
                 Ok(ms) => {
                     Duration::from_millis(ms.trim().parse().map_err(|_| ShotEnvError::Delay(ms))?)
                 }
                 Err(_) => policy.default_delay,
             };
-            let pointer = match std::env::var("DIAL_POINTER") {
+            let pointer = match std::env::var("SONE_POINTER") {
                 Ok(script) => match policy.pointer {
                     PointerPolicy::Allow => parse_pointer(&script)?,
                     PointerPolicy::Refuse => return Err(ShotEnvError::PointerRefused),

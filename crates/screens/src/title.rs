@@ -1,5 +1,5 @@
-use dial_kit::layout::TITLE_STRIP;
 use gpui::{Div, InteractiveElement as _, Styled as _, WindowControlArea, div};
+use sone_kit::layout::TITLE_STRIP;
 
 use crate::frame::Frame;
 

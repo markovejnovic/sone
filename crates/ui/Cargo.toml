@@ -1,19 +1,19 @@
 [package]
-name = "dial-ui"
+name = "sone-ui"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [features]
-shot = ["dial-kit/shot"]
+shot = ["sone-kit/shot"]
 
 [dependencies]
 derive_more.workspace = true
-dial-art.workspace = true
-dial-kit.workspace = true
 log.workspace = true
 lru.workspace = true
 simple-easing.workspace = true
+sone-art.workspace = true
+sone-kit.workspace = true
 strum.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

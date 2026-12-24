@@ -26,9 +26,9 @@ jobs:
       - name: Clippy
         run: |
           cargo clippy --workspace --all-targets -- -D warnings
-          cargo clippy -p dial --features shot --all-targets -- -D warnings
+          cargo clippy -p sone --features shot --all-targets -- -D warnings
       - name: Clippy for the iPhone
-        run: cargo clippy -p dial --target aarch64-apple-ios-sim -- -D warnings
+        run: cargo clippy -p sone --target aarch64-apple-ios-sim -- -D warnings
         env:
           DEVELOPER_DIR: ${{ env.XCODE }}/Contents/Developer
           IPHONEOS_DEPLOYMENT_TARGET: "16.0"
@@ -60,10 +60,10 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       - name: Bundle
-        run: tools/bundle.sh
+        run: cargo mac
         env:
-          DIAL_SIGN_IDENTITY: ${{ env.RELEASE == 'true' && 'Developer ID Application' || '-' }}
-          DIAL_BUILD: ${{ github.run_number }}
+          SONE_SIGN_IDENTITY: ${{ env.RELEASE == 'true' && 'Developer ID Application' || '-' }}
+          SONE_BUILD: ${{ github.run_number }}
       - name: Notarize
         if: env.RELEASE == 'true'
         run: tools/notarize.sh
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - name: Bundle
-        run: tools/bundle-ios.sh
+        run: cargo ios
       - name: Zip
         run: ditto -c -k --keepParent target/ios/Sone.app Sone-ios-simulator.zip
       - uses: actions/upload-artifact@v4
@@ -118,10 +118,10 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           PROFILE: ${{ secrets.APPSTORE_PROFILE }}
       - name: Bundle
-        run: tools/bundle-ios.sh appstore
+        run: cargo ios appstore
         env:
-          DIAL_PROFILE: ${{ runner.temp }}/Sone.mobileprovision
-          DIAL_BUILD: ${{ github.run_number }}
+          SONE_PROFILE: ${{ runner.temp }}/Sone.mobileprovision
+          SONE_BUILD: ${{ github.run_number }}
       - name: Upload
         run: tools/testflight.sh
         env:

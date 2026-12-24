@@ -2,7 +2,12 @@
 
 use std::sync::Arc;
 
-use dial_kit::{
+use gpui::{
+    AppContext as _, Bounds, Context, FocusHandle, HeadlessAppContext, Hsla, IntoElement, Pixels,
+    PlatformTextSystem, Render, Rgba, Window, px, size,
+};
+use rstest::rstest;
+use sone_kit::{
     fixtures,
     layout::{
         Content, FADER, MARGIN, Metrics, Numeral, PageLayout, PageShape, Readout, TITLE_STRIP,
@@ -11,13 +16,8 @@ use dial_kit::{
     theme::Theme,
     vm::{Caption, Channel, Current, Line, SourceTag, Vm},
 };
-use dial_screens::{Screen, bind_keys};
-use dial_ui::picture::drawing;
-use gpui::{
-    AppContext as _, Bounds, Context, FocusHandle, HeadlessAppContext, Hsla, IntoElement, Pixels,
-    PlatformTextSystem, Render, Rgba, Window, px, size,
-};
-use rstest::rstest;
+use sone_screens::{Screen, bind_keys};
+use sone_ui::picture::drawing;
 
 const SCALE: f32 = 2.;
 const LONG_TITLE: &str = "An Extraordinarily Long Song Title That Goes On (Remastered 2011)";
@@ -104,7 +104,7 @@ impl Shot {
         let image = cx
             .capture_screenshot(window.into())
             .expect("Metal draws the frame");
-        if let Some(dir) = std::env::var_os("DIAL_TEST_SHOTS") {
+        if let Some(dir) = std::env::var_os("SONE_TEST_SHOTS") {
             let path = std::path::Path::new(&dir).join(format!("{name}-{w}x{h}.png"));
             image.save(path).expect("the shot directory is writable");
         }

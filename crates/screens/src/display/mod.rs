@@ -2,7 +2,12 @@ mod header;
 
 use std::time::Duration;
 
-use dial_kit::{
+use gpui::{
+    Animation, AnimationExt as _, AnyElement, Bounds, Div, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, div, point, px,
+    size,
+};
+use sone_kit::{
     APP_NAME,
     layout::{
         Content, EQUALIZER_GLYPH, MARGIN, Numeral, Readout, TITLE_STRIP, TitleRow, display_layout,
@@ -11,18 +16,13 @@ use dial_kit::{
     theme::Theme,
     vm::{Art, Current, Intent, Level, Line, Page, Phase, PictureState, SourceTag},
 };
-use dial_ui::{
+use sone_ui::{
     icon::{Icon, icon},
     key::{Key, Kind},
     legend::{Caps, caps, numeral},
     picture::{Picture, drawing},
     ruler::{RULER_HEIGHT, Ruler, VolumeInput},
     shadow,
-};
-use gpui::{
-    Animation, AnimationExt as _, AnyElement, Bounds, Div, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, div, point, px,
-    size,
 };
 
 use crate::{
@@ -216,7 +216,7 @@ fn equalizer(frame: &Frame, current: &Current, bounds: Bounds<Pixels>) -> AnyEle
         .into_any_element()
 }
 
-fn picture(current: &Current, placement: dial_kit::layout::Placement) -> Picture {
+fn picture(current: &Current, placement: sone_kit::layout::Placement) -> Picture {
     Picture::new("display-picture", current.art, placement)
         .state(current.picture)
         .member(current.behind)
@@ -230,7 +230,7 @@ pub fn current_picture(dw: Pixels, height: Pixels, current: &Current) -> Picture
 fn track(ruler: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds::new(
         ruler.origin,
-        size(ruler.size.width, px(dial_kit::layout::TRACK_HEIGHT)),
+        size(ruler.size.width, px(sone_kit::layout::TRACK_HEIGHT)),
     )
 }
 

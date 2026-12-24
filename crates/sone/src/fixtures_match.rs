@@ -3,15 +3,15 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use dial_kit::{
+use jiff::tz::TimeZone;
+use sone_kit::{
     fixtures,
     vm::{Current, Page, Vm},
 };
-use dial_sonos::{
+use sone_sonos::{
     ControlKey, Events, HomeTheatre, HouseholdState, Level, Makeup, Model, Notice, Overlay, Phase,
     Reach, Rendering, Source, SubSettings, Tone, Track, TransportState, TvInput, Volume,
 };
-use jiff::tz::TimeZone;
 
 use crate::{
     dispatch::{on_fault, on_notice},

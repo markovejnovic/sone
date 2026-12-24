@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
-use dial_kit::vm::{Control, Flash, Page};
-use dial_sonos::RoomId;
 use gpui::SharedString;
+use sone_kit::vm::{Control, Flash, Page};
+use sone_sonos::RoomId;
 
 pub const MESSAGE_FOR: Duration = Duration::from_secs(3);
 pub const ENTRY_IDLE: Duration = Duration::from_secs(4);

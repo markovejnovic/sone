@@ -1,10 +1,10 @@
 mod sound;
 
-use dial_kit::{
+use gpui::{AnyElement, IntoElement, ParentElement as _, Styled as _, div};
+use sone_kit::{
     layout::{MARGIN, PageLayout, SOUND_INSET},
     vm::{Current, Page},
 };
-use gpui::{AnyElement, IntoElement, ParentElement as _, Styled as _, div};
 
 use crate::frame::{Frame, place};
 

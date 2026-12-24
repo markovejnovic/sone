@@ -5,8 +5,8 @@ use std::{
 };
 
 use anyhow::{Context as _, bail};
-use dial_kit::{fixtures, shell, vm::Vm};
-use dial_sonos::Writes;
+use sone_kit::{fixtures, shell, vm::Vm};
+use sone_sonos::Writes;
 
 const PLAYER_PORT: u16 = 1400;
 
@@ -40,7 +40,7 @@ impl Launch {
     pub fn from_env(started: Instant) -> anyhow::Result<Self> {
         Self::from_vars(started, |name| {
             #[cfg(all(target_os = "android", feature = "demo"))]
-            if name == "DIAL_STATE" {
+            if name == "SONE_STATE" {
                 return Some("main".into());
             }
             std::env::var_os(name)
@@ -56,11 +56,11 @@ impl Launch {
                 .and_then(|value| value.into_string().ok())
                 .filter(|value| !value.is_empty())
         };
-        let mode = match var("DIAL_STATE") {
+        let mode = match var("SONE_STATE") {
             Some(name) => {
                 let Some(vm) = fixture(&name) else {
                     bail!(
-                        "DIAL_STATE={name:?} is not a fixture (one of {})",
+                        "SONE_STATE={name:?} is not a fixture (one of {})",
                         fixture_names().join(", ")
                     );
                 };
@@ -70,8 +70,8 @@ impl Launch {
                 }
             }
             None => Mode::Live {
-                writes: writes(lookup("DIAL_READ_ONLY").as_deref()),
-                seeds: var("DIAL_SEED")
+                writes: writes(lookup("SONE_READ_ONLY").as_deref()),
+                seeds: var("SONE_SEED")
                     .as_deref()
                     .map(seeds)
                     .transpose()?
@@ -83,12 +83,12 @@ impl Launch {
             remember: window.remember && matches!(mode, Mode::Live { .. }),
             ..window
         };
-        let quit_after = var("DIAL_QUIT_AFTER_MS")
+        let quit_after = var("SONE_QUIT_AFTER_MS")
             .map(|raw| {
                 raw.trim()
                     .parse::<u64>()
                     .map(Duration::from_millis)
-                    .with_context(|| format!("DIAL_QUIT_AFTER_MS={raw:?} is not milliseconds"))
+                    .with_context(|| format!("SONE_QUIT_AFTER_MS={raw:?} is not milliseconds"))
             })
             .transpose()?;
         Ok(Self {
@@ -143,7 +143,7 @@ fn seeds(raw: &str) -> anyhow::Result<Vec<SocketAddrV4>> {
                         std::net::SocketAddr::V6(_) => None,
                     })
                 })
-                .with_context(|| format!("DIAL_SEED entry {seed:?} is not an IPv4 player address"))
+                .with_context(|| format!("SONE_SEED entry {seed:?} is not an IPv4 player address"))
         })
         .collect()
 }
@@ -170,17 +170,17 @@ mod tests {
     #[case::one(Some("1"), Writes::DryRun)]
     #[case::anything(Some("yes"), Writes::DryRun)]
     fn read_only_whenever_set(#[case] raw: Option<&str>, #[case] expected: Writes) {
-        let vars: Vec<(&str, &str)> = raw.map(|raw| ("DIAL_READ_ONLY", raw)).into_iter().collect();
+        let vars: Vec<(&str, &str)> = raw.map(|raw| ("SONE_READ_ONLY", raw)).into_iter().collect();
         let Mode::Live { writes, .. } = launch(&vars).mode else {
-            panic!("no DIAL_STATE starts the household");
+            panic!("no SONE_STATE starts the household");
         };
         assert_eq!(writes, expected);
     }
 
     #[rstest]
     #[case::live(&[], true)]
-    #[case::fixture(&[("DIAL_STATE", "main")], false)]
-    #[case::shot(&[("DIAL_SHOT", "/tmp/main.png")], false)]
+    #[case::fixture(&[("SONE_STATE", "main")], false)]
+    #[case::shot(&[("SONE_SHOT", "/tmp/main.png")], false)]
     fn only_a_live_launch_remembers_the_size(
         #[case] vars: &[(&str, &str)],
         #[case] remember: bool,

@@ -1,21 +1,21 @@
 [package]
-name = "dial"
+name = "sone"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [features]
 demo = []
-shot = ["dial-kit/shot"]
+shot = ["sone-kit/shot"]
 
 [dependencies]
 anyhow.workspace = true
-dial-kit.workspace = true
-dial-screens.workspace = true
-dial-sonos.workspace = true
 flume = { workspace = true, features = ["async"] }
 jiff.workspace = true
 log.workspace = true
+sone-kit.workspace = true
+sone-screens.workspace = true
+sone-sonos.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 env_logger.workspace = true

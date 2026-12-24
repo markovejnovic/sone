@@ -1,5 +1,5 @@
 [package]
-name = "dial-art"
+name = "sone-art"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

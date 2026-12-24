@@ -4,18 +4,18 @@ use std::net::SocketAddrV4;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use dial_sonos::{Config, Household, HouseholdState, Phase, Room, Update, Writes};
+use sone_sonos::{Config, Household, HouseholdState, Phase, Room, Update, Writes};
 
 const LISTEN: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("dial_sonos=info"))
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("sone_sonos=info"))
         .init();
-    let seeds: Vec<SocketAddrV4> = match std::env::var("DIAL_SEED") {
+    let seeds: Vec<SocketAddrV4> = match std::env::var("SONE_SEED") {
         Ok(seed) => match seed.parse() {
             Ok(addr) => vec![addr],
             Err(err) => {
-                println!("DIAL_SEED={seed:?} is not an address like 192.0.2.11:1400: {err}");
+                println!("SONE_SEED={seed:?} is not an address like 192.0.2.11:1400: {err}");
                 return ExitCode::FAILURE;
             }
         },
@@ -92,7 +92,7 @@ fn dump(state: &HouseholdState) {
             "  {} led by {}: {members:?}, group volume {:?}, group mute {:?}",
             group.id.as_str(),
             name(&group.coordinator),
-            group.volume.map(dial_sonos::Volume::into_inner),
+            group.volume.map(sone_sonos::Volume::into_inner),
             group.mute
         );
         let Some(transport) = &group.transport else {
@@ -130,7 +130,7 @@ fn print_room(room: &Room) {
         rendering.treble.into_inner(),
         rendering.loudness
     );
-    let balance = rendering.balance.map(dial_sonos::Tone::into_inner);
+    let balance = rendering.balance.map(sone_sonos::Tone::into_inner);
     println!(
         "    capabilities: home theatre {:?}, sub {:?}, balance {balance:?}",
         rendering.home_theatre, rendering.sub

@@ -4,18 +4,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dial_art::{ArtFile, SMALL_BELOW_PT, VIEWBOX, by_stem};
-use dial_kit::{
-    layout::{Drawing, Placement, behind, fit, place},
-    theme::Theme,
-    vm::{Art, PictureState},
-};
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, DevicePixels, ElementId, EntityId, Global, Hsla, Img,
     IntoElement, ParentElement as _, Pixels, Point, RenderImage, RenderOnce, Rgba, Size,
     Styled as _, StyledImage as _, SvgRenderer, SvgSize, Task, Window, div, img, px, size,
 };
 use lru::LruCache;
+use sone_art::{ArtFile, SMALL_BELOW_PT, VIEWBOX, by_stem};
+use sone_kit::{
+    layout::{Drawing, Placement, behind, fit, place},
+    theme::Theme,
+    vm::{Art, PictureState},
+};
 
 use crate::motion::{self, child_id};
 
@@ -371,7 +371,7 @@ fn rasterise(
 fn art_file(art: Art) -> Option<&'static ArtFile> {
     let file = by_stem(art.into_str());
     if file.is_none() {
-        log::error!("dial-art has no drawing {:?}", art.into_str());
+        log::error!("sone-art has no drawing {:?}", art.into_str());
     }
     file
 }

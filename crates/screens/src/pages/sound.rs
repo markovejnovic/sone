@@ -1,15 +1,15 @@
-use dial_kit::{
+use gpui::{AnyElement, Bounds, ElementId, IntoElement, Pixels, Styled as _, point, px, size};
+use sone_kit::{
     layout::{BALANCE_PAD, BRACKET_ROW_GAP, FADER, GUTTER, PageLayout, SOUND_INSET},
     vm::{Art, Channel, Control, Current, HomeTheatre, Intent, SoundPage},
 };
-use dial_ui::{
+use sone_ui::{
     fader::Fader,
     icon::Icon,
     key::{Key, Kind},
     picture::Picture,
     print::BracketAbove,
 };
-use gpui::{AnyElement, Bounds, ElementId, IntoElement, Pixels, Styled as _, point, px, size};
 
 use crate::frame::{Frame, place};
 
@@ -241,7 +241,7 @@ struct ChannelRow {
     icon: Icon,
     tooltips: [&'static str; 2],
     switch: Intent,
-    gesture: fn(dial_kit::vm::Gesture<i8>) -> Intent,
+    gesture: fn(sone_kit::vm::Gesture<i8>) -> Intent,
 }
 
 fn channel_row(frame: &Frame, row: ChannelRow, y: Pixels) -> Vec<AnyElement> {

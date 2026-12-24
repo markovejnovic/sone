@@ -9,16 +9,16 @@ mod tray;
 
 use std::{rc::Rc, time::Duration};
 
-use dial_kit::{
-    layout::metrics,
-    theme::Theme,
-    vm::{Intent, Page, Phase, Vm},
-};
-use dial_ui::{key::gradient, motion};
 use gpui::{
     AnyElement, App, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     Point, RenderOnce, Size, Styled as _, Subscription, Window, div, point, size,
 };
+use sone_kit::{
+    layout::metrics,
+    theme::Theme,
+    vm::{Intent, Page, Phase, Vm},
+};
+use sone_ui::{key::gradient, motion};
 
 pub use bindings::{KEY_CONTEXT, Quit, SearchAgain, bind_keys};
 

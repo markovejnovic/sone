@@ -1,11 +1,11 @@
-use dial_kit::theme::Theme;
-use dial_ui::{
-    legend::{Caps, caps},
-    tooltip::Tooltip,
-};
 use gpui::{
     AnyElement, Bounds, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
+use sone_kit::theme::Theme;
+use sone_ui::{
+    legend::{Caps, caps},
+    tooltip::Tooltip,
 };
 
 use crate::{

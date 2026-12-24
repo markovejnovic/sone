@@ -3,13 +3,13 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use dial_kit::vm::{Page, Vm};
-use dial_sonos::{
+use jiff::tz::TimeZone;
+use sone_kit::vm::{Page, Vm};
+use sone_sonos::{
     Actions, Events, Group, GroupId, HomeTheatre, HouseholdState, Level, Makeup, Model, Overlay,
     Phase, PlayMode, PlayerId, Reach, Rendering, Room, RoomId, Source, SubSettings, Tone, Track,
     Transport, TransportState, TvInput, ValidModes, Volume,
 };
-use jiff::tz::TimeZone;
 
 use crate::{
     present::{Now, present},
@@ -277,7 +277,7 @@ pub fn actions(offered: &[&str]) -> Actions {
 
 #[cfg(test)]
 mod tests {
-    use dial_kit::vm::Phase;
+    use sone_kit::vm::Phase;
 
     use super::*;
 

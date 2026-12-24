@@ -1,6 +1,6 @@
-use dial_kit::vm::{Caption, Level, With};
-use dial_ui::legend::{Caps, tnum};
 use gpui::{Font, FontWeight, Pixels, SharedString, TextRun, TruncateFrom, Window, font};
+use sone_kit::vm::{Caption, Level, With};
+use sone_ui::legend::{Caps, tnum};
 
 pub const FAMILY: &str = ".SystemUIFont";
 

@@ -1,5 +1,5 @@
-use dial_art::{ART, ArtFile, VIEWBOX, by_stem};
 use rstest::rstest;
+use sone_art::{ART, ArtFile, VIEWBOX, by_stem};
 
 const STEMS: [&str; 10] = [
     "five",

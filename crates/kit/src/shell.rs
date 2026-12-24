@@ -40,17 +40,17 @@ impl Options {
     #[must_use]
     pub fn from_vars(lookup: impl Fn(&str) -> Option<OsString>) -> Self {
         let var = |name| lookup(name).and_then(|value| value.into_string().ok());
-        let size = var("DIAL_SIZE").and_then(|raw| {
+        let size = var("SONE_SIZE").and_then(|raw| {
             let size = parse_size(&raw);
             if size.is_none() {
-                log::error!("DIAL_SIZE={raw:?} is not WxH (like 320x540); ignoring it");
+                log::error!("SONE_SIZE={raw:?} is not WxH (like 320x540); ignoring it");
             }
             size
         });
         if let Some(size) = size.filter(|size| clamp(*size) != *size) {
             let clamped = clamp(size);
             log::warn!(
-                "DIAL_SIZE {}x{} is outside the limits; using {}x{}",
+                "SONE_SIZE {}x{} is outside the limits; using {}x{}",
                 f32::from(size.width),
                 f32::from(size.height),
                 f32::from(clamped.width),
@@ -60,9 +60,9 @@ impl Options {
         let set = |name| lookup(name).is_some();
         Self {
             size,
-            trace: var("DIAL_TRACE").is_some_and(|v| v == "1"),
-            remember: !set("DIAL_SIZE") && !set("DIAL_SHOT"),
-            shot: set("DIAL_SHOT"),
+            trace: var("SONE_TRACE").is_some_and(|v| v == "1"),
+            remember: !set("SONE_SIZE") && !set("SONE_SHOT"),
+            shot: set("SONE_SHOT"),
         }
     }
 }
@@ -162,7 +162,7 @@ fn schedule_shot(window: &Window, cx: &App, trace: bool) {
 
 #[cfg(not(feature = "shot"))]
 fn schedule_shot(_window: &Window, cx: &App, _trace: bool) {
-    log::error!("DIAL_SHOT needs a build with `--features shot`; no shot taken");
+    log::error!("SONE_SHOT needs a build with `--features shot`; no shot taken");
     cx.quit();
 }
 
@@ -260,15 +260,15 @@ mod tests {
     #[case::not_numbers("wide x tall", None)]
     #[case::zero("0x540", None)]
     #[case::not_finite("infx540", None)]
-    fn dial_size_parses_w_by_h(#[case] text: &str, #[case] expected: Option<(f32, f32)>) {
+    fn sone_size_parses_w_by_h(#[case] text: &str, #[case] expected: Option<(f32, f32)>) {
         assert_eq!(parse_size(text), expected.map(|(w, h)| size(px(w), px(h))));
     }
 
     #[rstest]
     #[case::nothing(&[], true)]
-    #[case::sized(&[("DIAL_SIZE", "300x480")], false)]
-    #[case::shot(&[("DIAL_SHOT", "/tmp/x.png")], false)]
-    #[case::trace_only(&[("DIAL_TRACE", "1")], true)]
+    #[case::sized(&[("SONE_SIZE", "300x480")], false)]
+    #[case::shot(&[("SONE_SHOT", "/tmp/x.png")], false)]
+    #[case::trace_only(&[("SONE_TRACE", "1")], true)]
     fn options_remember_only_a_plain_launch(#[case] vars: &[(&str, &str)], #[case] remember: bool) {
         let options = Options::from_vars(|name| {
             vars.iter()

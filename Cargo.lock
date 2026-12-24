@@ -1227,132 +1227,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dial"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "dial-kit",
- "dial-screens",
- "dial-sonos",
- "env_logger",
- "flume",
- "gpui",
- "gpui_platform",
- "jiff 1.1.1",
- "log",
- "pgpui",
- "pgpui-platform",
- "rstest",
-]
-
-[[package]]
-name = "dial-android"
-version = "0.1.0"
-dependencies = [
- "dial",
- "dial-kit",
- "log",
- "pgpui-platform-android",
-]
-
-[[package]]
-name = "dial-art"
-version = "0.1.0"
-dependencies = [
- "rstest",
-]
-
-[[package]]
-name = "dial-kit"
-version = "0.1.0"
-dependencies = [
- "atomic-write-file",
- "block2 0.6.2",
- "derive_more",
- "dirs 6.0.0",
- "gpui",
- "gpui_platform",
- "log",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "pgpui",
- "pgpui-platform",
- "proptest",
- "raw-window-handle",
- "rstest",
- "serde",
- "serde_json",
- "strum",
- "thiserror 2.0.21",
- "walkdir",
-]
-
-[[package]]
-name = "dial-screens"
-version = "0.1.0"
-dependencies = [
- "derive_more",
- "dial-kit",
- "dial-ui",
- "gpui",
- "gpui_platform",
- "gpui_platform_apple",
- "log",
- "pgpui",
- "rstest",
-]
-
-[[package]]
-name = "dial-sonos"
-version = "0.1.0"
-dependencies = [
- "astro-dnssd",
- "axum",
- "backon",
- "bitflags",
- "crossbeam-channel",
- "derive_more",
- "env_logger",
- "flume",
- "futures-util",
- "jiff 1.1.1",
- "log",
- "mdns-sd",
- "nutype",
- "proptest",
- "quick-xml 0.43.0",
- "roxmltree",
- "rstest",
- "serde_json",
- "strum",
- "thiserror 2.0.21",
- "tokio",
- "unicase",
- "ureq",
- "url",
-]
-
-[[package]]
-name = "dial-ui"
-version = "0.1.0"
-dependencies = [
- "derive_more",
- "dial-art",
- "dial-kit",
- "env_logger",
- "gpui",
- "gpui_platform",
- "log",
- "lru",
- "pgpui",
- "proptest",
- "rstest",
- "simple-easing",
- "strum",
-]
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4760,6 +4634,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "plist"
+version = "1.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24b7d8d5181a0c291c2d97c98490da4bc3bd8968c4826523d80f6f5b04e60a0e"
+dependencies = [
+ "base64",
+ "indexmap",
+ "quick-xml 0.42.0",
+ "time",
+]
+
+[[package]]
 name = "plotters"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4999,6 +4885,15 @@ name = "quick-xml"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
 ]
@@ -5827,6 +5722,132 @@ dependencies = [
 ]
 
 [[package]]
+name = "sone"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "flume",
+ "gpui",
+ "gpui_platform",
+ "jiff 1.1.1",
+ "log",
+ "pgpui",
+ "pgpui-platform",
+ "rstest",
+ "sone-kit",
+ "sone-screens",
+ "sone-sonos",
+]
+
+[[package]]
+name = "sone-android"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "pgpui-platform-android",
+ "sone",
+ "sone-kit",
+]
+
+[[package]]
+name = "sone-art"
+version = "0.1.0"
+dependencies = [
+ "rstest",
+]
+
+[[package]]
+name = "sone-kit"
+version = "0.1.0"
+dependencies = [
+ "atomic-write-file",
+ "block2 0.6.2",
+ "derive_more",
+ "dirs 6.0.0",
+ "gpui",
+ "gpui_platform",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "pgpui",
+ "pgpui-platform",
+ "proptest",
+ "raw-window-handle",
+ "rstest",
+ "serde",
+ "serde_json",
+ "strum",
+ "thiserror 2.0.21",
+ "walkdir",
+]
+
+[[package]]
+name = "sone-screens"
+version = "0.1.0"
+dependencies = [
+ "derive_more",
+ "gpui",
+ "gpui_platform",
+ "gpui_platform_apple",
+ "log",
+ "pgpui",
+ "rstest",
+ "sone-kit",
+ "sone-ui",
+]
+
+[[package]]
+name = "sone-sonos"
+version = "0.1.0"
+dependencies = [
+ "astro-dnssd",
+ "axum",
+ "backon",
+ "bitflags",
+ "crossbeam-channel",
+ "derive_more",
+ "env_logger",
+ "flume",
+ "futures-util",
+ "jiff 1.1.1",
+ "log",
+ "mdns-sd",
+ "nutype",
+ "proptest",
+ "quick-xml 0.43.0",
+ "roxmltree",
+ "rstest",
+ "serde_json",
+ "strum",
+ "thiserror 2.0.21",
+ "tokio",
+ "unicase",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "sone-ui"
+version = "0.1.0"
+dependencies = [
+ "derive_more",
+ "env_logger",
+ "gpui",
+ "gpui_platform",
+ "log",
+ "lru",
+ "pgpui",
+ "proptest",
+ "rstest",
+ "simple-easing",
+ "sone-art",
+ "sone-kit",
+ "strum",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6106,6 +6127,7 @@ dependencies = [
  "powerfmt",
  "serde_core",
  "time-core",
+ "time-macros",
 ]
 
 [[package]]
@@ -6113,6 +6135,16 @@ name = "time-core"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
+
+[[package]]
+name = "time-macros"
+version = "0.2.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
+dependencies = [
+ "num-conv",
+ "time-core",
+]
 
 [[package]]
 name = "tiny-skia"
@@ -7507,6 +7539,32 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
+
+[[package]]
+name = "xshell"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e7290c623014758632efe00737145b6867b66292c42167f2ec381eb566a373d"
+dependencies = [
+ "xshell-macros",
+]
+
+[[package]]
+name = "xshell-macros"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32ac00cd3f8ec9c1d33fb3e7958a82df6989c42d747bd326c822b1d625283547"
+
+[[package]]
+name = "xtask"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "plist",
+ "serde_json",
+ "tempfile",
+ "xshell",
+]
 
 [[package]]
 name = "y4m"

@@ -1,11 +1,11 @@
 use std::{rc::Rc, time::Instant};
 
-use dial_kit::{
+use gpui::{App, Pixels, Styled, Window};
+use sone_kit::{
     layout::{Metrics, PageLayout, PageShape, page_layout},
     theme::Theme,
     vm::{Control, Current, Gesture, Intent, Page, Vm},
 };
-use gpui::{App, Pixels, Styled, Window};
 
 pub type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 
@@ -53,7 +53,7 @@ pub struct Arrangement {
 
 pub fn arrange(m: Metrics, vm: &Vm) -> Arrangement {
     #[cfg(target_os = "android")]
-    if let Some((sound, display)) = dial_kit::layout::inline_sound(&m, vm) {
+    if let Some((sound, display)) = sone_kit::layout::inline_sound(&m, vm) {
         return Arrangement {
             metrics: m,
             display,

@@ -1,8 +1,8 @@
-use dial_kit::theme::Theme;
 use gpui::{
     AnyView, App, AppContext as _, Context, IntoElement, ParentElement as _, Render, SharedString,
     Styled as _, Window, div, px,
 };
+use sone_kit::theme::Theme;
 
 use crate::shadow;
 

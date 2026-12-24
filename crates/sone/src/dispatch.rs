@@ -1,7 +1,7 @@
 use std::time::Instant;
 
-use dial_kit::vm::{Control, Direction, Gesture, Intent, Page};
-use dial_sonos::{
+use sone_kit::vm::{Control, Direction, Gesture, Intent, Page};
+use sone_sonos::{
     Actions, Change, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, RoomId, Shown,
     Source, Tone, TransportOp, Volume,
 };
@@ -258,12 +258,12 @@ impl Edit<'_, '_> {
             Intent::Surround(on) => self.eq(ControlKey::Surround(room), on, Eq::Surround(on)),
             Intent::Sub(on) => self.eq(ControlKey::Sub(room), on, Eq::Sub(on)),
             Intent::SurroundLevel(Gesture::Set(value)) => {
-                let level = dial_sonos::Level::clamped(i32::from(value));
+                let level = sone_sonos::Level::clamped(i32::from(value));
                 let eq = Eq::SurroundLevel(self.here.surround_target(), level);
                 self.eq(ControlKey::SurroundLevel(room), level, eq)
             }
             Intent::SubLevel(Gesture::Set(value)) => {
-                let level = dial_sonos::Level::clamped(i32::from(value));
+                let level = sone_sonos::Level::clamped(i32::from(value));
                 self.eq(ControlKey::SubGain(room), level, Eq::SubGain(level))
             }
             Intent::Bass(Gesture::Begin | Gesture::End)
@@ -435,8 +435,8 @@ impl Edit<'_, '_> {
 mod tests {
     use std::time::Duration;
 
-    use dial_sonos::{Reach, SurroundTarget, Target};
     use rstest::rstest;
+    use sone_sonos::{Reach, SurroundTarget, Target};
 
     use super::*;
     use crate::{
@@ -481,9 +481,9 @@ mod tests {
     #[case::night(LIVING_ROOM, Intent::Night(false), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Night(false) }])]
     #[case::speech(LIVING_ROOM, Intent::Speech(true), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Speech(true) }])]
     #[case::surround(LIVING_ROOM, Intent::Surround(false), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::Surround(false) }])]
-    #[case::surround_level_tv(LIVING_ROOM, Intent::SurroundLevel(Gesture::Set(4)), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::SurroundLevel(SurroundTarget::Tv, dial_sonos::Level::try_new(4).unwrap()) }])]
+    #[case::surround_level_tv(LIVING_ROOM, Intent::SurroundLevel(Gesture::Set(4)), vec![Command::Eq { room: id(LIVING_ROOM), eq: Eq::SurroundLevel(SurroundTarget::Tv, sone_sonos::Level::try_new(4).unwrap()) }])]
     #[case::sub(BEDROOM, Intent::Sub(false), vec![Command::Eq { room: id(BEDROOM), eq: Eq::Sub(false) }])]
-    #[case::sub_level(BEDROOM, Intent::SubLevel(Gesture::Set(-2)), vec![Command::Eq { room: id(BEDROOM), eq: Eq::SubGain(dial_sonos::Level::try_new(-2).unwrap()) }])]
+    #[case::sub_level(BEDROOM, Intent::SubLevel(Gesture::Set(-2)), vec![Command::Eq { room: id(BEDROOM), eq: Eq::SubGain(sone_sonos::Level::try_new(-2).unwrap()) }])]
     #[case::open_sound(LIVING_ROOM, Intent::TogglePage(Page::Sound), vec![])]
     #[case::commit_without_entry(LIVING_ROOM, Intent::CommitEntry, vec![])]
     fn intent_sends_exactly(

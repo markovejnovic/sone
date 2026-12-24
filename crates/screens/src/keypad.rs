@@ -1,9 +1,9 @@
-use dial_kit::vm::{Center, Intent, Phase};
-use dial_ui::{
+use gpui::{AnyElement, IntoElement, Pixels, px};
+use sone_kit::vm::{Center, Intent, Phase};
+use sone_ui::{
     icon::Icon,
     key::{Key, Kind},
 };
-use gpui::{AnyElement, IntoElement, Pixels, px};
 
 use crate::frame::{Frame, place};
 

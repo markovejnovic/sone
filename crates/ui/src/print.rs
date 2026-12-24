@@ -1,7 +1,7 @@
-use dial_kit::theme::Theme;
 use gpui::{
     App, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, Styled, Window, div, px,
 };
+use sone_kit::theme::Theme;
 
 use crate::{
     icon::{Icon, icon},

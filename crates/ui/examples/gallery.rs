@@ -2,14 +2,18 @@
 
 use std::time::Instant;
 
-use dial_kit::{
+use gpui::{
+    AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, FontWeight, Hsla, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, Window, div, point, px, size,
+};
+use sone_kit::{
     layout::{Content, display_layout, metrics},
     shell,
     shot::ShotPolicy,
     theme::Theme,
     vm::{Art, Gesture, PictureState},
 };
-use dial_ui::{
+use sone_ui::{
     fader::{self, Fader},
     icon::{Icon, icon},
     key::{Key, Kind, Pose, gradient},
@@ -17,10 +21,6 @@ use dial_ui::{
     picture::{Picture, drawing},
     print::{BracketAbove, TrayBracket},
     ruler::{RULER_HEIGHT, Ruler, VolumeInput},
-};
-use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, FontWeight, Hsla, IntoElement,
-    ParentElement as _, Render, SharedString, Styled as _, Window, div, point, px, size,
 };
 use strum::VariantArray as _;
 

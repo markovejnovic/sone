@@ -1,11 +1,11 @@
-use dial_kit::vm::{Direction, Intent, Page};
-use dial_ui::fader;
 use gpui::{App, KeyBinding, actions};
+use sone_kit::vm::{Direction, Intent, Page};
+use sone_ui::fader;
 
-pub const KEY_CONTEXT: &str = "Dial";
+pub const KEY_CONTEXT: &str = "Sone";
 
 actions!(
-    dial,
+    sone,
     [
         PlayPause,
         PauseAll,
@@ -31,11 +31,11 @@ actions!(
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, gpui::Action)]
-#[action(namespace = dial, no_json)]
+#[action(namespace = sone, no_json)]
 pub struct TypeDigit(pub u8);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, gpui::Action)]
-#[action(namespace = dial, no_json)]
+#[action(namespace = sone, no_json)]
 pub struct RoomNumber(pub usize);
 
 const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];

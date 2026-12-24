@@ -1,0 +1,5 @@
+[alias]
+xtask = "run --quiet --locked -p xtask --"
+mac = "xtask mac"
+ios = "xtask ios"
+android = "xtask android"

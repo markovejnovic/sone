@@ -39,7 +39,7 @@ impl Saved {
 pub enum LoadError {
     #[error("failed to read {}: {source}", path.display())]
     Read { path: PathBuf, source: io::Error },
-    #[error("{} is not a dial state file: {source}", path.display())]
+    #[error("{} is not a Sone state file: {source}", path.display())]
     Parse {
         path: PathBuf,
         source: serde_json::Error,
@@ -54,7 +54,7 @@ pub enum SaveError {
     CreateDir { path: PathBuf, source: io::Error },
     #[error("failed to write {}: {source}", path.display())]
     Write { path: PathBuf, source: io::Error },
-    #[error("failed to encode the dial state: {0}")]
+    #[error("failed to encode the Sone state: {0}")]
     Encode(#[source] serde_json::Error),
 }
 
@@ -80,7 +80,7 @@ pub fn path() -> Option<PathBuf> {
     let dir = DATA_DIR.get()?;
     #[cfg(not(target_os = "android"))]
     let dir = dirs::data_dir()?;
-    Some(dir.join("dial").join("state.json"))
+    Some(dir.join("sone").join("state.json"))
 }
 
 pub fn load_from(path: &Path) -> Result<Option<Saved>, LoadError> {
@@ -163,7 +163,7 @@ mod tests {
 
     impl TempDir {
         fn file(&self) -> PathBuf {
-            self.0.join("dial").join("state.json")
+            self.0.join("sone").join("state.json")
         }
     }
 
@@ -178,7 +178,7 @@ mod tests {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "dial-kit-persist-{}-{}",
+            "sone-kit-persist-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

@@ -11,10 +11,10 @@ mod ui_state;
 
 use std::time::Instant;
 
-use dial_kit::{APP_NAME, shell, shot::ShotPolicy};
-use dial_screens::{Quit, SearchAgain};
-use dial_sonos::{Config, Household};
 use gpui::{App, AppContext as _, KeyBinding, Menu, MenuItem, PromptLevel, actions};
+use sone_kit::{APP_NAME, shell, shot::ShotPolicy};
+use sone_screens::{Quit, SearchAgain};
+use sone_sonos::{Config, Household};
 
 use crate::{
     launch::{Launch, Mode},
@@ -22,9 +22,9 @@ use crate::{
 };
 
 #[cfg(not(target_os = "android"))]
-const DEFAULT_LOG: &str = "warn,dial=info,dial_sonos=info";
+const DEFAULT_LOG: &str = "warn,sone=info,sone_sonos=info";
 
-actions!(dial_app, [About,]);
+actions!(sone_app, [About,]);
 
 pub fn run() -> anyhow::Result<()> {
     let started = Instant::now();
@@ -55,7 +55,7 @@ pub fn run() -> anyhow::Result<()> {
         Feed::Household(_) => ShotPolicy::LIVE,
     };
     gpui_platform::application().run(move |cx: &mut App| {
-        dial_screens::bind_keys(cx);
+        sone_screens::bind_keys(cx);
         menus(cx);
         cx.set_global(policy);
         shell::open(cx, window, move |window, cx| {

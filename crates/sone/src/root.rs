@@ -3,19 +3,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dial_kit::{
-    mac::{self, WakeObserver},
-    memory, persist,
-    vm::{Intent, Vm},
-};
-use dial_screens::Screen;
-use dial_sonos::{
-    Activity, Command, Household, HouseholdState, Overlay, Phase, RoomId, StartError, Update,
-};
 use gpui::{
     Context, FocusHandle, IntoElement, Render, Subscription, Task, Window, WindowVisibility,
 };
 use jiff::tz::TimeZone;
+use sone_kit::{
+    mac::{self, WakeObserver},
+    memory, persist,
+    vm::{Intent, Vm},
+};
+use sone_screens::Screen;
+use sone_sonos::{
+    Activity, Command, Household, HouseholdState, Overlay, Phase, RoomId, StartError, Update,
+};
 
 use crate::{
     dispatch::{dispatch, on_fault, on_notice},
@@ -159,7 +159,7 @@ impl Live {
     fn start(household: Started, timing: Timing, window: &mut Window, cx: &Context<Root>) -> Self {
         let remembered = persist::load()
             .and_then(|saved| saved.room)
-            .and_then(|raw| match dial_sonos::PlayerId::try_new(raw) {
+            .and_then(|raw| match sone_sonos::PlayerId::try_new(raw) {
                 Ok(player) => Some(RoomId::new(player)),
                 Err(err) => {
                     log::warn!("ignoring the remembered room: {err}");

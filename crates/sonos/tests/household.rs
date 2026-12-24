@@ -10,13 +10,13 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dial_sonos::{
+use fake_player::{FakeHousehold, Options, STUDIO_LOFT};
+use rstest::rstest;
+use sone_sonos::{
     Change, Command, Config, ControlKey, Events, Fault, Household, HouseholdState,
     MembershipChange, Model, Phase, PlayerId, Reach, RoomId, Source, Target, TransportState,
     TvInput, Update, Volume, Writes,
 };
-use fake_player::{FakeHousehold, Options, STUDIO_LOFT};
-use rstest::rstest;
 
 const STUDIO_LOFT_ID: &str = "RINCON_02AABBCC311101400";
 const LIBRARY_ID: &str = "RINCON_02AABBCC211301400";
@@ -31,7 +31,7 @@ fn capture_logs() {
     let _set = env_logger::builder()
         .is_test(true)
         .format_timestamp_millis()
-        .parse_filters("dial_sonos=debug,household=debug")
+        .parse_filters("sone_sonos=debug,household=debug")
         .try_init();
 }
 
@@ -590,23 +590,23 @@ fn dry_run_sends_no_write_request() {
         },
         Command::Bass {
             room: library.clone(),
-            value: dial_sonos::Tone::try_new(3).unwrap(),
+            value: sone_sonos::Tone::try_new(3).unwrap(),
         },
         Command::Balance {
             room: gallery.clone(),
-            value: dial_sonos::Tone::try_new(-4).unwrap(),
+            value: sone_sonos::Tone::try_new(-4).unwrap(),
         },
         Command::Eq {
             room: studio_loft.clone(),
-            eq: dial_sonos::Eq::Night(true),
+            eq: sone_sonos::Eq::Night(true),
         },
         Command::Sleep {
             room: library.clone(),
-            set: dial_sonos::SleepSet::For(Duration::from_mins(30)),
+            set: sone_sonos::SleepSet::For(Duration::from_mins(30)),
         },
         Command::Transport {
             room: gallery,
-            op: dial_sonos::TransportOp::PlayPause,
+            op: sone_sonos::TransportOp::PlayPause,
         },
         Command::Join {
             room: library,

@@ -1,4 +1,4 @@
-use dial_sonos::{
+use sone_sonos::{
     ControlKey, Group, HouseholdState, Reach, Rendering, Room, RoomId, Source, SurroundTarget,
     Target, Transport, Volume,
 };

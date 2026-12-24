@@ -22,8 +22,8 @@
             }
           ],
           "glass" : false,
-          "image-name" : "3-Dial.png",
-          "name" : "3-Dial"
+          "image-name" : "3-Sone.png",
+          "name" : "3-Sone"
         },
         {
           "blend-mode" : "normal",
