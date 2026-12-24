@@ -9,6 +9,7 @@ shot = ["gpui_platform/test-support", "gpui/test-support"]
 
 [dependencies]
 atomic-write-file.workspace = true
+derive_more.workspace = true
 dirs.workspace = true
 log.workspace = true
 serde.workspace = true

@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+derive_more.workspace = true
 dial-kit.workspace = true
 dial-ui.workspace = true
 log.workspace = true

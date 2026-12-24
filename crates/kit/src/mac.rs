@@ -99,16 +99,13 @@ pub fn on_wake(woke: impl Fn() + Send + 'static) -> WakeObserver {
     WakeObserver { center, token }
 }
 
+#[derive(derive_more::Debug)]
 #[must_use = "dropping the observer stops the wake calls"]
 pub struct WakeObserver {
+    #[debug(skip)]
     center: Retained<NSNotificationCenter>,
+    #[debug(skip)]
     token: Retained<ProtocolObject<dyn NSObjectProtocol>>,
-}
-
-impl fmt::Debug for WakeObserver {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("WakeObserver").finish_non_exhaustive()
-    }
 }
 
 impl Drop for WakeObserver {

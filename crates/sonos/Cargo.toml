@@ -6,6 +6,7 @@ publish.workspace = true
 autotests = false
 
 [dependencies]
+derive_more.workspace = true
 flume.workspace = true
 log.workspace = true
 roxmltree.workspace = true

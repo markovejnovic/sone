@@ -1,4 +1,4 @@
-use std::{fmt, sync::Arc};
+use std::sync::Arc;
 
 use gpui::{
     App, Div, FontFeatures, FontWeight, Hsla, IntoElement, ParentElement as _, Pixels, RenderOnce,
@@ -23,7 +23,7 @@ pub fn tracked(
     }
 }
 
-#[derive(IntoElement)]
+#[derive(derive_more::Debug, IntoElement)]
 pub struct Tracked {
     text: SharedString,
     size: Pixels,
@@ -31,6 +31,7 @@ pub struct Tracked {
     weight: FontWeight,
     colour: Hsla,
     leading: Pixels,
+    #[debug(skip)]
     base: Div,
 }
 
@@ -39,17 +40,6 @@ impl Tracked {
     pub const fn leading(mut self, leading: Pixels) -> Self {
         self.leading = leading;
         self
-    }
-}
-
-impl fmt::Debug for Tracked {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Tracked")
-            .field("text", &self.text)
-            .field("size", &self.size)
-            .field("em", &self.em)
-            .field("weight", &self.weight)
-            .finish_non_exhaustive()
     }
 }
 

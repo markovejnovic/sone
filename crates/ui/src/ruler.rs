@@ -1,5 +1,4 @@
 use std::{
-    fmt,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -50,13 +49,14 @@ impl Activity {
 const TRACK_RADIUS: f32 = TRACK_H / 2.;
 const MIN_FILL: f32 = TRACK_H;
 
-#[derive(IntoElement)]
+#[derive(derive_more::Debug, IntoElement)]
 pub struct Ruler {
     id: ElementId,
     width: Pixels,
     value: Option<u8>,
     muted: bool,
     hide_fill: bool,
+    #[debug(skip)]
     base: Div,
 }
 
@@ -83,18 +83,6 @@ impl Ruler {
     pub const fn hide_fill(mut self, hide: bool) -> Self {
         self.hide_fill = hide;
         self
-    }
-}
-
-impl fmt::Debug for Ruler {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Ruler")
-            .field("id", &self.id)
-            .field("width", &self.width)
-            .field("value", &self.value)
-            .field("muted", &self.muted)
-            .field("hide_fill", &self.hide_fill)
-            .finish_non_exhaustive()
     }
 }
 
@@ -173,14 +161,17 @@ type OnVolume = Rc<dyn Fn(Gesture<u8>, &mut Window, &mut App)>;
 type OnStep = Rc<dyn Fn(i16, &mut Window, &mut App)>;
 type OnStartEntry = Rc<dyn Fn(&mut Window, &mut App)>;
 
-#[derive(IntoElement)]
+#[derive(derive_more::Debug, IntoElement)]
 pub struct VolumeInput {
     id: ElementId,
     value: Option<u8>,
     track: Option<Bounds<Pixels>>,
     numeral: Option<Bounds<Pixels>>,
+    #[debug(skip)]
     on_volume: Option<OnVolume>,
+    #[debug(skip)]
     on_step: Option<OnStep>,
+    #[debug(skip)]
     on_start_entry: Option<OnStartEntry>,
 }
 
@@ -232,17 +223,6 @@ impl VolumeInput {
     ) -> Self {
         self.on_start_entry = Some(Rc::new(on_start_entry));
         self
-    }
-}
-
-impl fmt::Debug for VolumeInput {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VolumeInput")
-            .field("id", &self.id)
-            .field("value", &self.value)
-            .field("track", &self.track)
-            .field("numeral", &self.numeral)
-            .finish_non_exhaustive()
     }
 }
 

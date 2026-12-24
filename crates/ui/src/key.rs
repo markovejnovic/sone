@@ -1,5 +1,4 @@
 use std::{
-    fmt,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -102,10 +101,11 @@ pub enum Pose {
 type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
 type OnHold = Rc<dyn Fn(i16, &mut Window, &mut App)>;
 
-#[derive(IntoElement)]
+#[derive(derive_more::Debug, IntoElement)]
 pub struct Key {
     id: ElementId,
     kind: Kind,
+    #[debug(skip)]
     base: Div,
     disabled: bool,
     primary: bool,
@@ -115,8 +115,11 @@ pub struct Key {
     legend: Option<SharedString>,
     stacked: bool,
     tooltip: Option<SharedString>,
+    #[debug(skip)]
     on_press: Option<OnPress>,
+    #[debug(skip)]
     on_hold: Option<OnHold>,
+    #[debug(skip)]
     pose: Option<Pose>,
 }
 
@@ -211,18 +214,6 @@ impl Key {
         !self.disabled
             && self.kind.takes_input()
             && (self.on_press.is_some() || self.on_hold.is_some())
-    }
-}
-
-impl fmt::Debug for Key {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Key")
-            .field("id", &self.id)
-            .field("kind", &self.kind)
-            .field("disabled", &self.disabled)
-            .field("icon", &self.icon)
-            .field("legend", &self.legend)
-            .finish_non_exhaustive()
     }
 }
 

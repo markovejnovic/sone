@@ -7,7 +7,7 @@ mod text;
 mod title;
 mod tray;
 
-use std::{fmt, rc::Rc, time::Duration};
+use std::{rc::Rc, time::Duration};
 
 use dial_kit::{
     layout::metrics,
@@ -29,10 +29,12 @@ use crate::{
 
 const PAGE_FADE: Duration = Duration::from_millis(120);
 
-#[derive(IntoElement)]
+#[derive(derive_more::Debug, IntoElement)]
 pub struct Screen {
     vm: Vm,
+    #[debug(skip)]
     focus: FocusHandle,
+    #[debug(skip)]
     on_intent: OnIntent,
 }
 
@@ -65,14 +67,6 @@ impl Screen {
         {
             picture.prepare(window, cx);
         }
-    }
-}
-
-impl fmt::Debug for Screen {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Screen")
-            .field("vm", &self.vm)
-            .finish_non_exhaustive()
     }
 }
 
