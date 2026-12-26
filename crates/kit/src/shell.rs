@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::{
-    mac, persist,
+    mac, menu_bar, persist,
     persist::Saved,
     shot::{ShotEnvError, ShotPolicy, ShotRequest},
     theme::Theme,
@@ -99,6 +99,7 @@ pub fn open(
     cx.set_global(Theme::dark());
     let saved = if remember { persist::load() } else { None };
     let content = initial_size(size, saved.as_ref());
+    let in_menu_bar = cfg!(target_os = "macos") && saved.is_some_and(|saved| saved.menu_bar);
     let memory = remember.then(|| SizeMemory::new(content));
     if let Some(memory) = &memory {
         on_close_save(&memory.unsaved, cx);
@@ -113,6 +114,9 @@ pub fn open(
             appears_transparent: !cfg!(windows),
             traffic_light_position: Some(TRAFFIC_LIGHTS),
         }),
+        // In the menu bar the window waits, unseen, for its status item to be clicked.
+        show: !in_menu_bar,
+        focus: !in_menu_bar,
         ..WindowOptions::default()
     };
     let opening = cx.open_window(window_options, move |window, cx| {
@@ -122,6 +126,9 @@ pub fn open(
                 Some(report) => log::info!("window: {report}"),
                 None => log::warn!("window: no NSWindow to report on"),
             }
+        }
+        if in_menu_bar {
+            menu_bar::enter(window, cx);
         }
         let root = build_root(window, cx);
         #[cfg(feature = "shot")]
@@ -137,7 +144,7 @@ pub fn open(
         }
     })
     .detach();
-    if activate {
+    if activate && !in_menu_bar {
         cx.activate(true);
     }
 }
@@ -193,6 +200,7 @@ struct Shell {
     root: AnyView,
     memory: Option<SizeMemory>,
     _bounds: Subscription,
+    _activation: Subscription,
 }
 
 impl Shell {
@@ -203,10 +211,14 @@ impl Shell {
         cx: &Context<Self>,
     ) -> Self {
         let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
+        let activation = cx.observe_window_activation(window, |_, window, cx| {
+            menu_bar::activation_changed(window, cx);
+        });
         Self {
             root,
             memory,
             _bounds: bounds,
+            _activation: activation,
         }
     }
 

@@ -30,6 +30,9 @@ You'll need a Mac with Apple silicon running macOS 14 or later.
 
 <!-- TODO Add the Mac App Store link when Sone is listed. -->
 
+To keep Sone in the menu bar instead of the Dock, choose **Sone > Show in Menu Bar**. Click the
+speaker icon to open and close it, or right-click the icon to go back to the Dock or quit.
+
 ### Windows
 
 You'll need 64-bit Windows 10 or 11. Download `Sone-windows.exe` from
