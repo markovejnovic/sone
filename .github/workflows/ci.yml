@@ -184,6 +184,8 @@ jobs:
         env:
           SONE_SIGN_IDENTITY: ${{ env.RELEASE == 'true' && 'Developer ID Application' || '-' }}
           SONE_BUILD: ${{ github.run_number }}
+      - name: Check Mac App Store sandbox
+        run: tools/check-mac-store.sh "$(cargo mac sandbox)"
       - name: Notarize
         if: env.RELEASE == 'true'
         run: tools/notarize.sh

@@ -13,7 +13,7 @@ use xshell::{Cmd, Shell};
 
 const NOTICES: &str = "licenses/THIRD_PARTY_NOTICES.txt";
 
-const USAGE: &str = "cargo mac [dmg]
+const USAGE: &str = "cargo mac [dmg|sandbox|appstore]
 cargo linux
 cargo windows
 cargo ios [simulator|device|appstore]
@@ -30,6 +30,8 @@ fn main() -> Result<()> {
     let output = match args.as_slice() {
         ["mac"] => apple::bundle(&sh, Target::Mac)?,
         ["mac", "dmg"] => dmg::pack(&sh, &apple::bundle(&sh, Target::Mac)?)?,
+        ["mac", "sandbox"] => apple::bundle(&sh, Target::MacSandbox)?,
+        ["mac", "appstore"] => apple::bundle(&sh, Target::MacAppStore)?,
         ["linux"] => desktop::linux(&sh)?,
         ["windows"] => desktop::windows(&sh)?,
         ["ios"] | ["ios", "simulator"] => apple::bundle(&sh, Target::Simulator)?,

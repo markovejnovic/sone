@@ -75,8 +75,21 @@ If no rooms appear, check that you're on your home Wi-Fi and select
 
 To build for **Mac or iPhone Simulator**, install [Xcode 26 or
 later](https://developer.apple.com/xcode/resources/) on macOS 15.6 or later.
-Open Xcode once to finish setup. Run `cargo mac` to run the Mac build,
-`cargo ios` for the iPhone build.
+Open Xcode once to finish setup. Run `cargo mac` to build the Mac app,
+`cargo mac dmg` for a disk image, or `cargo ios` for the iPhone simulator.
+
+To test the Mac App Store sandbox locally, run `cargo mac sandbox` and
+open `target/mac-sandbox/Sone.app`. Use **Sone → Try Demo** to explore
+the controls without speakers. Run `tools/check-mac-store.sh target/mac-sandbox/Sone.app`
+to check the signature, sandbox permissions, and known private AppKit references.
+
+For a Mac App Store package, install Apple Distribution and Mac Installer
+Distribution identities in your keychain. Set `SONE_MAC_PROFILE` to the path
+of Sone’s Mac App Store Connect provisioning profile and choose an unused
+build number. For example, `SONE_BUILD=17 cargo mac appstore` produces
+`target/mac-appstore/Sone.pkg`. The profile selects the app signing identity.
+Set `SONE_MAC_INSTALLER_IDENTITY` if you have multiple installer certificates.
+This command only builds and signs the package.
 
 ### Windows
 

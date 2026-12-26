@@ -1,4 +1,4 @@
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_vendor = "apple"))]
 mod demo;
 mod dispatch;
 #[cfg(test)]
@@ -7,7 +7,7 @@ mod here;
 mod launch;
 mod present;
 mod root;
-#[cfg(any(test, feature = "shot", target_os = "ios"))]
+#[cfg(any(test, feature = "shot", target_vendor = "apple"))]
 mod scenes;
 mod ui_state;
 
@@ -27,6 +27,11 @@ use crate::{
 const DEFAULT_LOG: &str = "warn,sone=info,sone_sonos=info";
 
 actions!(sone_app, [About,]);
+#[cfg(target_os = "macos")]
+actions!(sone_app, [ToggleDemo, PrivacyPolicy]);
+
+#[cfg(target_vendor = "apple")]
+const PRIVACY_URL: &str = "https://github.com/markovejnovic/sone/blob/main/PRIVACY.md";
 
 pub fn run() -> anyhow::Result<()> {
     let started = Instant::now();
@@ -69,11 +74,21 @@ pub fn run() -> anyhow::Result<()> {
 fn menus(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(about);
+    #[cfg(target_os = "macos")]
+    cx.on_action(|_: &PrivacyPolicy, cx| cx.open_url(PRIVACY_URL));
     cx.bind_keys([KeyBinding::new(secondary!("q"), Quit, None)]);
+    install_menu(cx, false);
+}
+
+fn install_menu(cx: &App, demo: bool) {
     cx.set_menus([Menu::new(APP_NAME).items([
         MenuItem::action(format!("About {APP_NAME}"), About),
+        #[cfg(target_os = "macos")]
+        MenuItem::action("Privacy Policy", PrivacyPolicy),
         MenuItem::separator(),
-        MenuItem::action("Search Again", SearchAgain),
+        MenuItem::action("Search Again", SearchAgain).disabled(demo),
+        #[cfg(target_os = "macos")]
+        MenuItem::action(if demo { "Exit Demo" } else { "Try Demo" }, ToggleDemo),
         MenuItem::separator(),
         MenuItem::action(format!("Quit {APP_NAME}"), Quit),
     ])]);

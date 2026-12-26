@@ -95,3 +95,4 @@ strip = true
 [patch.crates-io]
 gpui = { path = "vendor/gpui" }
 gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_platform_macos = { path = "vendor/gpui_platform_macos" }

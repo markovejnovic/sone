@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use plist::{Dictionary, Value};
 use xshell::{Shell, cmd};
 
@@ -15,6 +15,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Mac,
+    MacSandbox,
+    MacAppStore,
     Simulator,
     Device,
     AppStore,
@@ -31,7 +33,7 @@ enum Platform {
 impl Target {
     const fn platform(self) -> Platform {
         match self {
-            Self::Mac => Platform::MacOs,
+            Self::Mac | Self::MacSandbox | Self::MacAppStore => Platform::MacOs,
             Self::Simulator => Platform::IPhoneSimulator,
             Self::Device | Self::AppStore => Platform::IPhoneOs,
         }
@@ -41,6 +43,8 @@ impl Target {
     const fn out_dir(self) -> &'static str {
         match self {
             Self::Mac => "",
+            Self::MacSandbox => "mac-sandbox",
+            Self::MacAppStore => "mac-appstore",
             Self::Simulator => "ios",
             Self::Device => "ios-device",
             Self::AppStore => "ios-appstore",
@@ -50,8 +54,11 @@ impl Target {
     fn signing(self, sh: &Shell) -> Result<Signing> {
         match self {
             Self::Mac => Ok(Signing::Mac),
+            Self::MacSandbox => Ok(Signing::Sandbox),
             Self::Simulator => Ok(Signing::Simulator),
-            Self::Device | Self::AppStore => Signing::from_profile(sh),
+            Self::MacAppStore | Self::Device | Self::AppStore => {
+                Signing::from_profile(sh, self.platform())
+            }
         }
     }
 }
@@ -153,8 +160,8 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
         .unwrap_or_else(|| version.into());
     info.insert("CFBundleShortVersionString".into(), version.into());
     info.insert("CFBundleVersion".into(), number.into());
-    if platform != Platform::MacOs {
-        ios_metadata(sh, &mut info, platform)?;
+    if target != Target::Mac {
+        platform_metadata(sh, &mut info, platform)?;
     }
     let plist = contents.join("Info.plist");
     Value::Dictionary(info).to_file_xml(&plist)?;
@@ -162,14 +169,31 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
 
     signing.sign(sh, &app, staging.path())?;
 
-    let ipa = match target {
+    let package = match target {
         Target::AppStore => Some(archive(sh, staging.path(), &out)?),
-        Target::Mac | Target::Simulator | Target::Device => None,
+        Target::MacAppStore => Some(installer(sh, &app, staging.path(), &out)?),
+        Target::Mac | Target::MacSandbox | Target::Simulator | Target::Device => None,
     };
     let dest = out.join("Sone.app");
     sh.remove_path(&dest)?;
     fs::rename(app, &dest)?;
-    Ok(ipa.unwrap_or(dest))
+    Ok(package.unwrap_or(dest))
+}
+
+fn installer(sh: &Shell, app: &Path, staging: &Path, out: &Path) -> Result<PathBuf> {
+    let identity = env::var("SONE_MAC_INSTALLER_IDENTITY")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "3rd Party Mac Developer Installer".into());
+    let pkg = staging.join("Sone.pkg");
+    run(cmd!(
+        sh,
+        "productbuild --component {app} /Applications --sign {identity} {pkg}"
+    ))?;
+    run(cmd!(sh, "pkgutil --check-signature {pkg}"))?;
+    let dest = out.join("Sone.pkg");
+    fs::rename(pkg, &dest)?;
+    Ok(dest)
 }
 
 fn choose_xcode(sh: &Shell) {
@@ -192,6 +216,7 @@ fn lay_out(sh: &Shell, platform: Platform, app: &Path, binary: &Path) -> Result<
         let bin = sh.create_dir(contents.join("MacOS"))?;
         fs::copy(binary, bin.join("Sone"))?;
         let resources = sh.create_dir(contents.join("Resources"))?;
+        sh.copy_file("assets/PrivacyInfo.xcprivacy", &resources)?;
         return Ok(Layout {
             contents,
             resources,
@@ -223,7 +248,7 @@ fn dictionary(path: impl AsRef<Path>) -> Result<Dictionary> {
         .context("expected a plist dictionary")
 }
 
-fn ios_metadata(sh: &Shell, info: &mut Dictionary, platform: Platform) -> Result<()> {
+fn platform_metadata(sh: &Shell, info: &mut Dictionary, platform: Platform) -> Result<()> {
     let sdk = platform.sdk();
     let xcode = cmd!(sh, "xcodebuild -version").read()?;
     let (version, build) = xcode
@@ -267,8 +292,10 @@ pub fn developer_id() -> Option<String> {
 #[derive(Debug)]
 enum Signing {
     Mac,
+    Sandbox,
     Simulator,
     Provisioned {
+        platform: Platform,
         profile: PathBuf,
         identity: String,
         entitlements: Value,
@@ -276,19 +303,40 @@ enum Signing {
 }
 
 impl Signing {
-    fn from_profile(sh: &Shell) -> Result<Self> {
+    fn from_profile(sh: &Shell, platform: Platform) -> Result<Self> {
+        let key = if platform == Platform::MacOs {
+            "SONE_MAC_PROFILE"
+        } else {
+            "SONE_PROFILE"
+        };
         let profile = PathBuf::from(
-            sh.var_os("SONE_PROFILE")
+            sh.var_os(key)
                 .filter(|v| !v.is_empty())
-                .context("set SONE_PROFILE to a .mobileprovision file")?,
+                .with_context(|| format!("set {key} to a provisioning profile"))?,
         );
         let xml = cmd!(sh, "security cms -D -i {profile}").read()?;
         let mut data = Value::from_reader_xml(xml.as_bytes())?
             .into_dictionary()
             .context("invalid provisioning profile")?;
-        let entitlements = data
+        let mut entitlements = data
             .remove("Entitlements")
             .context("missing profile entitlements")?;
+        if platform == Platform::MacOs {
+            ensure!(
+                data.get("Platform")
+                    .and_then(Value::as_array)
+                    .is_some_and(|p| p.iter().any(|x| x.as_string() == Some("OSX")))
+                    && !data.contains_key("ProvisionedDevices")
+                    && !data.contains_key("ProvisionsAllDevices"),
+                "expected a Mac App Store distribution profile"
+            );
+            let info = dictionary(platform.info_plist())?;
+            let bundle = info
+                .get("CFBundleIdentifier")
+                .and_then(Value::as_string)
+                .context("missing bundle ID")?;
+            entitlements = mac_entitlements(&entitlements, bundle)?;
+        }
         let certs = data
             .get("DeveloperCertificates")
             .and_then(Value::as_array)
@@ -304,6 +352,7 @@ impl Signing {
                 .to_ascii_uppercase();
             if identities.split_whitespace().any(|word| word == identity) {
                 return Ok(Self::Provisioned {
+                    platform,
                     profile,
                     identity,
                     entitlements,
@@ -325,18 +374,37 @@ impl Signing {
                 )
                 .run()?;
             }
+            Self::Sandbox => {
+                cmd!(
+                    sh,
+                    "codesign --force --options runtime --sign -
+                    --entitlements assets/macos/Sone.entitlements {app}"
+                )
+                .run()?;
+            }
             Self::Simulator => cmd!(sh, "codesign --force --sign - {app}").run()?,
             Self::Provisioned {
+                platform,
                 profile,
                 identity,
                 entitlements,
             } => {
-                fs::copy(profile, app.join("embedded.mobileprovision"))?;
+                let mac = platform == Platform::MacOs;
+                let embedded = if mac {
+                    "Contents/embedded.provisionprofile"
+                } else {
+                    "embedded.mobileprovision"
+                };
+                fs::copy(profile, app.join(embedded))?;
+                let options = mac
+                    .then_some(["--options", "runtime"])
+                    .into_iter()
+                    .flatten();
                 let path = staging.join("entitlements.plist");
                 entitlements.to_file_xml(&path)?;
                 cmd!(
                     sh,
-                    "codesign --force --sign {identity} --entitlements {path} {app}"
+                    "codesign --force {options...} --sign {identity} --entitlements {path} {app}"
                 )
                 .run()?;
             }
@@ -344,4 +412,30 @@ impl Signing {
         cmd!(sh, "codesign --verify --strict --verbose=1 {app}").run()?;
         Ok(())
     }
+}
+
+// A profile lists allowed capabilities. Only claim the IDs needed by TestFlight
+// and the sandbox permissions used for local speaker discovery and control.
+fn mac_entitlements(allowed: &Value, bundle: &str) -> Result<Value> {
+    const APP_ID: &str = "com.apple.application-identifier";
+    const TEAM: &str = "com.apple.developer.team-identifier";
+    let ids = allowed
+        .as_dictionary()
+        .context("expected profile entitlements")?;
+    let team = ids
+        .get(TEAM)
+        .and_then(Value::as_string)
+        .context("missing team ID")?;
+    let app_id = ids
+        .get(APP_ID)
+        .and_then(Value::as_string)
+        .context("missing Mac app ID")?;
+    ensure!(
+        app_id == format!("{team}.{bundle}"),
+        "profile does not match {bundle}"
+    );
+    let mut sandbox = dictionary("assets/macos/Sone.entitlements")?;
+    sandbox.insert(APP_ID.into(), app_id.into());
+    sandbox.insert(TEAM.into(), team.into());
+    Ok(sandbox.into())
 }

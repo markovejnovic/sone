@@ -27,7 +27,7 @@ use crate::{
 pub struct Root {
     focus: FocusHandle,
     content: Content,
-    #[cfg(target_os = "ios")]
+    #[cfg(target_vendor = "apple")]
     demo: Option<Box<crate::demo::Demo>>,
     timing: Timing,
     drawn: bool,
@@ -77,7 +77,7 @@ impl Root {
         Self {
             focus,
             content,
-            #[cfg(target_os = "ios")]
+            #[cfg(target_vendor = "apple")]
             demo: None,
             timing,
             drawn: false,
@@ -153,15 +153,17 @@ impl Render for Root {
             Content::Fixture(vm) => vm.as_ref().clone(),
             Content::Live(live) => present(&live.state, &live.overlay, &live.ui, &live.now()),
         };
-        #[cfg(not(target_os = "ios"))]
+        #[cfg(not(target_vendor = "apple"))]
         let vm = live_vm();
-        #[cfg(target_os = "ios")]
+        #[cfg(target_vendor = "apple")]
         let vm = self
             .demo
             .as_deref()
             .map_or_else(live_vm, crate::demo::Demo::vm);
+        #[cfg(target_vendor = "apple")]
+        let preview = self.demo.is_some();
         #[cfg(target_os = "ios")]
-        let (preview, footer) = (self.demo.is_some(), self.footer(vm.phase, window, cx));
+        let footer = self.footer(vm.phase, window, cx);
         self.first_frame(window, cx);
         self.settle = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(SETTLE).await;
@@ -170,7 +172,7 @@ impl Render for Root {
         let root = cx.entity();
         let screen = Screen::new(vm, self.focus.clone(), move |intent, _window, cx| {
             root.update(cx, |root, cx| {
-                #[cfg(target_os = "ios")]
+                #[cfg(target_vendor = "apple")]
                 {
                     // A gesture queued just before leaving the demo must never reach a speaker.
                     if preview != root.demo.is_some() {
@@ -190,13 +192,33 @@ impl Render for Root {
             use gpui::{ParentElement as _, Styled as _, div};
             div().relative().size_full().child(screen).child(footer)
         }
-        #[cfg(not(target_os = "ios"))]
+        #[cfg(target_os = "macos")]
+        {
+            use gpui::{InteractiveElement as _, ParentElement as _, Styled as _, div};
+            div()
+                .size_full()
+                .on_action(cx.listener(|root, _: &crate::ToggleDemo, _, cx| {
+                    root.toggle_demo(cx);
+                    crate::install_menu(cx, root.demo.is_some());
+                }))
+                .child(screen)
+        }
+        #[cfg(not(target_vendor = "apple"))]
         screen
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(target_vendor = "apple")]
 impl Root {
+    fn toggle_demo(&mut self, cx: &mut Context<Self>) {
+        self.demo = self
+            .demo
+            .is_none()
+            .then(|| Box::new(crate::demo::Demo::new()));
+        cx.notify();
+    }
+
+    #[cfg(target_os = "ios")]
     fn footer(&self, phase: sone_kit::vm::Phase, window: &Window, cx: &Context<Self>) -> gpui::Div {
         use gpui::{
             InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -231,15 +253,12 @@ impl Root {
             let root = cx.entity();
             row = row.child(item("toggle-demo", label).text_color(theme.ink).on_click(
                 move |_, _, cx| {
-                    root.update(cx, |root, cx| {
-                        root.demo = (!preview).then(|| Box::new(crate::demo::Demo::new()));
-                        cx.notify();
-                    });
+                    root.update(cx, Self::toggle_demo);
                 },
             ));
         }
         row.child(item("privacy", "Privacy Policy").on_click(|_, _, cx| {
-            cx.open_url("https://github.com/markovejnovic/sone/blob/main/PRIVACY.md");
+            cx.open_url(crate::PRIVACY_URL);
         }))
     }
 }

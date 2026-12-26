@@ -1,4 +1,4 @@
-# Sone privacy policy for iPhone
+# Sone privacy policy for iPhone and Mac
 
 Effective December 26, 2026
 
@@ -8,7 +8,9 @@ Sone is a remote control for speakers on your local network. You can use it with
 
 With your permission, Sone uses the local network to find speakers, read their status, and send the commands you choose. It uses speaker identifiers, network addresses, room and group names, playback details such as track titles and artists, and sound settings to show and control your system. The demo uses fictional rooms and sends no commands to your speakers.
 
-Sone keeps the current speaker state in memory. It can save the last selected room’s identifier and interface dimensions on your device so it can restore your preferences. It does not keep a listening history. Deleting the app removes its local settings. You can revoke Local Network access in iPhone Settings under Privacy & Security at any time. This stops Sone from connecting to your speakers.
+Sone keeps the current speaker state in memory. It can save the last selected room’s identifier and window size on your device so it can restore your preferences. It does not keep a listening history. On iPhone, deleting the app removes its settings. On Mac, local settings may remain after you remove the app.
+
+You can revoke Local Network access under **Privacy & Security → Local Network** in iPhone Settings or, on macOS 15 and later, Mac System Settings. This stops Sone from connecting to your speakers.
 
 ## Other services and support
 
@@ -16,4 +18,4 @@ Sone does not sell your data or share it for advertising. Your speakers and the 
 
 If you contact me, I use the information you choose to send to answer your question or fix the problem. GitHub issues are public and may remain visible after they are closed. Please keep personal details, network addresses, and speaker identifiers out of public reports. I keep private support correspondence only as long as needed to resolve your request and handle follow-up.
 
-For privacy questions or to request deletion of information you sent me, email [Marko Vejnovic](mailto:marko@harmont.dev). I cannot access settings saved on your phone.
+For privacy questions or to request deletion of information you sent me, email [Marko Vejnovic](mailto:marko@harmont.dev). I cannot access settings saved on your device.

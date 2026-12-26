@@ -7,6 +7,8 @@
   <key>CFBundleIdentifier</key><string>com.markovejnovic.sone</string>
   <key>CFBundleExecutable</key><string>Sone</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSLocalNetworkUsageDescription</key><string>Sone finds and controls the Sonos speakers on this network.</string>
