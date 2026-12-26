@@ -12,7 +12,6 @@ pub enum Icon {}
 
 impl Icon {
     pub const ENTER_LABEL: Option<&'static str> = None;
-    pub const LEAVE_LABEL: &'static str = "";
 
     pub const fn attach(_window: &Window, _cx: &mut App) -> Option<Self> {
         None

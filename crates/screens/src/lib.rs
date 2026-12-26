@@ -119,7 +119,7 @@ impl RenderOnce for Screen {
         };
         let menu = menu::open_state(window, cx);
         if let Some(at) = title_row(frame.metrics().window.width, frame.buttons).power {
-            children.extend(menu::power(&menu, at, &theme, window, cx));
+            children.extend(menu::power(&menu, at, &theme, &emit, window, cx));
         }
         keep_focus(&self.focus, window, cx);
         let root = div()

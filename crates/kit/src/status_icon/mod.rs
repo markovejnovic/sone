@@ -5,7 +5,6 @@
 //! whose `Icon` type offers:
 //!
 //! - `ENTER_LABEL`: the menu item that turns the mode on, `None` where the system has no support.
-//! - `LEAVE_LABEL`: the one that turns it off.
 //! - `attach(window, cx)`: puts up the icon and its menu, takes the app off the Dock or taskbar and
 //!   restyles the window, without showing it. `None` when the system refuses.
 //! - `detach(window, cx)`: removes the icon and gives the window and the app back.
@@ -31,7 +30,6 @@ use platform::Icon;
 
 /// The menu item that turns the mode on, `None` where there is none to offer.
 pub const ENTER_LABEL: Option<&str> = Icon::ENTER_LABEL;
-pub const LEAVE_LABEL: &str = Icon::LEAVE_LABEL;
 pub const SUPPORTED: bool = ENTER_LABEL.is_some();
 
 const PLACING_TRIES: u32 = 100;

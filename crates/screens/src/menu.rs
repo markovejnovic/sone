@@ -1,4 +1,5 @@
-//! The power button in the title strip and the menu under it: where Sone lives, and the way out.
+//! The power button in the title strip and the menu under it: where Sone lives, searching the
+//! network again, and the way out.
 
 use gpui::{
     AnyElement, App, Bounds, Entity, InteractiveElement as _, IntoElement as _, MouseButton,
@@ -9,6 +10,7 @@ use sone_kit::{
     layout::{EQUALIZER_GLYPH, MARGIN, TITLE_STRIP},
     status_icon,
     theme::Theme,
+    vm::Intent,
 };
 use sone_ui::{
     icon::Icon,
@@ -16,10 +18,12 @@ use sone_ui::{
     shadow,
 };
 
-use crate::frame::place;
+use crate::frame::{Emit, place};
 
 const WIDTH: Pixels = px(184.);
 const ROW: Pixels = px(36.);
+const CHECKBOX: Pixels = px(16.);
+const SECONDARY: Kind = Kind::Glyph { open: false };
 
 /// Whether the menu is down.
 pub type Open = Entity<bool>;
@@ -39,6 +43,7 @@ pub fn power(
     open: &Open,
     at: Bounds<Pixels>,
     theme: &Theme,
+    emit: &Emit,
     window: &Window,
     cx: &mut App,
 ) -> Vec<AnyElement> {
@@ -88,37 +93,48 @@ pub fn power(
         .border_color(theme.key_edge)
         .shadow(vec![shadow::outer(0., 4., 12., theme.key_shadow_2)])
         .occlude()
-        .child(mode_row(open, cx))
-        .child(row("quit", format!("Quit {APP_NAME}"), open, |_, cx| {
-            cx.quit();
-        }));
+        .child(status_icon_row(open, cx))
+        .child(row(
+            "search-again",
+            SECONDARY,
+            "Search Again",
+            open,
+            emit.press(Intent::SearchAgain),
+        ))
+        .child(row(
+            "quit",
+            Kind::Raised,
+            format!("Quit {APP_NAME}"),
+            open,
+            |_, cx| cx.quit(),
+        ));
     elements.push(outside.into_any_element());
     elements.push(card.into_any_element());
     elements
 }
 
-fn mode_row(open: &Open, cx: &App) -> Key {
-    if status_icon::is_on(cx) {
-        row(
-            "leave",
-            status_icon::LEAVE_LABEL,
-            open,
-            status_icon::turn_off,
-        )
+/// A checkbox for whether Sone lives in the menu bar.
+fn status_icon_row(open: &Open, cx: &App) -> Key {
+    let (icon, toggle): (Icon, fn(&mut Window, &mut App)) = if status_icon::is_on(cx) {
+        (Icon::CheckboxOn, status_icon::turn_off)
     } else {
-        let label = status_icon::ENTER_LABEL.unwrap_or_default();
-        row("enter", label, open, status_icon::turn_on)
-    }
+        (Icon::Checkbox, status_icon::turn_on)
+    };
+    let label = status_icon::ENTER_LABEL.unwrap_or_default();
+    row("status-icon", SECONDARY, label, open, toggle)
+        .icon(icon)
+        .icon_size(CHECKBOX)
 }
 
 fn row(
     id: &'static str,
+    kind: Kind,
     label: impl Into<gpui::SharedString>,
     open: &Open,
     act: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Key {
     let open = open.clone();
-    Key::new(id, Kind::Raised)
+    Key::new(id, kind)
         .legend(label)
         .on_press(move |window, cx| {
             close(&open, cx);
