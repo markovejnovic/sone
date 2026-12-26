@@ -4,9 +4,15 @@ use std::fmt;
 
 use gpui::{Pixels, Size, Window, px, size};
 use objc2::{Message as _, rc::Retained};
-use objc2_app_kit::{NSView, NSWindow, NSWindowCollectionBehavior};
+use objc2_app_kit::{NSView, NSWindow, NSWindowCollectionBehavior, NSWorkspace};
 use objc2_foundation::NSSize;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+/// Whether macOS asks apps to keep still.
+#[must_use]
+pub fn reduce_motion() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
 
 fn ns_view(window: &Window) -> Option<Retained<NSView>> {
     let handle = HasWindowHandle::window_handle(window).ok()?;

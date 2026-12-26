@@ -123,6 +123,7 @@ pub fn open(
     let activate = shot.is_none();
     cx.set_window_appearance(Some(WindowAppearance::Dark));
     cx.set_global(Theme::dark());
+    cx.set_reduce_motion(mac::reduce_motion());
     let saved = if remember { persist::load() } else { None };
     let content = initial_size(size, saved.as_ref());
     let memory = remember.then(|| SizeMemory::new(content));
