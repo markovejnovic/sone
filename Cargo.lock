@@ -6081,6 +6081,7 @@ dependencies = [
  "flume",
  "gpui",
  "gpui_platform",
+ "gpui_platform_ios",
  "jiff 1.1.1",
  "log",
  "pgpui",

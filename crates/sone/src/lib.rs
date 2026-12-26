@@ -1,3 +1,5 @@
+#[cfg(any(test, target_os = "ios"))]
+mod demo;
 mod dispatch;
 #[cfg(test)]
 mod fixtures_match;
@@ -5,7 +7,7 @@ mod here;
 mod launch;
 mod present;
 mod root;
-#[cfg(any(test, feature = "shot"))]
+#[cfg(any(test, feature = "shot", target_os = "ios"))]
 mod scenes;
 mod ui_state;
 
@@ -51,6 +53,10 @@ pub fn run() -> anyhow::Result<()> {
         }
     };
     gpui_platform::application().run(move |cx: &mut App| {
+        #[cfg(target_os = "ios")]
+        gpui_platform_ios::ios::set_status_bar_style(
+            gpui_platform_ios::StatusBarContentStyle::Light,
+        );
         sone_screens::bind_keys(cx);
         menus(cx);
         shell::open(cx, window, move |window, cx| {
