@@ -7,8 +7,8 @@
 mod fake_player;
 mod moves;
 
-use std::io::Write;
-use std::net::TcpStream;
+use std::io::{self, Write};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::thread;
@@ -283,6 +283,42 @@ fn reaches_ready_with_three_rooms_and_their_makeup() {
         ]
     );
     run.live();
+}
+
+/// Passes every connection on `listener` through to `player`.
+fn forward(listener: TcpListener, player: SocketAddrV4) {
+    thread::spawn(move || {
+        for client in listener.incoming().flatten() {
+            let server = TcpStream::connect(player).unwrap();
+            let (mut from_client, mut to_server) =
+                (client.try_clone().unwrap(), server.try_clone().unwrap());
+            thread::spawn(move || io::copy(&mut from_client, &mut to_server));
+            let (mut from_server, mut to_client) = (server, client);
+            thread::spawn(move || io::copy(&mut from_server, &mut to_client));
+        }
+    });
+}
+
+#[rstest]
+fn a_player_that_refuses_at_first_is_asked_again_within_the_search() {
+    // A port with nothing listening on it refuses, as macOS does to a new app.
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let Ok(SocketAddr::V4(addr)) = free.local_addr() else {
+        panic!("no IPv4 loopback address");
+    };
+    drop(free);
+    let mut run = Run::start_with(Writes::DryRun, Options::default(), |config| Config {
+        seeds: vec![addr],
+        ..config
+    });
+
+    thread::sleep(Duration::from_millis(1200));
+    forward(TcpListener::bind(addr).unwrap(), run.fake.seed());
+
+    run.wait_for_state(Duration::from_secs(3), "Phase::Ready", |state| {
+        assert!(state.phase != Phase::NoneFound, "the search gave up");
+        state.phase == Phase::Ready
+    });
 }
 
 #[rstest]

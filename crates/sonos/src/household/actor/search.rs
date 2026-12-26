@@ -13,9 +13,12 @@ use crate::household::io::{JobError, Lane, Outcome, Work};
 use crate::household::watch::Route;
 use crate::model::{Phase, PlayerId, Reach, RoomId};
 use crate::wire::actions;
+use crate::wire::http::HttpError;
 use crate::wire::topology::Topology;
 
 const DESCRIBE_WAIT: Duration = Duration::from_secs(1);
+/// Between asks of a player that refused the connection, while the search lasts.
+const REFUSED_RETRY: Duration = Duration::from_millis(500);
 /// Quick at first, for a network that was only just not there, then ever rarer.
 const SEARCH_RETRY: [Duration; 5] = [
     Duration::from_secs(1),
@@ -74,6 +77,7 @@ impl Actor {
             }
         }
         self.candidates = candidates;
+        self.refused = None;
         if self.config.seeds.is_empty() {
             match Discovery::start(self.msgs.clone()) {
                 Ok(discovery) => self.discovery = Some(discovery),
@@ -198,15 +202,40 @@ impl Actor {
         now: Instant,
     ) {
         self.asking = None;
+        // macOS refuses a new app's first connections until it has settled whether to allow them.
+        if self.search_deadline.is_some()
+            && result
+                .as_ref()
+                .is_err_and(|err| matches!(err.http(), Some(HttpError::Connect(_))))
+        {
+            let (_, players) = self
+                .refused
+                .get_or_insert_with(|| (now + REFUSED_RETRY, Vec::new()));
+            players.push(from);
+        }
         if let Some(topology) = super::topology::read_answer(from, result) {
             return self.found_household(from, topology, now);
         }
         self.ask_next();
-        let exhausted =
-            self.asking.is_none() && self.discovery.is_none() && self.search_deadline.is_some();
+        let exhausted = self.asking.is_none()
+            && self.discovery.is_none()
+            && self.refused.is_none()
+            && self.search_deadline.is_some();
         if exhausted {
             self.search_failed(now);
         }
+    }
+
+    pub fn ask_refused_again(&mut self, now: Instant) {
+        let Some((_, players)) = self.refused.take_if(|(at, _)| *at <= now) else {
+            return;
+        };
+        for addr in players {
+            if !self.candidates.contains(&addr) {
+                self.candidates.push_back(addr);
+            }
+        }
+        self.ask_next();
     }
 
     pub fn search_failed(&mut self, now: Instant) {
@@ -214,6 +243,7 @@ impl Actor {
         self.dirty = true;
         self.discovery = None;
         self.candidates.clear();
+        self.refused = None;
         let wait = search_retry_after(self.failed_searches);
         self.failed_searches = self.failed_searches.saturating_add(1);
         self.search_retry = Some(now + wait);
@@ -236,6 +266,7 @@ impl Actor {
         self.search_retry = None;
         self.failed_searches = 0;
         self.candidates.clear();
+        self.refused = None;
         self.discovery = None;
         self.watch.forget_route();
         self.listen_towards(from);

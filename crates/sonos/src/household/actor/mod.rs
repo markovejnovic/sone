@@ -116,6 +116,8 @@ pub struct Actor {
 
     search_deadline: Option<Instant>,
     candidates: VecDeque<SocketAddrV4>,
+    /// Players that refused the search's connection, and when to ask them again.
+    refused: Option<(Instant, Vec<SocketAddrV4>)>,
     asking: Option<SocketAddrV4>,
     search_retry: Option<Instant>,
     failed_searches: usize,
@@ -174,6 +176,7 @@ impl Actor {
             watch: Watch::default(),
             search_deadline: None,
             candidates: VecDeque::new(),
+            refused: None,
             asking: None,
             search_retry: None,
             failed_searches: 0,
@@ -266,6 +269,7 @@ impl Actor {
             self.slot_wake,
             self.sleep_reread,
             self.search_retry,
+            self.refused.as_ref().map(|(at, _)| *at),
             self.watch.next_deadline(),
         ]
         .into_iter()
@@ -279,6 +283,7 @@ impl Actor {
         {
             self.search_failed(now);
         }
+        self.ask_refused_again(now);
         if self.ready_due(now) {
             self.ready(now);
         }
