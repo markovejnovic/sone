@@ -2,7 +2,7 @@ use std::fmt;
 
 use gpui::{Pixels, Size, Window};
 
-pub const fn limit_window(_window: &Window, _max: Size<Pixels>) {}
+pub const fn limit_window(_window: &Window, _min: Size<Pixels>, _max: Size<Pixels>) {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Report;

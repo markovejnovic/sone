@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, Bounds, Div, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, point, px, size,
+    IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, div, point, px,
+    size,
 };
 use sone_kit::{
     APP_NAME,
@@ -67,18 +67,15 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
         (Phase::NoneFound, _) => face.children(searching(frame, Search::Gave, &row, window)),
         (Phase::Ready, Some(current)) => {
             let header = room_header(frame, current, &row, window);
-            let body = (frame.page().is_none() && frame.vm.rooms.is_none())
+            let body = frame
+                .page()
+                .is_none()
                 .then(|| body(frame).children(readout(frame, current, window)));
             let face = face.child(header).children(body);
             if frame.at.inline_sound.is_some() {
-                // With the sound controls in view there is no equalizer, so its place is free.
-                face.child(rooms_key(frame, row.equalizer))
+                face
             } else {
-                face.child(rooms_key(frame, row.rooms)).child(equalizer(
-                    frame,
-                    current,
-                    row.equalizer,
-                ))
+                face.child(equalizer(frame, current, row.equalizer))
             }
         }
     }
@@ -127,45 +124,13 @@ fn room_header(frame: &Frame, current: &Current, row: &TitleRow, window: &Window
     }
     .draw(
         if frame.at.inline_sound.is_some() {
-            Bounds::new(
-                row.header.origin,
-                size(
-                    row.equalizer.left() - px(6.) - row.header.left(),
-                    row.header.size.height,
-                ),
-            )
+            row.header_wide
         } else {
             row.header
         },
         &frame.theme,
         window,
-        |name| {
-            let press = frame.emit.press(Intent::ToggleRooms);
-            div()
-                .id("rooms-title")
-                .min_w(px(0.))
-                .occlude()
-                .cursor_pointer()
-                .on_click(move |_, window, cx| press(window, cx))
-                .child(name)
-                .into_any_element()
-        },
     )
-}
-
-fn rooms_key(frame: &Frame, bounds: Bounds<Pixels>) -> AnyElement {
-    let open = frame.vm.rooms.is_some();
-    let key = Key::new("rooms", Kind::Glyph { open })
-        .icon(Icon::Link)
-        .icon_size(EQUALIZER_GLYPH)
-        .tooltip(if open {
-            "Close Rooms (Esc)"
-        } else {
-            "Rooms (G)"
-        })
-        .on_press(frame.emit.press(Intent::ToggleRooms))
-        .size_full();
-    place(div(), bounds).occlude().child(key).into_any_element()
 }
 
 fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement> {
@@ -422,11 +387,7 @@ pub fn name(
     let others_w = others.as_ref().map_or(px(0.), |others| {
         text::prose_width(&[(others, FontWeight::MEDIUM)], size, window).ceil()
     });
-    // The room's name comes first: what it is grouped with gets whatever is left.
-    let kept =
-        text::prose_width(&[(room, FontWeight::SEMIBOLD)], size, window).min(px(text::NAME_KEEPS));
-    let room_w = (width - others_w).max(kept);
-    let room = text::fit(room, room_w, size, FontWeight::SEMIBOLD, window);
+    let room = text::fit(room, width - others_w, size, FontWeight::SEMIBOLD, window);
     div()
         .flex()
         .min_w(px(0.))
@@ -435,15 +396,15 @@ pub fn name(
         .line_height(line_height)
         .child(
             div()
-                .flex_none()
+                .min_w(px(0.))
+                .truncate()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.ink)
                 .child(room),
         )
         .children(others.map(|others| {
             div()
-                .min_w(px(0.))
-                .truncate()
+                .flex_none()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.ink_2)
                 .child(others)
@@ -590,12 +551,7 @@ fn searching(frame: &Frame, search: Search, row: &TitleRow, window: &Window) -> 
     let body = body(frame).child(picture).child(message);
     vec![
         header
-            .draw(
-                row.header_wide,
-                theme,
-                window,
-                IntoElement::into_any_element,
-            )
+            .draw(row.header_wide, theme, window)
             .into_any_element(),
         body.into_any_element(),
     ]

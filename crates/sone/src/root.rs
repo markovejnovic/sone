@@ -8,7 +8,9 @@ use gpui::{
 };
 use jiff::tz::TimeZone;
 use sone_kit::{
+    layout::{MOBILE, tile_extra},
     memory, persist,
+    shell::{self, MAX_SIZE},
     vm::{Intent, Vm},
 };
 use sone_screens::Screen;
@@ -163,6 +165,14 @@ impl Render for Root {
         #[cfg(target_os = "ios")]
         let (preview, footer) = (self.demo.is_some(), self.footer(vm.phase, window, cx));
         self.first_frame(window, cx);
+        // The window makes room for the tiles' rows, which a phone's screen cannot.
+        if !MOBILE {
+            let width = window.viewport_size().width.min(MAX_SIZE.width);
+            let extra = tile_extra(width, vm.tray.len());
+            if shell::grown(cx) != extra {
+                window.defer(cx, move |window, cx| shell::grow(window, cx, extra));
+            }
+        }
         self.settle = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(SETTLE).await;
             memory::return_free_memory();

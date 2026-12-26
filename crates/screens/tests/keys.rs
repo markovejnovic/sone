@@ -184,17 +184,17 @@ fn keys_work_after_focus_leaves_with(cx: &mut TestAppContext, tabs: usize, close
 
 #[gpui::test]
 fn keys_work_after_esc_closes_the_page_a_focused_key_was_on(cx: &mut TestAppContext) {
-    keys_work_after_focus_leaves_with(cx, 8, "escape");
+    keys_work_after_focus_leaves_with(cx, 9, "escape");
 }
 
 #[gpui::test]
 fn keys_work_after_s_closes_the_page_a_focused_fader_was_on(cx: &mut TestAppContext) {
-    keys_work_after_focus_leaves_with(cx, 6, "s");
+    keys_work_after_focus_leaves_with(cx, 7, "s");
 }
 
 #[gpui::test]
 fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
-    const TO_NEXT: usize = 9;
+    const TO_NEXT: usize = 10;
     let (log, view, cx) = open_vm(cx, Fixture::Main.vm());
     for _ in 0..TO_NEXT {
         cx.simulate_keystrokes("tab");

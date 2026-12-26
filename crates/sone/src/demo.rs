@@ -192,31 +192,11 @@ impl Demo {
         self.state.groups.retain(|group| !group.members.is_empty());
     }
 
-    /// Averages each group's volume and keeps its rooms side by side in the tray.
+    /// Averages each group's volume.
     fn settle(&mut self) {
         for at in 0..self.state.groups.len() {
             self.average(at);
         }
-        let state = &self.state;
-        let mut order: Vec<_> = state
-            .rooms
-            .iter()
-            .map(|room| {
-                let lead = state.group_of(&room.id).map(|group| &group.coordinator);
-                let lead_name = lead
-                    .and_then(|id| state.room(id))
-                    .map(|lead| lead.name.clone());
-                let key = (lead_name, lead != Some(&room.id), room.name.clone());
-                (key, room.id.clone())
-            })
-            .collect();
-        order.sort();
-        self.state.rooms.sort_by_key(|room| {
-            order
-                .iter()
-                .position(|(_, id)| *id == room.id)
-                .unwrap_or(usize::MAX)
-        });
     }
 
     fn average(&mut self, at: usize) {
@@ -349,7 +329,7 @@ fn playback(player: &mut Transport, op: TransportOp) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sone_kit::vm::{Center, Gesture, Member, Page};
+    use sone_kit::vm::{Center, Gesture, Page};
     use sone_sonos::{Level, Volume};
 
     use crate::present::room_key;
@@ -392,11 +372,10 @@ mod tests {
 
     fn ticked(demo: &Demo) -> Vec<String> {
         demo.vm()
-            .rooms
+            .tray
             .into_iter()
-            .flat_map(|sheet| sheet.rooms)
-            .filter(|row| matches!(row.member, Member::In { .. }))
-            .map(|row| row.name.to_string())
+            .filter(|key| key.tick.is_some_and(|tick| tick.on))
+            .map(|key| key.name.to_string())
             .collect()
     }
 
@@ -411,10 +390,8 @@ mod tests {
     #[test]
     fn rooms_group_and_part_in_the_demo() {
         let mut demo = Demo::new();
-        demo.input(Intent::ToggleRooms);
-        demo.input(Intent::GroupAll);
+        demo.input(Intent::ToggleAll);
         assert_eq!(ticked(&demo), ["Bedroom", "Kitchen", "Living Room"]);
-        assert_eq!(demo.vm().bracket, Some(0..3));
 
         let before = room_volumes(&demo);
         demo.input(Intent::Volume(Gesture::Set(Volume::clamped(10))));
@@ -427,7 +404,8 @@ mod tests {
         let kitchen = room_key(&scenes::id(scenes::KITCHEN));
         demo.input(Intent::ToggleMember(kitchen));
         assert_eq!(ticked(&demo), ["Bedroom", "Living Room"]);
-        demo.input(Intent::UngroupAll);
-        assert_eq!(ticked(&demo), ["Living Room"]);
+        demo.input(Intent::ToggleAll);
+        demo.input(Intent::ToggleAll);
+        assert!(ticked(&demo).is_empty(), "a room alone has no tick");
     }
 }

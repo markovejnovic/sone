@@ -22,11 +22,12 @@ const TRAY_GAP_PT: f64 = 12.;
 const DISPLAY_MIN_PT: f64 = 172.;
 pub const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 const FADER_PT: f64 = if MOBILE { 50. } else { 40. };
+/// The strip a room's tile keeps for its volume.
+const STRIP_PT: f64 = if MOBILE { 32. } else { 24. };
 const BRACKET_ROW_PT: f64 = 22.;
 const BALANCE_PAD_PT: f64 = 6.;
 const CAPTION_PT: f64 = 92.;
 const VIEWBOX: f64 = sone_art::VIEWBOX as f64;
-const COLUMNS: usize = 4;
 
 pub const MARGIN: Pixels = pt(MARGIN_PT);
 pub const GUTTER: Pixels = pt(GUTTER_PT);
@@ -35,6 +36,7 @@ pub const DISPLAY_GAP: Pixels = pt(DISPLAY_GAP_PT);
 pub const TRAY_GAP: Pixels = pt(TRAY_GAP_PT);
 pub const DISPLAY_MIN: Pixels = pt(DISPLAY_MIN_PT);
 pub const FADER: Pixels = pt(FADER_PT);
+pub const TILE_STRIP: Pixels = pt(STRIP_PT);
 pub const BRACKET_ROW_GAP: Pixels = pt(BRACKET_ROW_PT);
 pub const BALANCE_PAD: Pixels = pt(BALANCE_PAD_PT);
 pub const CAPTION_BOX: Pixels = pt(CAPTION_PT);
@@ -79,7 +81,7 @@ pub fn metrics(window: Size<Pixels>) -> Metrics {
     let dw = w - 2. * MARGIN_PT;
     let rows = Rows {
         key: clamp((0.84 * col).round(), KEY_MIN, 60.),
-        tray: clamp((1.06 * col).round(), TRAY_MIN, 82.),
+        tray: nominal_tray(col),
     };
     let rows = rows.shrunk(DISPLAY_MIN_PT - (h - rows.chrome()), KeyShare::Half);
     let rows = rows.grown(h - rows.chrome() - display_max(dw));
@@ -90,6 +92,70 @@ pub fn metrics(window: Size<Pixels>) -> Metrics {
         key: pt(rows.key),
         tray: pt(rows.tray),
         display: pt(h - rows.chrome()),
+    }
+}
+
+fn nominal_tray(col: f64) -> f64 {
+    clamp((1.06 * col).round(), TRAY_MIN, 82.)
+}
+
+/// How many room tiles stand abreast: every room shows, in as few rows as three or four abreast
+/// allow, and as wide as that leaves them.
+#[must_use]
+pub const fn tile_columns(rooms: usize) -> usize {
+    match rooms {
+        0 => 3,
+        1..=4 => rooms,
+        _ if rooms.div_ceil(3) == rooms.div_ceil(4) => 3,
+        _ => 4,
+    }
+}
+
+#[must_use]
+pub const fn tile_rows(rooms: usize) -> usize {
+    match rooms {
+        0 => 1,
+        _ => rooms.div_ceil(tile_columns(rooms)),
+    }
+}
+
+/// The height the tiles add to a window.
+///
+/// It is the strip each row keeps for its volumes, and for a
+/// household with more rooms than fit abreast, the rows after the first. It depends on the width
+/// alone, so that the window grows by exactly what the tray does.
+#[must_use]
+pub fn tile_extra(width: Pixels, rooms: usize) -> Pixels {
+    let col = (f64::from(width) - 2. * MARGIN_PT - 3. * GUTTER_PT) / 4.;
+    let further = count(tile_rows(rooms) - 1);
+    pt(STRIP_PT + further * (nominal_tray(col) + STRIP_PT + GUTTER_PT))
+}
+
+/// `metrics` of a window grown by `tile_extra`: the tray holds every row of tiles, and the rest
+/// is as it would be without them.
+#[must_use]
+pub fn tiled_metrics(window: Size<Pixels>, rooms: usize) -> Metrics {
+    let below = size(
+        window.width,
+        window.height - tile_extra(window.width, rooms),
+    );
+    with_tiles(metrics(below), window, rooms)
+}
+
+/// `m`, with its one tray made into the rows of tiles, in `window`.
+#[must_use]
+pub fn with_tiles(m: Metrics, window: Size<Pixels>, rooms: usize) -> Metrics {
+    let tray = f64::from(m.tray) + f64::from(tile_extra(window.width, rooms));
+    let chrome = Rows {
+        key: f64::from(m.key),
+        tray,
+    }
+    .chrome();
+    Metrics {
+        window,
+        tray: pt(tray),
+        display: pt(f64::from(window.height) - chrome),
+        ..m
     }
 }
 
@@ -179,9 +245,9 @@ impl Metrics {
 
     #[must_use]
     pub fn room_key_width(&self, rooms: usize) -> Pixels {
-        let n = rooms.max(1);
+        let n = tile_columns(rooms);
         let w = (f64::from(self.dw) - count(n - 1) * GUTTER_PT) / count(n);
-        pt(if n > COLUMNS { w.max(TRAY_MIN) } else { w })
+        pt(w)
     }
 }
 
@@ -568,8 +634,6 @@ pub struct TitleRow {
     pub header: Bounds<Pixels>,
     pub header_wide: Bounds<Pixels>,
     pub equalizer: Bounds<Pixels>,
-    /// The key for the sheet of rooms, beside the equalizer.
-    pub rooms: Bounds<Pixels>,
 }
 
 #[must_use]
@@ -577,14 +641,15 @@ pub fn title_row(width: Pixels, buttons: TitleButtons) -> TitleRow {
     let name_x = buttons.name_x();
     let glyph_right = f64::from(width) - LIGHTS_X + EQ_INK_INSET;
     let top = ROW_MID - HEADER_H / 2.;
-    let equalizer_x = glyph_right + EQ_PAD - EQ_W;
-    let rooms_x = equalizer_x - EQ_W;
-    let key = |x| bounds_at(x, ROW_MID - EQ_H / 2., EQ_W, EQ_H);
     TitleRow {
-        header: bounds_at(name_x, top, rooms_x - EQ_PAD - name_x, HEADER_H),
+        header: bounds_at(
+            name_x,
+            top,
+            glyph_right - EQ_GLYPH - EQ_GAP - name_x,
+            HEADER_H,
+        ),
         header_wide: bounds_at(name_x, top, glyph_right - name_x, HEADER_H),
-        equalizer: key(equalizer_x),
-        rooms: key(rooms_x),
+        equalizer: bounds_at(glyph_right + EQ_PAD - EQ_W, ROW_MID - EQ_H / 2., EQ_W, EQ_H),
     }
 }
 
@@ -706,7 +771,7 @@ mod tests {
     #[case::two_rooms(320., 2, 144.)]
     #[case::four_rooms_are_columns(320., 4, 68.)]
     #[case::four_rooms_at_minimum_stay_equal(300., 4, 63.)]
-    #[case::six_rooms_keep_64(300., 6, 64.)]
+    #[case::six_rooms_stand_three_abreast(300., 6, 86.666_664)]
     fn room_keys_share_the_width(#[case] width: f32, #[case] rooms: usize, #[case] w: f32) {
         assert_eq!(metrics(window(width, 540.)).room_key_width(rooms), px(w));
     }
@@ -852,8 +917,7 @@ mod tests {
             let row = title_row(width, buttons);
             let glyph_left = row.equalizer.left() + (row.equalizer.size.width - EQUALIZER_GLYPH) / 2.;
             prop_assert!(row.header.left() >= clear_of, "the name runs into the {buttons:?} buttons");
-            prop_assert!(row.header.right() + px(6.) <= row.rooms.left() + px(0.01));
-            prop_assert!(row.rooms.right() <= row.equalizer.left() + px(0.01));
+            prop_assert!(row.header.right() + px(6.) <= row.equalizer.left());
             prop_assert!(row.header.size.width >= px(140.), "{w}: header {}", row.header.size.width);
             let ink_right = glyph_left + EQUALIZER_GLYPH - EQUALIZER_GLYPH / 24.;
             prop_assert!((ink_right - (width - px(14.))).abs() < px(0.01));

@@ -22,7 +22,7 @@ use sone_ui::{
     key::{Key, Kind, Pose, gradient},
     legend::{Caps, caps, numeral},
     picture::Picture,
-    print::{BracketAbove, TrayBracket},
+    print::BracketAbove,
     ruler::{RULER_HEIGHT, Ruler, VolumeInput},
 };
 use sone_units::{Level, Tone, Volume, VolumeStep};
@@ -556,11 +556,6 @@ fn tray(sheet: &mut Column, theme: &Theme) {
             (slot.0 + 1., slot.1)
         };
     }
-    sheet.push(TrayBracket::new(
-        px(sheet.x + TRAY_W + G),
-        px(sheet.x + 3. * TRAY_W + 2. * G),
-        px(sheet.y + TRAY_H),
-    ));
 }
 
 fn room_key(room: &Room, x: f32, y: f32, theme: &Theme) -> AnyElement {

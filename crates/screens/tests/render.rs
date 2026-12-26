@@ -15,7 +15,7 @@ use sone_kit::{
     fixtures::Fixture,
     layout::{
         FADER, LevelLayout, MARGIN, Metrics, Numeral, PageLayout, PageShape, TITLE_STRIP,
-        TitleButtons, level_layout, metrics, page_layout, title_row,
+        TitleButtons, level_layout, page_layout, tiled_metrics, title_row,
     },
     theme::Theme,
     vm::{Caption, Channel, Current, Flag, Line, SourceTag, Vm},
@@ -230,7 +230,7 @@ fn main_with(edit: impl FnOnce(&mut Current)) -> Vm {
     reason = "the lint only excuses test functions, not their helpers"
 )]
 fn full_readout(vm: &Vm, (w, h): (f32, f32)) -> (Numeral, Area) {
-    let m = metrics(size(px(w), px(h)));
+    let m = tiled_metrics(size(px(w), px(h)), vm.tray.len());
     let art = vm.current.as_ref().expect("a current room").art;
     let layout = level_layout(m.dw, m.display, art.into());
     let LevelLayout { numeral, line, .. } = layout;
@@ -541,7 +541,7 @@ fn sub_row_shows_on_a_home_theatre_sound_page(#[case] window: (f32, f32)) {
         on: true,
         level: Level::clamped(-3),
     });
-    let m = metrics(size(px(window.0), px(window.1)));
+    let m = tiled_metrics(size(px(window.0), px(window.1)), vm.tray.len());
     let layout = open_page(&vm, &m);
     let bottom = f32::from(layout.page_y + layout.need);
     let lamp = Area {

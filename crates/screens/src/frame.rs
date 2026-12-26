@@ -1,8 +1,10 @@
 use std::{rc::Rc, time::Instant};
 
-use gpui::{App, Bounds, Pixels, Styled, Window, point, size};
+use gpui::{App, Bounds, Pixels, Size, Styled, Window, point, size};
 use sone_kit::{
-    layout::{Metrics, PageLayout, PageShape, TitleButtons, page_layout},
+    layout::{
+        Metrics, PageLayout, PageShape, TitleButtons, metrics, page_layout, tile_extra, with_tiles,
+    },
     theme::Theme,
     vm::{Control, Current, Gesture, Intent, Page, Vm},
 };
@@ -51,14 +53,21 @@ pub struct Arrangement {
     pub inline_sound: Option<PageLayout>,
 }
 
-pub fn arrange(m: Metrics, vm: &Vm) -> Arrangement {
+pub fn arrange(window: Size<Pixels>, vm: &Vm) -> Arrangement {
+    let rooms = vm.tray.len();
+    // Everything above the room tiles is laid out as if they were one plain tray.
+    let m = metrics(size(
+        window.width,
+        window.height - tile_extra(window.width, rooms),
+    ));
     #[cfg(target_os = "android")]
     if let Some((sound, display)) = sone_kit::layout::inline_sound(&m, vm) {
+        let tiled = with_tiles(m, window, rooms);
         return Arrangement {
-            metrics: m,
+            metrics: tiled,
             display,
-            tray_y: m.tray_y(),
-            transport_y: m.transport_y(),
+            tray_y: tiled.tray_y(),
+            transport_y: tiled.transport_y(),
             page: None,
             inline_sound: Some(sound),
         };
@@ -70,7 +79,8 @@ pub fn arrange(m: Metrics, vm: &Vm) -> Arrangement {
             layout: page_layout(&m, shape),
         })
     });
-    let metrics = page.map_or(m, |page| page.layout.metrics);
+    let below = page.map_or(m, |page| page.layout.metrics);
+    let metrics = with_tiles(below, window, rooms);
     Arrangement {
         metrics,
         display: metrics.display,

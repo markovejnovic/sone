@@ -4,7 +4,7 @@ use strum::{Display, EnumString, VariantArray, VariantNames};
 
 use crate::vm::{
     Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
-    Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Plate, RoomKey, SoundPage, SourceTag, Tick, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 
 /// A state of the screen the design draws, by the name `SONE_STATE` takes.
@@ -106,12 +106,20 @@ enum Selected {
 }
 
 fn tray(selected: Selected) -> Vec<TrayKey> {
-    let room = |id, name, art, picture, which| TrayKey {
+    let room = |id, name, art, picture, level, which| TrayKey {
         room: key(id),
         name: text(name),
         art,
         picture,
         selected: selected == which,
+        volume: Some(volume(level)),
+        muted: false,
+        lead: None,
+        // A room alone has nothing to leave, so the selected one has no tick.
+        tick: (selected != which).then_some(Tick {
+            on: false,
+            pending: false,
+        }),
     };
     vec![
         room(
@@ -119,6 +127,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
             "Bedroom",
             Art::FivePair,
             PictureState::Paused,
+            41,
             Selected::Bedroom,
         ),
         room(
@@ -126,6 +135,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
             "Kitchen",
             Art::OneSl,
             PictureState::Paused,
+            25,
             Selected::Kitchen,
         ),
         room(
@@ -133,6 +143,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
             "Living Room",
             Art::Playbar,
             PictureState::Playing { volume: volume(40) },
+            40,
             Selected::LivingRoom,
         ),
     ]
@@ -141,6 +152,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
 fn tray_with(selected: Selected, i: usize, picture: PictureState) -> Vec<TrayKey> {
     let mut tray = tray(selected);
     tray[i].picture = picture;
+    tray[i].muted = picture == PictureState::Muted;
     tray
 }
 
@@ -149,10 +161,8 @@ fn ready(selected: Selected, current: Current, page: Page) -> Vm {
         phase: Phase::Ready,
         polling: false,
         tray: tray(selected),
-        bracket: None,
         current: Some(current),
         page,
-        rooms: None,
         flashes: Vec::new(),
     }
 }
@@ -162,10 +172,8 @@ const fn searching(phase: Phase) -> Vm {
         phase,
         polling: false,
         tray: Vec::new(),
-        bracket: None,
         current: None,
         page: Page::Keypad,
-        rooms: None,
         flashes: Vec::new(),
     }
 }
@@ -352,6 +360,11 @@ fn kitchen_fault() -> Current {
 fn offline() -> Vm {
     let mut tray = tray(Selected::Kitchen);
     tray[1].picture = PictureState::Offline;
+    tray[1].volume = None;
+    // Nothing can be grouped with a room that does not answer.
+    for room in &mut tray {
+        room.tick = None;
+    }
     let base = kitchen();
     let current = Current {
         picture: PictureState::Offline,
@@ -390,11 +403,16 @@ fn grouped() -> Vm {
         ..living_room()
     };
     let mut tray = tray(Selected::LivingRoom);
-    tray.swap(1, 2);
-    tray[2].picture = PictureState::Playing { volume: volume(25) };
+    tray[1].picture = PictureState::Playing { volume: volume(25) };
+    for room in [1, 2] {
+        tray[room].lead = Some(key(LIVING_ROOM));
+        tray[room].tick = Some(Tick {
+            on: true,
+            pending: false,
+        });
+    }
     Vm {
         tray,
-        bracket: Some(1..3),
         ..ready(Selected::LivingRoom, current, Page::Keypad)
     }
 }
@@ -494,8 +512,9 @@ mod tests {
                 current.volume.caption == expected_caption(current),
             ),
             (
-                "a group draws one member behind and brackets the tray",
-                current.behind.is_some() == grouped && vm.bracket.is_some() == grouped,
+                "a group draws one member behind and marks its tiles",
+                current.behind.is_some() == grouped
+                    && vm.tray.iter().any(|key| key.lead.is_some()) == grouped,
             ),
         ]
     }

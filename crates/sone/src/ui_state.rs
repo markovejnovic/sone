@@ -84,8 +84,6 @@ pub struct Message {
 pub struct UiState {
     pub selected: Option<RoomId>,
     pub page: Page,
-    /// The sheet of rooms is up.
-    pub rooms: bool,
     pub entry: Option<Entry>,
     pub message: Option<Message>,
     pub flashes: Vec<Flash>,
@@ -99,7 +97,6 @@ impl UiState {
         Self {
             selected,
             page: Page::Keypad,
-            rooms: false,
             entry: None,
             message: None,
             flashes: Vec::new(),

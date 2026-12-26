@@ -7,14 +7,14 @@ use gpui::{
 };
 pub use sone_kit::layout::RULER_HEIGHT;
 use sone_kit::{
-    layout::{KNOB_WIDTH as CAP_W, MOBILE, TRACK_HEIGHT as TRACK_H},
+    layout::{MOBILE, TRACK_HEIGHT as TRACK_H},
     theme::Theme,
     vm::Gesture,
 };
 use sone_units::{Ranged as _, Volume, VolumeStep};
 
 use crate::{
-    fader::{CAP_H, Knob},
+    fader::Knob,
     gesture::{Drag, Motion, Precision, Scroll, ScrollSteps, Stride, click_step, settle},
     motion::{self, child_id},
 };
@@ -51,6 +51,7 @@ pub struct Ruler {
     width: Pixels,
     value: Option<Volume>,
     muted: bool,
+    compact: bool,
     hide_fill: bool,
     #[debug(skip)]
     base: Div,
@@ -64,6 +65,7 @@ impl Ruler {
             width,
             value,
             muted: false,
+            compact: false,
             hide_fill: false,
             base: div(),
         }
@@ -72,6 +74,13 @@ impl Ruler {
     #[must_use]
     pub const fn muted(mut self, muted: bool) -> Self {
         self.muted = muted;
+        self
+    }
+
+    /// A smaller knob, for a ruler inside a room's tile.
+    #[must_use]
+    pub const fn compact(mut self) -> Self {
+        self.compact = true;
         self
     }
 
@@ -113,10 +122,14 @@ impl RenderOnce for Ruler {
                 .bg(colour)
         });
         let cap = shown.map(|_| {
-            Knob::default()
-                .draw(&theme)
-                .left(px(width.mul_add(fraction, -CAP_W / 2.)))
-                .top(px((TRACK_H - CAP_H) / 2.))
+            let knob = Knob {
+                compact: self.compact,
+                ..Knob::default()
+            };
+            let (cap_w, cap_h) = knob.size();
+            knob.draw(&theme)
+                .left(px(width.mul_add(fraction, -cap_w / 2.)))
+                .top(px((TRACK_H - cap_h) / 2.))
         });
         self.base
             .flex_none()
@@ -164,7 +177,7 @@ pub struct VolumeInput {
     value: Option<Volume>,
     track: Option<Bounds<Pixels>>,
     numeral: Option<Bounds<Pixels>>,
-    scrolls: bool,
+    fill: bool,
     #[debug(skip)]
     on_volume: Option<OnVolume>,
     #[debug(skip)]
@@ -181,7 +194,7 @@ impl VolumeInput {
             value,
             track: None,
             numeral: None,
-            scrolls: true,
+            fill: false,
             on_volume: None,
             on_step: None,
             on_start_entry: None,
@@ -200,10 +213,10 @@ impl VolumeInput {
         self
     }
 
-    /// Leaves the scroll wheel to a list the input sits in.
+    /// Takes presses over the whole of the input, for one with nothing above its ruler.
     #[must_use]
-    pub const fn leave_scroll(mut self) -> Self {
-        self.scrolls = false;
+    pub const fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 
@@ -268,12 +281,12 @@ impl RenderOnce for VolumeInput {
             on_start_entry: self.on_start_entry,
             input,
         };
-        let (track, numeral, scrolls) = (self.track, self.numeral, self.scrolls);
+        let (track, numeral, fill) = (self.track, self.numeral, self.fill);
         canvas(
-            move |bounds, window, _| Zones::insert(bounds, track, numeral, window),
+            move |bounds, window, _| Zones::insert(bounds, track, numeral, fill, window),
             move |_, zones, window, _| {
                 if wiring.value.is_some() {
-                    zones.listen(&wiring, scrolls, window);
+                    zones.listen(&wiring, window);
                 }
             },
         )
@@ -296,13 +309,18 @@ impl Zones {
         bounds: Bounds<Pixels>,
         track: Option<Bounds<Pixels>>,
         numeral: Option<Bounds<Pixels>>,
+        fill: bool,
         window: &mut Window,
     ) -> Self {
         let at = |zone: Bounds<Pixels>| Bounds::new(bounds.origin + zone.origin, zone.size);
-        let ruler = Bounds::new(
-            Point::new(bounds.left(), bounds.bottom() - RULER_ZONE),
-            gpui::size(bounds.size.width, RULER_ZONE),
-        );
+        let ruler = if fill {
+            bounds
+        } else {
+            Bounds::new(
+                Point::new(bounds.left(), bounds.bottom() - RULER_ZONE),
+                gpui::size(bounds.size.width, RULER_ZONE),
+            )
+        };
         Self {
             whole: window.insert_hitbox(bounds, HitboxBehavior::Normal),
             ruler: window.insert_hitbox(ruler, HitboxBehavior::Normal),
@@ -312,7 +330,7 @@ impl Zones {
         }
     }
 
-    fn listen(self, wiring: &Wiring, scrolls: bool, window: &mut Window) {
+    fn listen(self, wiring: &Wiring, window: &mut Window) {
         window.set_cursor_style(CursorStyle::ResizeLeftRight, &self.ruler);
         if let Some(numeral) = &self.numeral {
             window.set_cursor_style(CursorStyle::ResizeUpDown, numeral);
@@ -353,7 +371,7 @@ impl Zones {
         });
         let wiring = wiring.clone();
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-            if scrolls && phase.bubble() && zones.whole.is_hovered(window) {
+            if phase.bubble() && zones.whole.is_hovered(window) {
                 wiring.scroll(event, window, cx);
             }
         });

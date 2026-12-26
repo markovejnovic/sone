@@ -3,7 +3,6 @@ mod display;
 mod frame;
 mod keypad;
 mod pages;
-mod sheet;
 mod text;
 mod title;
 mod tray;
@@ -15,7 +14,7 @@ use gpui::{
     Pixels, RenderOnce, Styled as _, Subscription, Window, div, point, size,
 };
 use sone_kit::{
-    layout::{MOBILE, TitleButtons, metrics},
+    layout::{MOBILE, TitleButtons, tile_extra},
     shell::MAX_SIZE,
     theme::Theme,
     vm::{Intent, Page, Phase, Vm},
@@ -60,17 +59,15 @@ impl Screen {
 
 impl Screen {
     pub fn prepare(vm: &Vm, window: &Window, cx: &mut App) {
-        let at = arrange(metrics(content(window).size), vm);
+        let at = arrange(content(window, vm).size, vm);
         let display = vm
             .current
             .as_ref()
             .filter(|_| vm.phase == Phase::Ready && at.page.is_none())
             .map(|current| display::current_picture(at.metrics.dw, at.display, current));
-        let sheet = vm.rooms.as_ref().map(sheet::pictures);
         for picture in display
             .into_iter()
             .chain(tray::pictures(&at.metrics, &vm.tray))
-            .chain(sheet.into_iter().flatten())
         {
             picture.prepare(window, cx);
         }
@@ -80,7 +77,7 @@ impl Screen {
 impl RenderOnce for Screen {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let at = arrange(metrics(content(window).size), &self.vm);
+        let at = arrange(content(window, &self.vm).size, &self.vm);
         let emit = Emit::new(self.on_intent);
         let fade =
             motion::watch("page-fade", self.vm.page, window, cx).progress(PAGE_FADE, window, cx);
@@ -95,18 +92,13 @@ impl RenderOnce for Screen {
             title::strip(&frame).into_any_element(),
             display::display(&frame, window).into_any_element(),
         ];
-        // The sheet of rooms covers everything under the title strip.
-        if let Some(rooms) = &self.vm.rooms {
-            children.push(sheet::sheet(&frame, rooms, window, cx));
-        } else {
-            children.extend(tray::tray(&frame, window, cx));
-            children.extend(keypad::transport_row(&frame, at.transport_y));
-            if let (Some(open), Some(current)) = (at.page, frame.current()) {
-                children.push(pages::page(&frame, current, open.page, &open.layout, fade));
-            }
-            if let (Some(layout), Some(current)) = (at.inline_sound, frame.current()) {
-                children.push(pages::page(&frame, current, Page::Sound, &layout, 1.));
-            }
+        children.extend(tray::tray(&frame, window, cx));
+        children.extend(keypad::transport_row(&frame, at.transport_y));
+        if let (Some(open), Some(current)) = (at.page, frame.current()) {
+            children.push(pages::page(&frame, current, open.page, &open.layout, fade));
+        }
+        if let (Some(layout), Some(current)) = (at.inline_sound, frame.current()) {
+            children.push(pages::page(&frame, current, Page::Sound, &layout, 1.));
         }
         let entry = frame
             .current()
@@ -142,7 +134,7 @@ impl RenderOnce for Screen {
             });
         #[cfg(target_os = "android")]
         let root = {
-            let at_home = !entry && at.page.is_none() && self.vm.rooms.is_none();
+            let at_home = !entry && at.page.is_none();
             let emit = emit.clone();
             root.on_back_gesture(move |event, window, cx| {
                 if event.phase == gpui::BackGesturePhase::Committed {
@@ -154,7 +146,7 @@ impl RenderOnce for Screen {
                 }
             })
         };
-        let area = content(window);
+        let area = content(window, &self.vm);
         intents(root, &emit)
             .child(place(div(), area).children(children))
             .children(edges.into_iter().flatten())
@@ -163,7 +155,7 @@ impl RenderOnce for Screen {
 
 /// Where the controls go: all of a phone's screen, and the middle of a window that Windows or
 /// Linux has made larger than `MAX_SIZE`, which only macOS refuses to do.
-fn content(window: &Window) -> Bounds<Pixels> {
+fn content(window: &Window, vm: &Vm) -> Bounds<Pixels> {
     let inset = window.insets().effective();
     let viewport = window.viewport_size();
     #[cfg(target_os = "ios")]
@@ -172,7 +164,10 @@ fn content(window: &Window) -> Bounds<Pixels> {
         viewport.width - inset.left - inset.right,
         viewport.height - inset.top - inset.bottom,
     );
-    let size = if MOBILE { room } else { room.min(&MAX_SIZE) };
+    // Rows of room tiles make the window taller than `MAX_SIZE`.
+    let mut limit = MAX_SIZE;
+    limit.height += tile_extra(room.width.min(MAX_SIZE.width), vm.tray.len());
+    let size = if MOBILE { room } else { room.min(&limit) };
     Bounds::new(
         point(
             inset.left + (room.width - size.width) / 2.,
@@ -216,7 +211,7 @@ fn intents(root: gpui::Div, emit: &Emit) -> gpui::Div {
     let root = on::<bindings::PreviousRoom>(root, emit);
     let root = on::<bindings::NextRoom>(root, emit);
     let root = on::<bindings::ToggleSoundPage>(root, emit);
-    let root = on::<bindings::ToggleRooms>(root, emit);
+    let root = on::<bindings::ToggleAllRooms>(root, emit);
     let root = on::<bindings::Back>(root, emit);
     let root = on::<bindings::DeleteDigit>(root, emit);
     let root = on::<bindings::TypeDigit>(root, emit);

@@ -1,4 +1,4 @@
-use std::{ops::Range, time::Instant};
+use std::time::Instant;
 
 use derive_more::Display;
 use gpui::SharedString;
@@ -38,50 +38,9 @@ pub struct Vm {
     pub phase: Phase,
     pub polling: bool,
     pub tray: Vec<TrayKey>,
-    pub bracket: Option<Range<usize>>,
     pub current: Option<Current>,
     pub page: Page,
-    /// The sheet of rooms, while it is up.
-    pub rooms: Option<RoomsSheet>,
     pub flashes: Vec<Flash>,
-}
-
-/// Which rooms play together, and how loud each is.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RoomsSheet {
-    /// Every room, by name, so that none moves as it joins or leaves.
-    pub rooms: Vec<SheetRoom>,
-    /// The group's volume, absent for a room on its own.
-    pub group: Option<SheetGroup>,
-    pub message: Option<SharedString>,
-    pub can_group_all: bool,
-    pub can_ungroup_all: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct SheetRoom {
-    pub room: RoomKey,
-    pub name: SharedString,
-    pub art: Art,
-    pub picture: PictureState,
-    pub member: Member,
-    /// The room's tick does nothing: it is the only room of its group, or it cannot be moved.
-    pub locked: bool,
-    /// The speakers have yet to show the change asked of them.
-    pub pending: bool,
-}
-
-/// Whether a room is in the group the sheet is about.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Member {
-    In { volume: Option<Volume>, muted: bool },
-    Out { note: SharedString },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SheetGroup {
-    pub volume: Option<Volume>,
-    pub muted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -105,6 +64,20 @@ pub struct TrayKey {
     pub art: Art,
     pub picture: PictureState,
     pub selected: bool,
+    /// The room's own volume, absent while it cannot be turned.
+    pub volume: Option<Volume>,
+    pub muted: bool,
+    /// Who leads the room's group, for a room that plays with others.
+    pub lead: Option<RoomKey>,
+    /// Whether the room plays with the selected one, where that can be changed.
+    pub tick: Option<Tick>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tick {
+    pub on: bool,
+    /// The speakers have yet to show the change asked of them.
+    pub pending: bool,
 }
 
 impl TrayKey {
@@ -280,11 +253,10 @@ pub enum Intent {
     /// The room this far into the tray, from `0`.
     RoomAt(usize),
     TogglePage(Page),
-    ToggleRooms,
     /// Adds the room to the selected room's group, or takes it out.
     ToggleMember(RoomKey),
-    GroupAll,
-    UngroupAll,
+    /// Groups every room, or parts them all when they already play together.
+    ToggleAll,
     /// One room's own volume, grouped or not.
     RoomVolume(RoomKey, Gesture<Volume>),
     RoomVolumeStep(RoomKey, VolumeStep),
