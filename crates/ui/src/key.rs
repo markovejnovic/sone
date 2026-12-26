@@ -25,7 +25,7 @@ const RELEASE: Duration = Duration::from_millis(90);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Raised,
-    /// A key that stands back from the raised ones: flat, with no edge.
+    /// A key that stands back from the raised ones: only its icon until pointed at.
     Quiet,
     Latch {
         on: bool,
@@ -397,13 +397,12 @@ impl Look {
 
     fn hovered(self, theme: &Theme) -> Face {
         match self.kind {
-            Kind::Glyph { open: false } if !self.disabled => {
+            Kind::Glyph { open: false } | Kind::Quiet if !self.disabled => {
                 Face::flat(theme.glyph_hover, Vec::new())
             }
             Kind::Raised | Kind::Latch { on: false } | Kind::Selected => {
                 self.lifted(theme.key_hover_top, theme.key_hover_bot, theme)
             }
-            Kind::Quiet if !self.disabled => Face::flat(theme.glyph_down, Vec::new()),
             Kind::Quiet
             | Kind::Glyph { .. }
             | Kind::Latch { on: true }
@@ -438,8 +437,9 @@ impl Look {
             }
             Kind::Selected => raised(top, bot, ring(1.5, theme.sel), theme.key_hi),
             Kind::Latch { on: true } | Kind::Glyph { open: true } => self.pressed(theme),
-            Kind::Glyph { open: false } => Face::flat(gpui::transparent_black(), Vec::new()),
-            Kind::Quiet => Face::flat(theme.glyph_hover, Vec::new()),
+            Kind::Glyph { open: false } | Kind::Quiet => {
+                Face::flat(gpui::transparent_black(), Vec::new())
+            }
             Kind::Plate => Face::flat(theme.plate, vec![ring(1., theme.ink_4)]),
             Kind::Ghost => Face::flat(gpui::transparent_black(), vec![ring(1., theme.ink_4)]),
         }
