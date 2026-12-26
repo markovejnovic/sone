@@ -4,11 +4,12 @@
 //! This module holds what every system does alike. What differs is one `platform` file per system,
 //! whose `Icon` type offers:
 //!
-//! - `ENTER_LABEL`: the app menu's item for the mode, `None` where the system has no support.
+//! - `ENTER_LABEL`: the menu item that turns the mode on, `None` where the system has no support.
+//! - `LEAVE_LABEL`: the one that turns it off.
 //! - `attach(window, cx)`: puts up the icon and its menu, takes the app off the Dock or taskbar and
 //!   restyles the window, without showing it. `None` when the system refuses.
 //! - `detach(window, cx)`: removes the icon and gives the window and the app back.
-//! - `is_placed()`: whether the system has put the icon somewhere a window can be placed by.
+//! - `spot()`: where the system has put the icon, `None` until it has a place.
 //! - `place(window, cx)`: moves the window beside the icon, before it is activated.
 //! - `is_shown(window)` and `hide(window, cx)`: the window on and off screen.
 //! - `focused(cx)`: the window got the keyboard, perhaps because the app was opened again.
@@ -28,12 +29,15 @@ mod platform;
 
 use platform::Icon;
 
-/// The app menu's item for the mode, `None` where there is none to offer.
+/// The menu item that turns the mode on, `None` where there is none to offer.
 pub const ENTER_LABEL: Option<&str> = Icon::ENTER_LABEL;
+pub const LEAVE_LABEL: &str = Icon::LEAVE_LABEL;
 pub const SUPPORTED: bool = ENTER_LABEL.is_some();
 
-const PLACING_TRIES: u32 = 50;
+const PLACING_TRIES: u32 = 100;
 const PLACING_WAIT: Duration = Duration::from_millis(10);
+/// How many looks a new icon has to stay put to count as placed.
+const STEADY: u32 = 5;
 
 /// The icon, for as long as the mode is on.
 struct Active(Rc<Icon>);
@@ -80,11 +84,20 @@ pub fn turn_on(window: &mut Window, cx: &mut App) {
     persist::update(|saved| saved.status_icon = true);
     let window = window.window_handle();
     cx.spawn(async move |cx| {
-        // A system can take a few turns of its run loop to give a new icon its place.
+        // macOS shows a new item at the edge of the screen before moving it to its slot.
+        let mut last = None;
+        let mut steady = 0;
         for _ in 0..PLACING_TRIES {
-            if icon.is_placed() {
+            let spot = icon.spot();
+            steady = if spot.is_some() && spot == last {
+                steady + 1
+            } else {
+                0
+            };
+            if steady == STEADY {
                 break;
             }
+            last = spot;
             cx.background_executor().timer(PLACING_WAIT).await;
         }
         if let Err(err) = window.update(cx, |_, window, cx| show(window, cx)) {
@@ -94,7 +107,8 @@ pub fn turn_on(window: &mut Window, cx: &mut App) {
     .detach();
 }
 
-fn turn_off(window: &Window, cx: &mut App) {
+/// The user asking for the Dock or taskbar back.
+pub fn turn_off(window: &mut Window, cx: &mut App) {
     if !is_on(cx) {
         return;
     }

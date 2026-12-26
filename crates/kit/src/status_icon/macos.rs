@@ -32,6 +32,7 @@ pub struct Icon {
 
 impl Icon {
     pub const ENTER_LABEL: Option<&'static str> = Some("Show in Menu Bar");
+    pub const LEAVE_LABEL: &'static str = "Show in Dock";
 
     pub fn attach(window: &Window, cx: &mut App) -> Option<Self> {
         let (Some(mtm), Some(ns)) = (MainThreadMarker::new(), mac::ns_window(window)) else {
@@ -76,8 +77,8 @@ impl Icon {
         cx.set_activation_policy(ActivationPolicy::Regular);
     }
 
-    pub fn is_placed(&self) -> bool {
-        self.anchor().is_some()
+    pub fn spot(&self) -> Option<NSPoint> {
+        self.anchor().map(|anchor| anchor.frame().origin)
     }
 
     pub fn place(&self, window: &Window, cx: &mut App) {
@@ -233,7 +234,7 @@ impl Target {
 
     fn menu(&self, mtm: MainThreadMarker, button: &NSStatusBarButton) {
         let menu = NSMenu::new(mtm);
-        menu.addItem(&self.menu_item(mtm, "Show in Dock", sel!(showInDock:)));
+        menu.addItem(&self.menu_item(mtm, Icon::LEAVE_LABEL, sel!(showInDock:)));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         menu.addItem(&self.menu_item(mtm, &format!("Quit {APP_NAME}"), sel!(quit:)));
         // Popped up by hand from a mouse down, a menu leaves the button lit after it closes. Lent

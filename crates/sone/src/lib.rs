@@ -26,7 +26,7 @@ use crate::{
 #[cfg(not(target_os = "android"))]
 const DEFAULT_LOG: &str = "warn,sone=info,sone_sonos=info";
 
-actions!(sone_app, [About, EnterStatusIcon]);
+actions!(sone_app, [About,]);
 
 pub fn run() -> anyhow::Result<()> {
     let started = Instant::now();
@@ -73,30 +73,13 @@ fn menus(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(about);
     cx.bind_keys([KeyBinding::new(secondary!("q"), Quit, None)]);
-    cx.on_action(enter_status_icon);
-    let mut items = vec![
+    cx.set_menus([Menu::new(APP_NAME).items([
         MenuItem::action(format!("About {APP_NAME}"), About),
         MenuItem::separator(),
         MenuItem::action("Search Again", SearchAgain),
-    ];
-    items.extend(status_icon::ENTER_LABEL.map(|label| MenuItem::action(label, EnterStatusIcon)));
-    items.extend([
         MenuItem::separator(),
         MenuItem::action(format!("Quit {APP_NAME}"), Quit),
-    ]);
-    cx.set_menus([Menu::new(APP_NAME).items(items)]);
-}
-
-fn enter_status_icon(_: &EnterStatusIcon, cx: &mut App) {
-    let Some(window) = cx.windows().into_iter().next() else {
-        return;
-    };
-    // The action arrives inside an update of the window it came from.
-    cx.defer(move |cx| {
-        if let Err(err) = window.update(cx, |_, window, cx| status_icon::turn_on(window, cx)) {
-            log::warn!("could not turn the status icon on: {err}");
-        }
-    });
+    ])]);
 }
 
 fn about(_: &About, cx: &mut App) {
