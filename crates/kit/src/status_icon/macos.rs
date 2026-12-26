@@ -39,7 +39,7 @@ impl Icon {
             return None;
         };
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
-        let target = Target::new(mtm, cx.to_async(), window.window_handle());
+        let target = Target::new(mtm, item.clone(), cx.to_async(), window.window_handle());
         let Some(button) = item.button(mtm) else {
             log::warn!("the status item has no button");
             NSStatusBar::systemStatusBar().removeStatusItem(&item);
@@ -166,6 +166,7 @@ fn dress(ns: &NSWindow, hanging: bool) {
 }
 
 struct Ivars {
+    item: Retained<NSStatusItem>,
     cx: AsyncApp,
     window: AnyWindowHandle,
 }
@@ -207,15 +208,20 @@ define_class!(
 );
 
 impl Target {
-    fn new(mtm: MainThreadMarker, cx: AsyncApp, window: AnyWindowHandle) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Ivars { cx, window });
+    fn new(
+        mtm: MainThreadMarker,
+        item: Retained<NSStatusItem>,
+        cx: AsyncApp,
+        window: AnyWindowHandle,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(Ivars { item, cx, window });
         // SAFETY: NSObject's `init` has this signature.
         unsafe { msg_send![super(this), init] }
     }
 
     /// Passes `event` on outside the `AppKit` callback, where GPUI is free to be borrowed.
     fn report(&self, event: Event) {
-        let Ivars { cx, window } = self.ivars();
+        let Ivars { cx, window, .. } = self.ivars();
         let window = *window;
         cx.spawn(async move |cx| {
             if let Err(err) = window.update(cx, |_, window, cx| super::handle(event, window, cx)) {
@@ -230,8 +236,13 @@ impl Target {
         menu.addItem(&self.menu_item(mtm, "Show in Dock", sel!(showInDock:)));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         menu.addItem(&self.menu_item(mtm, &format!("Quit {APP_NAME}"), sel!(quit:)));
-        let below = NSPoint::new(0., button.bounds().size.height + 4.);
-        menu.popUpMenuPositioningItem_atLocation_inView(None, below, Some(button));
+        // Popped up by hand from a mouse down, a menu leaves the button lit after it closes. Lent
+        // to the status item for one click, it opens and lights the icon as AppKit's own do.
+        let item = &self.ivars().item;
+        item.setMenu(Some(&menu));
+        // SAFETY: `performClick:` takes any sender, and none is given.
+        unsafe { button.performClick(None) };
+        item.setMenu(None);
     }
 
     fn menu_item(&self, mtm: MainThreadMarker, title: &str, action: Sel) -> Retained<NSMenuItem> {
