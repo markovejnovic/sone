@@ -291,11 +291,14 @@ const PAGE_TOP: f64 = 4.;
 const PAGE_BOTTOM: f64 = 14.;
 
 fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
-    let latches = if shape.contains(PageShape::HOME_THEATRE) {
-        BRACKET_ROW_PT + latch + gap + FADER_PT
+    // The latches sit under the home theatre's bracket, or where it would be, so that Loudness
+    // keeps its place from room to room.
+    let surround = if shape.contains(PageShape::HOME_THEATRE) {
+        gap + FADER_PT
     } else {
-        gap + latch
+        0.
     };
+    let latches = BRACKET_ROW_PT + latch + surround;
     let balance = if shape.contains(PageShape::BALANCE) {
         gap + BALANCE_PAD_PT + FADER_PT
     } else {
@@ -309,10 +312,10 @@ fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
     FADER_PT + latches + balance + sub
 }
 
-/// One gap for the latches, whichever row they are in, and one for each row after them.
+/// The gaps that give way on a short window: one before each row that follows the latches.
 fn gap_count(shape: PageShape) -> f64 {
-    let optional = shape.intersection(PageShape::BALANCE | PageShape::SUB);
-    1. + f64::from(optional.bits().count_ones())
+    // Never none, as the shortfall is divided among them.
+    f64::from(shape.bits().count_ones().max(1))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -330,7 +333,7 @@ pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
     let anchor = if cfg!(target_os = "android") {
         Anchor::Bottom
     } else {
-        Anchor::Centre
+        Anchor::Top
     };
     position_page(m, shape, anchor)
 }
@@ -338,7 +341,8 @@ pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
 /// Where a page sits in the room its display leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Anchor {
-    Centre,
+    /// Under the title, so that a control stays put from room to room.
+    Top,
     Bottom,
 }
 
@@ -365,7 +369,7 @@ fn position_page(m: &Metrics, shape: PageShape, anchor: Anchor) -> PageLayout {
     .shrunk(need - room, KeyShare::All);
     let display = f64::from(m.window.height) - rows.chrome();
     let offset = match anchor {
-        Anchor::Centre => (display - need) / 2.,
+        Anchor::Top => PAGE_TOP,
         Anchor::Bottom => display - need - PAGE_BOTTOM,
     };
     PageLayout {
@@ -724,13 +728,13 @@ mod tests {
     const PLAYBAR_AND_SUB: PageShape = PageShape::HOME_THEATRE.union(PageShape::SUB);
 
     #[rstest]
-    #[case::kitchen_min(fixture_shape(Fixture::SoundKitchen), (300., 420.), (14., 53., 107., 221., 57.))]
-    #[case::kitchen_default(fixture_shape(Fixture::SoundKitchen), (320., 470.), (14., 60., 114., 245., 68.))]
+    #[case::kitchen_min(fixture_shape(Fixture::SoundKitchen), (300., 420.), (14., 53., 115., 221., 57.))]
+    #[case::kitchen_default(fixture_shape(Fixture::SoundKitchen), (320., 470.), (14., 60., 122., 245., 68.))]
     #[case::living_room_min(fixture_shape(Fixture::Sound), (300., 420.), (14., 53., 169., 221., 57.))]
     #[case::living_room_default(fixture_shape(Fixture::Sound), (320., 470.), (14., 60., 176., 245., 68.))]
-    #[case::bedroom_min(fixture_shape(Fixture::SoundBedroom), (300., 420.), (10., 44., 200., 221., 57.))]
-    #[case::bedroom_default(fixture_shape(Fixture::SoundBedroom), (320., 470.), (10., 44., 200., 245., 68.))]
-    #[case::bedroom_max(fixture_shape(Fixture::SoundBedroom), (380., 600.), (14., 60., 228., 364., 68.))]
+    #[case::bedroom_min(fixture_shape(Fixture::SoundBedroom), (300., 420.), (6., 44., 204., 222., 56.))]
+    #[case::bedroom_default(fixture_shape(Fixture::SoundBedroom), (320., 470.), (10., 44., 212., 245., 68.))]
+    #[case::bedroom_max(fixture_shape(Fixture::SoundBedroom), (380., 600.), (14., 60., 236., 364., 68.))]
     #[case::playbar_and_sub_min(PLAYBAR_AND_SUB, (300., 420.), (8.5, 44., 203., 221., 57.))]
     #[case::playbar_and_sub_default(PLAYBAR_AND_SUB, (320., 470.), (10., 44., 206., 245., 68.))]
     fn page_matches_the_design_table(
@@ -954,8 +958,8 @@ mod tests {
                 TITLE_STRIP + p.display - layout.page_y - layout.need,
             );
             prop_assert!(
-                above >= px(4.) && below >= px(14.) && (above - below).abs() < px(14.01),
-                "{w}x{h} {shape:?}: {above} above and {below} below the page is not centred"
+                (above - px(4.)).abs() < px(0.01) && below >= px(14.),
+                "{w}x{h} {shape:?}: {above} above and {below} below the page is not at the top"
             );
             prop_assert!(
                 layout.page_y + layout.need <= TITLE_STRIP + p.display,

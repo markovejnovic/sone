@@ -131,7 +131,7 @@ fn loudness_row(
     layout: &PageLayout,
     top: Pixels,
 ) -> (Vec<AnyElement>, Pixels) {
-    let y = top + layout.gap;
+    let y = top + BRACKET_ROW_GAP;
     let loudness = loudness_latch(sound).key(frame);
     let row = place(
         loudness,
