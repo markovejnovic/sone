@@ -16,7 +16,10 @@ use crate::wire::actions;
 use crate::wire::topology::Topology;
 
 const DESCRIBE_WAIT: Duration = Duration::from_secs(1);
-const SEARCH_RETRY: [Duration; 3] = [
+/// Quick at first, for a network that was only just not there, then ever rarer.
+const SEARCH_RETRY: [Duration; 5] = [
+    Duration::from_secs(1),
+    Duration::from_secs(5),
     Duration::from_secs(30),
     Duration::from_mins(2),
     Duration::from_mins(10),
@@ -295,9 +298,11 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case::first(0, 30)]
-    #[case::second(1, 120)]
-    #[case::third(2, 600)]
+    #[case::first(0, 1)]
+    #[case::second(1, 5)]
+    #[case::third(2, 30)]
+    #[case::fourth(3, 120)]
+    #[case::fifth(4, 600)]
     #[case::stays_at_ten_minutes(40, 600)]
     fn searches_back_off_to_ten_minutes(#[case] failed: usize, #[case] wait_s: u64) {
         assert_eq!(search_retry_after(failed), Duration::from_secs(wait_s));
