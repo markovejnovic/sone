@@ -115,7 +115,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
         selected: selected == which,
         volume: Some(volume(level)),
         muted: false,
-        lead: None,
+        group: None,
         // A room alone has nothing to leave, so the selected one has no link button.
         link: (selected != which).then_some(Link {
             on: false,
@@ -406,7 +406,7 @@ fn grouped() -> Vm {
     let mut tray = tray(Selected::LivingRoom);
     tray[1].picture = PictureState::Playing { volume: volume(25) };
     for room in [1, 2] {
-        tray[room].lead = Some(key(LIVING_ROOM));
+        tray[room].group = Some(key(LIVING_ROOM));
         tray[room].link = Some(Link {
             on: true,
             pending: false,
@@ -515,7 +515,7 @@ mod tests {
             (
                 "a group draws one member behind and marks its tiles",
                 current.behind.is_some() == grouped
-                    && vm.tray.iter().any(|key| key.lead.is_some()) == grouped,
+                    && vm.tray.iter().any(|key| key.group.is_some()) == grouped,
             ),
         ]
     }

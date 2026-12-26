@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use gpui::{App, ElementId, SharedString, Task, Window};
+use gpui::{App, Bounds, ElementId, Pixels, SharedString, Task, Window, point, px, size};
 
 /// How long a fader or ruler takes to reach a value that changed elsewhere.
 pub(crate) const VALUE_EASE: Duration = Duration::from_millis(100);
@@ -48,6 +48,91 @@ pub fn watch<T: Clone + PartialEq + 'static>(
         });
     }
     state.read(cx).clone()
+}
+
+/// What can be part of the way from one value to another.
+pub trait Mix: Copy + PartialEq + 'static {
+    #[must_use]
+    fn mix(self, to: Self, t: f32) -> Self;
+}
+
+impl Mix for Bounds<Pixels> {
+    fn mix(self, to: Self, t: f32) -> Self {
+        let at = |from: Pixels, to: Pixels| px(mix(f32::from(from), f32::from(to), t));
+        Self::new(
+            point(
+                at(self.origin.x, to.origin.x),
+                at(self.origin.y, to.origin.y),
+            ),
+            size(
+                at(self.size.width, to.size.width),
+                at(self.size.height, to.size.height),
+            ),
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Glide<K, T> {
+    stamp: K,
+    from: T,
+    to: T,
+    since: Option<Instant>,
+}
+
+impl<K, T: Mix> Glide<K, T> {
+    /// How far along the way it is, from `0` to `1`.
+    fn progress(&self, duration: Duration, cx: &App) -> f32 {
+        match self.since {
+            Some(since) if !cx.reduce_motion() => {
+                (now(cx).saturating_duration_since(since).as_secs_f32() / duration.as_secs_f32())
+                    .min(1.)
+            }
+            _ => 1.,
+        }
+    }
+}
+
+/// Where something heading for `to` has got to.
+///
+/// A new `stamp` sends it on from wherever it is, so a change of mind turns it round midway. While
+/// the stamp stays the same it is where `to` says, so a window being resized drags nothing.
+pub fn glide<K: Clone + PartialEq + 'static, T: Mix>(
+    id: impl Into<ElementId>,
+    stamp: &K,
+    to: T,
+    duration: Duration,
+    window: &mut Window,
+    cx: &mut App,
+) -> T {
+    let state = window.use_keyed_state(id, cx, |_, _| Glide {
+        stamp: stamp.clone(),
+        from: to,
+        to,
+        since: None,
+    });
+    let mut glide = state.read(cx).clone();
+    if glide.stamp != *stamp {
+        let t = ease_out(glide.progress(duration, cx));
+        glide = Glide {
+            stamp: stamp.clone(),
+            from: glide.from.mix(glide.to, t),
+            to,
+            since: Some(now(cx)),
+        };
+    } else if glide.to != to {
+        glide.to = to;
+        glide.since = None;
+    }
+    let t = glide.progress(duration, cx);
+    let at = if t < 1. {
+        window.request_animation_frame();
+        glide.from.mix(glide.to, ease_out(t))
+    } else {
+        glide.to
+    };
+    state.update(cx, |state, _| *state = glide);
+    at
 }
 
 struct Alarm {
@@ -103,7 +188,57 @@ pub fn mix(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, IntoElement, Render, TestAppContext, div};
     use rstest::rstest;
+
+    struct Mover {
+        stamp: u8,
+        x: f32,
+        seen: f32,
+    }
+
+    impl Render for Mover {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let to = Bounds::new(point(px(self.x), px(0.)), size(px(10.), px(10.)));
+            let at = glide(
+                "mover",
+                &self.stamp,
+                to,
+                Duration::from_millis(200),
+                window,
+                cx,
+            );
+            self.seen = f32::from(at.origin.x);
+            div()
+        }
+    }
+
+    #[gpui::test]
+    fn a_glide_turns_round_from_where_it_is(cx: &mut TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, _| Mover {
+            stamp: 0,
+            x: 0.,
+            seen: 0.,
+        });
+        let go = |cx: &mut gpui::VisualTestContext, stamp: u8, x: f32, ms: u64| {
+            view.update(cx, |mover, cx| {
+                mover.stamp = stamp;
+                mover.x = x;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            cx.executor().advance_clock(Duration::from_millis(ms));
+            view.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+            view.read_with(cx, |mover, _| mover.seen)
+        };
+        assert_eq!(go(cx, 0, 50., 0), 50., "the same stamp snaps");
+        let midway = go(cx, 1, 150., 100);
+        assert!(midway > 100. && midway < 150., "{midway}");
+        let turned = go(cx, 2, 50., 0);
+        assert!((turned - midway).abs() < 0.01, "{turned} from {midway}");
+        assert_eq!(go(cx, 2, 50., 300), 50.);
+    }
 
     #[rstest]
     #[case::start(0., 0.)]

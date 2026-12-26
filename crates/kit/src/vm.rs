@@ -67,8 +67,8 @@ pub struct TrayKey {
     /// The room's own volume, absent while it cannot be turned.
     pub volume: Option<Volume>,
     pub muted: bool,
-    /// Who leads the room's group, for a room that plays with others.
-    pub lead: Option<RoomKey>,
+    /// The room's group, named by the room that leads it, for a room that plays with others.
+    pub group: Option<RoomKey>,
     /// Whether the room plays with the selected one, where that can be changed.
     pub link: Option<Link>,
 }

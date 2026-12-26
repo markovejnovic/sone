@@ -125,7 +125,7 @@ fn tray_key(view: &View, room: &Room, here: Option<&Here>) -> TrayKey {
         selected: here.is_some_and(|here| here.room.id == room.id),
         volume: volume.filter(|_| !is_offline(room)),
         muted,
-        lead: view
+        group: view
             .state
             .group_of(&room.id)
             .filter(|group| group.members.len() > 1)
@@ -549,9 +549,9 @@ pub mod tests {
         let vm = vm(&state, LIVING_ROOM);
         let names: Vec<&str> = vm.tray.iter().map(|key| key.name.as_ref()).collect();
         assert_eq!(names, ["Bedroom", "Kitchen", "Living Room"]);
-        let leads: Vec<_> = vm.tray.iter().map(|key| key.lead.clone()).collect();
+        let groups: Vec<_> = vm.tray.iter().map(|key| key.group.clone()).collect();
         let living_room = Some(room_key(&id(LIVING_ROOM)));
-        assert_eq!(leads, [None, living_room.clone(), living_room]);
+        assert_eq!(groups, [None, living_room.clone(), living_room]);
         let current = vm.current.unwrap();
         assert_eq!(
             current.with,
@@ -719,7 +719,7 @@ pub mod tests {
         let current = vm.current.unwrap();
         assert_eq!(current.art, pair);
         assert_eq!(vm.tray[0].art, pair);
-        assert_eq!((current.with, vm.tray[0].lead.clone()), (None, None));
+        assert_eq!((current.with, vm.tray[0].group.clone()), (None, None));
     }
 
     #[rstest]

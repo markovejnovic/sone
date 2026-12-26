@@ -37,6 +37,12 @@ pub const TRAY_GAP: Pixels = pt(TRAY_GAP_PT);
 pub const DISPLAY_MIN: Pixels = pt(DISPLAY_MIN_PT);
 pub const FADER: Pixels = pt(FADER_PT);
 pub const TILE_STRIP: Pixels = pt(STRIP_PT);
+const ROW_PT: f64 = if MOBILE { 44. } else { 32. };
+const CHIP_PT: f64 = if MOBILE { 60. } else { 49. };
+/// A room's row in the card of the selected group, and its button outside it, before either is
+/// stretched to fill the section.
+pub const GROUP_ROW: Pixels = pt(ROW_PT);
+pub const ROOM_CHIP: Pixels = pt(CHIP_PT);
 pub const BRACKET_ROW_GAP: Pixels = pt(BRACKET_ROW_PT);
 pub const BALANCE_PAD: Pixels = pt(BALANCE_PAD_PT);
 pub const CAPTION_BOX: Pixels = pt(CAPTION_PT);
@@ -119,16 +125,24 @@ pub const fn tile_rows(rooms: usize) -> usize {
     }
 }
 
-/// The height the tiles add to a window.
+/// The height the room tiles need, which goes by how many rooms there are and nothing else, so that
+/// selecting or grouping one never changes the window.
 ///
-/// It is the strip each row keeps for its volumes, and for a
-/// household with more rooms than fit abreast, the rows after the first. It depends on the width
-/// alone, so that the window grows by exactly what the tray does.
+/// The tallest case is every room but one in the selected group, above the last one's button.
+fn room_section(col: f64, rooms: usize) -> f64 {
+    let floor = nominal_tray(col) + STRIP_PT;
+    if rooms < 3 {
+        return floor;
+    }
+    floor.max(count(rooms - 1) * ROW_PT + GUTTER_PT + CHIP_PT)
+}
+
+/// The height the rooms add to a window. It depends on the width alone, not on the height, so that
+/// the window grows by exactly what the tray does.
 #[must_use]
 pub fn tile_extra(width: Pixels, rooms: usize) -> Pixels {
     let col = (f64::from(width) - 2. * MARGIN_PT - 3. * GUTTER_PT) / 4.;
-    let further = count(tile_rows(rooms) - 1);
-    pt(STRIP_PT + further * (nominal_tray(col) + STRIP_PT + GUTTER_PT))
+    pt(room_section(col, rooms) - nominal_tray(col))
 }
 
 /// `metrics` of a window grown by `tile_extra`: the tray holds every row of tiles, and the rest
@@ -241,13 +255,6 @@ impl Metrics {
     #[must_use]
     pub fn transport_y(&self) -> Pixels {
         self.tray_y() + self.tray + TRAY_GAP
-    }
-
-    #[must_use]
-    pub fn room_key_width(&self, rooms: usize) -> Pixels {
-        let n = tile_columns(rooms);
-        let w = (f64::from(self.dw) - count(n - 1) * GUTTER_PT) / count(n);
-        pt(w)
     }
 }
 
@@ -768,12 +775,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::two_rooms(320., 2, 144.)]
-    #[case::four_rooms_are_columns(320., 4, 68.)]
-    #[case::four_rooms_at_minimum_stay_equal(300., 4, 63.)]
-    #[case::six_rooms_stand_three_abreast(300., 6, 86.666_664)]
-    fn room_keys_share_the_width(#[case] width: f32, #[case] rooms: usize, #[case] w: f32) {
-        assert_eq!(metrics(window(width, 540.)).room_key_width(rooms), px(w));
+    #[case::one(1, 96.)]
+    #[case::three(3, 121.)]
+    #[case::six(6, 217.)]
+    fn rooms_need_the_same_height_however_they_are_grouped(
+        #[case] rooms: usize,
+        #[case] expected: f64,
+    ) {
+        assert!((room_section(68., rooms) - expected).abs() < 0.01);
     }
 
     #[rstest]
