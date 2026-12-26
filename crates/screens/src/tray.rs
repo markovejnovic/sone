@@ -5,7 +5,7 @@ use gpui::{
 };
 use sone_kit::{
     layout::{GUTTER, MARGIN, MOBILE, Metrics, TILE_STRIP, TRACK_HEIGHT, tile_columns, tile_rows},
-    vm::{Gesture, Intent, RoomKey, Tick, TrayKey},
+    vm::{Gesture, Intent, Link, RoomKey, TrayKey},
 };
 use sone_ui::{
     icon::Icon,
@@ -34,7 +34,7 @@ const KNOB_ROOM: f32 = if MOBILE { 9. } else { 6. };
 const SLIDER_INSET: f32 = 5.;
 /// Where the track runs within the strip.
 const TRACK_Y: f32 = if MOBILE { 12. } else { 8. };
-const TICK: f32 = if MOBILE { 20. } else { 16. };
+const LINK: f32 = if MOBILE { 20. } else { 16. };
 
 /// The rows of room tiles.
 struct Grid {
@@ -139,7 +139,7 @@ fn tile(
         .child(room_key(frame, i, room, at.size, look.turning).size_full())
         .children(ring(frame, room, look.lit))
         .children(slider)
-        .children(room.tick.map(|tick| tick_key(frame, room, tick)));
+        .children(room.link.map(|link| link_key(frame, room, link)));
     if room.volume.is_some() {
         let mute = frame.emit.press(Intent::ToggleRoomMute(room.room.clone()));
         tile = tile.on_mouse_down(MouseButton::Right, move |_, window, cx| mute(window, cx));
@@ -169,12 +169,15 @@ fn ring(frame: &Frame, room: &TrayKey, lit: bool) -> Option<gpui::Div> {
     )
 }
 
-fn tick_key(frame: &Frame, room: &TrayKey, tick: Tick) -> Key {
+/// The chain that joins a room to the selected one's group, whole while it is in it.
+fn link_key(frame: &Frame, room: &TrayKey, link: Link) -> Key {
     let emit = frame.emit.clone();
     let key = room.room.clone();
-    let mut mark = Key::new(part("tick", &room.room), Kind::Latch { on: tick.on })
-        .disabled(tick.pending)
-        .tooltip(if tick.on {
+    Key::new(part("link", &room.room), Kind::Latch { on: link.on })
+        .icon(if link.on { Icon::Link } else { Icon::Unlink })
+        .icon_size(px(LINK - 3.))
+        .disabled(link.pending)
+        .tooltip(if link.on {
             "Take out of the group"
         } else {
             "Add to the group"
@@ -187,11 +190,7 @@ fn tick_key(frame: &Frame, room: &TrayKey, tick: Tick) -> Key {
         .absolute()
         .top(px(5.))
         .right(px(5.))
-        .size(px(TICK));
-    if tick.on {
-        mark = mark.icon(Icon::Check).icon_size(px(10.));
-    }
-    mark
+        .size(px(LINK))
 }
 
 fn slider(

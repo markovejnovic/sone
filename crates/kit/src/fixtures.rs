@@ -3,8 +3,9 @@ use sone_units::{Level, Tone, Volume};
 use strum::{Display, EnumString, VariantArray, VariantNames};
 
 use crate::vm::{
-    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
-    Plate, RoomKey, SoundPage, SourceTag, Tick, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Link, Page, Phase,
+    PictureState, Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout,
+    With,
 };
 
 /// A state of the screen the design draws, by the name `SONE_STATE` takes.
@@ -115,8 +116,8 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
         volume: Some(volume(level)),
         muted: false,
         lead: None,
-        // A room alone has nothing to leave, so the selected one has no tick.
-        tick: (selected != which).then_some(Tick {
+        // A room alone has nothing to leave, so the selected one has no link button.
+        link: (selected != which).then_some(Link {
             on: false,
             pending: false,
         }),
@@ -363,7 +364,7 @@ fn offline() -> Vm {
     tray[1].volume = None;
     // Nothing can be grouped with a room that does not answer.
     for room in &mut tray {
-        room.tick = None;
+        room.link = None;
     }
     let base = kitchen();
     let current = Current {
@@ -406,7 +407,7 @@ fn grouped() -> Vm {
     tray[1].picture = PictureState::Playing { volume: volume(25) };
     for room in [1, 2] {
         tray[room].lead = Some(key(LIVING_ROOM));
-        tray[room].tick = Some(Tick {
+        tray[room].link = Some(Link {
             on: true,
             pending: false,
         });

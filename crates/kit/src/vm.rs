@@ -70,11 +70,11 @@ pub struct TrayKey {
     /// Who leads the room's group, for a room that plays with others.
     pub lead: Option<RoomKey>,
     /// Whether the room plays with the selected one, where that can be changed.
-    pub tick: Option<Tick>,
+    pub link: Option<Link>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tick {
+pub struct Link {
     pub on: bool,
     /// The speakers have yet to show the change asked of them.
     pub pending: bool,

@@ -7,7 +7,7 @@ use sone_sonos::{
 };
 
 use crate::{
-    here::{Here, current_room, is_offline, lead},
+    here::{Here, current_room, is_offline},
     present::{Now, room_key, rooms, unpausable},
     ui_state::{Burst, Entry, UiState},
 };
@@ -27,16 +27,13 @@ pub fn dispatch(intent: Intent, desk: Desk<'_>) -> Vec<Command> {
     match intent {
         Intent::SelectRoom(key) => {
             let room = state.rooms.iter().find(|room| room_key(&room.id) == key);
-            select(desk.ui, room.map(|room| lead(state, room)));
+            select(desk.ui, room);
         }
         Intent::StepRoom(direction) => {
             let room = room_beside(state, ui, direction);
             select(desk.ui, room);
         }
-        Intent::RoomAt(index) => {
-            let room = state.rooms.get(index);
-            select(desk.ui, room.map(|room| lead(state, room)));
-        }
+        Intent::RoomAt(index) => select(desk.ui, state.rooms.get(index)),
         Intent::Back => back(desk.ui),
         Intent::Digit(digit) => type_digit(desk.ui, digit, at),
         Intent::DeleteDigit => delete_digit(desk.ui, at),
@@ -336,25 +333,18 @@ fn select(ui: &mut UiState, room: Option<&Room>) {
     ui.selected = Some(room.id.clone());
 }
 
-/// The next room that can be selected: a room led by another is its leader's.
 fn room_beside<'a>(
     state: &'a HouseholdState,
     ui: &UiState,
     direction: Direction,
 ) -> Option<&'a Room> {
+    let count = state.rooms.len();
     let current = current_room(state, ui)?;
-    let mut selectable: Vec<&Room> = state
-        .rooms
-        .iter()
-        .filter(|room| lead(state, room).id == room.id)
-        .collect();
-    let count = selectable.len();
-    let at = selectable.iter().position(|room| room.id == current.id)?;
-    let to = match direction {
+    let at = state.rooms.iter().position(|room| room.id == current.id)?;
+    state.rooms.get(match direction {
         Direction::Next => (at + 1) % count,
         Direction::Previous => (at + count - 1) % count,
-    };
-    Some(selectable.swap_remove(to))
+    })
 }
 
 fn type_digit(ui: &mut UiState, digit: Digit, now: Instant) {
@@ -918,9 +908,6 @@ mod tests {
     #[case::the_lead_leaves(LIVING_ROOM, Intent::ToggleMember(key(LIVING_ROOM)), KITCHEN)]
     #[case::a_follower_leaves(KITCHEN, Intent::ToggleMember(key(KITCHEN)), LIVING_ROOM)]
     #[case::another_room_leaves(LIVING_ROOM, Intent::ToggleMember(key(KITCHEN)), LIVING_ROOM)]
-    #[case::a_follower_is_its_leaders(KITCHEN, Intent::RoomAt(2), LIVING_ROOM)]
-    #[case::clicking_a_follower(BEDROOM, Intent::SelectRoom(key(KITCHEN)), LIVING_ROOM)]
-    #[case::stepping_passes_followers(LIVING_ROOM, Intent::StepRoom(Direction::Next), BEDROOM)]
     fn selection_stays_with_the_music(
         #[case] selected: &str,
         #[case] intent: Intent,

@@ -3,8 +3,9 @@ use std::time::{Instant, SystemTime};
 use gpui::SharedString;
 use jiff::{Timestamp, tz::TimeZone};
 use sone_kit::vm::{
-    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
-    Plate, RoomKey, SoundPage, SourceTag, Tick, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Link, Page, Phase,
+    PictureState, Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout,
+    With,
 };
 use sone_sonos::{
     Actions, ControlKey, Events, HouseholdState, Makeup, MembershipChange, Model, Overlay,
@@ -129,12 +130,12 @@ fn tray_key(view: &View, room: &Room, here: Option<&Here>) -> TrayKey {
             .group_of(&room.id)
             .filter(|group| group.members.len() > 1)
             .map(|group| room_key(&group.coordinator)),
-        tick: here.and_then(|here| tick(view.state, here, room)),
+        link: here.and_then(|here| link(view.state, here, room)),
     }
 }
 
 /// Whether `room` plays with the one selected. A room alone has nothing to leave.
-fn tick(state: &HouseholdState, here: &Here, room: &Room) -> Option<Tick> {
+fn link(state: &HouseholdState, here: &Here, room: &Room) -> Option<Link> {
     if here.offline() || is_offline(room) || (room.id == here.room.id && !here.grouped()) {
         return None;
     }
@@ -145,7 +146,7 @@ fn tick(state: &HouseholdState, here: &Here, room: &Room) -> Option<Tick> {
         Some(MembershipChange::Leaving) => false,
         None => here.holds(&room.id),
     };
-    Some(Tick {
+    Some(Link {
         on,
         pending: change.is_some(),
     })
@@ -565,9 +566,9 @@ pub mod tests {
     }
 
     #[rstest]
-    fn a_selected_member_shows_its_leader() {
+    fn group_member_names_its_leader() {
         let current = current_of(&grouped(), KITCHEN);
-        assert_eq!(current.name.as_ref(), "Living Room");
+        assert_eq!(current.with.unwrap().first.as_ref(), "Living Room");
         assert_eq!(current.volume.value, Some(Volume::clamped(32)));
     }
 
@@ -766,25 +767,25 @@ pub mod tests {
         }
     }
 
-    /// Each tile's name and its tick.
-    fn ticks(state: &HouseholdState, selected: &str) -> Vec<(String, Option<bool>)> {
+    /// Each tile's name and whether it is linked.
+    fn links(state: &HouseholdState, selected: &str) -> Vec<(String, Option<bool>)> {
         vm(state, selected)
             .tray
             .into_iter()
-            .map(|key| (key.name.to_string(), key.tick.map(|tick| tick.on)))
+            .map(|key| (key.name.to_string(), key.link.map(|link| link.on)))
             .collect()
     }
 
     #[rstest]
     #[case::grouped(grouped(), LIVING_ROOM, [Some(false), Some(true), Some(true)])]
     #[case::alone(household(), KITCHEN, [Some(false), None, Some(false)])]
-    fn ticks_mark_the_rooms_that_play_with_the_selected_one(
+    fn links_mark_the_rooms_that_play_with_the_selected_one(
         #[case] state: HouseholdState,
         #[case] selected: &str,
         #[case] expected: [Option<bool>; 3],
     ) {
-        let ticks: Vec<_> = ticks(&state, selected).into_iter().map(|t| t.1).collect();
-        assert_eq!(ticks, expected);
+        let links: Vec<_> = links(&state, selected).into_iter().map(|t| t.1).collect();
+        assert_eq!(links, expected);
     }
 
     #[rstest]
@@ -793,19 +794,19 @@ pub mod tests {
     fn a_change_on_its_way_shows_as_done(
         #[case] change: MembershipChange,
         #[case] room: &str,
-        #[case] ticked: bool,
+        #[case] linked: bool,
     ) {
         let mut state = grouped();
         state.membership.insert(id(room), change);
-        let tick = vm(&state, LIVING_ROOM)
+        let link = vm(&state, LIVING_ROOM)
             .tray
             .into_iter()
             .find(|key| key.room == room_key(&id(room)))
-            .and_then(|key| key.tick);
+            .and_then(|key| key.link);
         assert_eq!(
-            tick,
-            Some(Tick {
-                on: ticked,
+            link,
+            Some(Link {
+                on: linked,
                 pending: true
             })
         );

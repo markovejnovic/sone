@@ -370,11 +370,11 @@ mod tests {
         assert_eq!(Demo::new().vm().current, initial);
     }
 
-    fn ticked(demo: &Demo) -> Vec<String> {
+    fn linked(demo: &Demo) -> Vec<String> {
         demo.vm()
             .tray
             .into_iter()
-            .filter(|key| key.tick.is_some_and(|tick| tick.on))
+            .filter(|key| key.link.is_some_and(|link| link.on))
             .map(|key| key.name.to_string())
             .collect()
     }
@@ -391,7 +391,7 @@ mod tests {
     fn rooms_group_and_part_in_the_demo() {
         let mut demo = Demo::new();
         demo.input(Intent::ToggleAll);
-        assert_eq!(ticked(&demo), ["Bedroom", "Kitchen", "Living Room"]);
+        assert_eq!(linked(&demo), ["Bedroom", "Kitchen", "Living Room"]);
 
         let before = room_volumes(&demo);
         demo.input(Intent::Volume(Gesture::Set(Volume::clamped(10))));
@@ -403,9 +403,12 @@ mod tests {
 
         let kitchen = room_key(&scenes::id(scenes::KITCHEN));
         demo.input(Intent::ToggleMember(kitchen));
-        assert_eq!(ticked(&demo), ["Bedroom", "Living Room"]);
+        assert_eq!(linked(&demo), ["Bedroom", "Living Room"]);
         demo.input(Intent::ToggleAll);
         demo.input(Intent::ToggleAll);
-        assert!(ticked(&demo).is_empty(), "a room alone has no tick");
+        assert!(
+            linked(&demo).is_empty(),
+            "a room alone has nothing to unlink"
+        );
     }
 }

@@ -13,7 +13,7 @@ Sone controls an existing Sonos system over your local network. It runs on iPhon
 
 Tap a room, then drag the slider to change its volume. Tap the speaker beside the slider to mute or unmute. For grouped rooms, check the group label before adjusting volume.
 
-To play the same music in several rooms, tap a room, then tick the others. Each tile has its own volume slider. Untick a room to take it out of the group.
+To play the same music in several rooms, tap a room, then tap the chain button on the others. Each tile has its own volume slider. Tap a whole chain to take that room out of the group.
 
 Tap the controls at the top right to adjust sound. The available settings depend on your speakers. A TV input, for example, may offer speech enhancement but no pause button. Use mute to silence it.
 

@@ -1,6 +1,6 @@
 use sone_sonos::{
-    ControlKey, Group, HouseholdState, MembershipChange, Reach, Rendering, Room, RoomId, Source,
-    SurroundTarget, Target, Transport, Volume,
+    ControlKey, Group, HouseholdState, Reach, Rendering, Room, RoomId, Source, SurroundTarget,
+    Target, Transport, Volume,
 };
 
 use crate::ui_state::UiState;
@@ -12,21 +12,6 @@ pub fn current_room<'a>(state: &'a HouseholdState, ui: &UiState) -> Option<&'a R
         .and_then(|id| state.room(id))
         .or_else(|| state.rooms.iter().find(|room| plays(state, &room.id)))
         .or_else(|| state.rooms.first())
-        .map(|room| lead(state, room))
-}
-
-/// The room to select for `room`: the leader of its group, or itself when it plays alone or its
-/// leader is on the way out.
-#[must_use]
-pub fn lead<'a>(state: &'a HouseholdState, room: &'a Room) -> &'a Room {
-    state
-        .group_of(&room.id)
-        .filter(|group| group.members.len() > 1)
-        .filter(|group| {
-            state.membership.get(&group.coordinator) != Some(&MembershipChange::Leaving)
-        })
-        .and_then(|group| state.room(&group.coordinator))
-        .unwrap_or(room)
 }
 
 #[must_use]

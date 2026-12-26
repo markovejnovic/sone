@@ -65,7 +65,7 @@ Otherwise, [build the APK](#build-from-source).
 
 Connect to the same network as your speakers. Open Sone and allow local
 network access if prompted. Select a room and drag the volume slider. Each room's tile also has its own
-volume, and a tick that groups it with the selected room.
+volume, and a chain button that groups it with the selected room.
 
 If no rooms appear, check that you're on your home Wi-Fi and select
 **Search Again**. Guest networks can block speaker discovery.
