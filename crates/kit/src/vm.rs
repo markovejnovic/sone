@@ -287,6 +287,7 @@ pub enum Intent {
     UngroupAll,
     /// One room's own volume, grouped or not.
     RoomVolume(RoomKey, Gesture<Volume>),
+    RoomVolumeStep(RoomKey, VolumeStep),
     ToggleRoomMute(RoomKey),
     Back,
     PlayPause,

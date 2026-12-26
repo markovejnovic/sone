@@ -4,14 +4,15 @@ use gpui::{
     Styled as _, Window, div, point, px, size,
 };
 use sone_kit::{
-    layout::{FADER, MARGIN, TITLE_STRIP},
+    layout::{FADER, MARGIN, MOBILE, TITLE_STRIP, TRACK_HEIGHT},
     vm::{Gesture, Intent, Member, RoomKey, RoomsSheet, SheetGroup, SheetRoom},
 };
 use sone_ui::{
-    fader::Fader,
     icon::{Icon, icon},
     key::{Key, Kind},
+    legend::{Caps, caps, numeral},
     picture::Picture,
+    ruler::{Ruler, VolumeInput},
 };
 use sone_units::Volume;
 
@@ -26,6 +27,8 @@ const CHIP_H: f32 = 30.;
 const CHIP_W: f32 = 124.;
 const MESSAGE_H: f32 = 18.;
 const ROW_PAD: f32 = 7.;
+/// Where a slider's track runs, under its label.
+const TRACK_Y: f32 = if MOBILE { 30. } else { 24. };
 const GROUP_PAD: f32 = 8.;
 const ART: f32 = 44.;
 const ART_INSET: f32 = 3.;
@@ -41,7 +44,7 @@ pub fn sheet(frame: &Frame, rooms: &RoomsSheet, window: &mut Window, cx: &mut Ap
     let message_h = rooms.message.as_ref().map_or(0., |_| MESSAGE_H);
     let group = rooms.group.map(|group| group_row(frame, group, group_h));
     let fixed = HANDLE_H + CHIPS_H + message_h + group.as_ref().map_or(0., |_| group_h);
-    // A list too long to show whole scrolls, so its faders leave the wheel to it.
+    // A list too long to show whole scrolls, so its sliders leave the wheel to it.
     let overflows = px(row_h * crate::text::count(rooms.rooms.len())) > height - px(fixed);
     let list = div()
         .id("sheet-rooms")
@@ -178,8 +181,8 @@ fn room_row(frame: &Frame, room: &SheetRoom, height: f32, overflows: bool) -> im
         .child(match &room.member {
             Member::In {
                 volume: Some(volume),
-                ..
-            } => fader_row(frame, room, *volume, width, overflows).into_any_element(),
+                muted,
+            } => room_slider(frame, room, *volume, *muted, width, overflows).into_any_element(),
             Member::In { volume: None, .. } => labels(frame, room, None, width).into_any_element(),
             Member::Out { note } => {
                 labels(frame, room, Some(note.clone()), width).into_any_element()
@@ -275,47 +278,79 @@ fn labels(frame: &Frame, room: &SheetRoom, note: Option<SharedString>, width: Pi
         }))
 }
 
-fn fader_row(
+/// A label and a numeral over the same ruler as the main screen's.
+fn slider(
     frame: &Frame,
-    room: &SheetRoom,
-    volume: Volume,
     width: Pixels,
-    overflows: bool,
+    label: AnyElement,
+    ruler: Ruler,
+    input: VolumeInput,
+    volume: Option<Volume>,
 ) -> gpui::Div {
-    let key = room.room.clone();
-    let emit = frame.emit.clone();
-    let mut fader = Fader::volume(part("sheet-volume", &room.room), width, volume).on_change(
-        move |gesture: Gesture<Volume>, window, cx| {
-            emit.send(Intent::RoomVolume(key.clone(), gesture), window, cx);
-        },
-    );
-    if overflows {
-        fader = fader.leave_scroll();
-    }
+    let track = Bounds::new(point(px(0.), px(TRACK_Y)), size(width, px(TRACK_HEIGHT)));
     div()
         .relative()
         .w(width)
         .h(FADER)
-        .child(fader.absolute().left_0().top_0())
-        // The name stops short of the numeral at the other end of the line.
-        .child(
-            name(frame, room, width - px(32.))
-                .absolute()
-                .left_0()
-                .top_0(),
-        )
+        .child(label)
+        .children(volume.map(|volume| {
+            numeral(
+                volume.to_string(),
+                px(13.),
+                FontWeight::SEMIBOLD,
+                frame.theme.ink,
+            )
+            .line_height(px(14.))
+            .absolute()
+            .right_0()
+            .top_0()
+        }))
+        .child(ruler.absolute().left_0().top(px(TRACK_Y)))
+        .child(input.track(track))
+}
+
+fn room_slider(
+    frame: &Frame,
+    room: &SheetRoom,
+    volume: Volume,
+    muted: bool,
+    width: Pixels,
+    overflows: bool,
+) -> gpui::Div {
+    let ruler = Ruler::new(part("sheet-ruler", &room.room), width, Some(volume)).muted(muted);
+    let (emit, key) = (frame.emit.clone(), room.room.clone());
+    let (steps, stepped) = (frame.emit.clone(), room.room.clone());
+    let mut input = VolumeInput::new(part("sheet-volume", &room.room), Some(volume))
+        .on_volume(move |gesture: Gesture<Volume>, window, cx| {
+            emit.send(Intent::RoomVolume(key.clone(), gesture), window, cx);
+        })
+        .on_step(move |by, window, cx| {
+            steps.send(Intent::RoomVolumeStep(stepped.clone(), by), window, cx);
+        });
+    if overflows {
+        input = input.leave_scroll();
+    }
+    // The name stops short of the numeral at the other end of the line.
+    let label = name(frame, room, width - px(32.))
+        .absolute()
+        .left_0()
+        .top_0()
+        .into_any_element();
+    slider(frame, width, label, ruler, input, Some(volume))
 }
 
 fn group_row(frame: &Frame, group: SheetGroup, height: f32) -> gpui::Div {
     let width = frame.metrics().dw - px(BUTTON + GAP);
-    let fader = Fader::volume(
-        "sheet-group-volume",
-        width,
-        group.volume.unwrap_or(Volume::ZERO),
-    )
-    .label("GROUP VOLUME")
-    .disabled(group.volume.is_none())
-    .on_change(frame.emit.gesture(Intent::Volume));
+    let ruler = Ruler::new("sheet-group-ruler", width, group.volume).muted(group.muted);
+    let steps = frame.emit.clone();
+    let input = VolumeInput::new("sheet-group-volume", group.volume)
+        .on_volume(frame.emit.gesture(Intent::Volume))
+        .on_step(move |by, window, cx| steps.send(Intent::VolumeStep(by), window, cx));
+    let label = caps(Caps::Fader, "GROUP VOLUME", frame.theme.ink_2)
+        .absolute()
+        .left_0()
+        .top_0()
+        .into_any_element();
     let (glyph, tooltip) = if group.muted {
         (Icon::SpeakerMute, "Unmute the group (M)")
     } else {
@@ -335,6 +370,6 @@ fn group_row(frame: &Frame, group: SheetGroup, height: f32) -> gpui::Div {
         .flex()
         .items_center()
         .gap(px(GAP))
-        .child(fader)
+        .child(slider(frame, width, label, ruler, input, group.volume))
         .child(mute)
 }

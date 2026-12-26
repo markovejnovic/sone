@@ -47,6 +47,7 @@ pub fn dispatch(intent: Intent, desk: Desk<'_>) -> Vec<Command> {
         }
         Intent::UngroupAll => return desk.ungroup_all(),
         Intent::RoomVolume(key, gesture) => return desk.room_volume(&key, gesture),
+        Intent::RoomVolumeStep(key, by) => return desk.step_room_volume(&key, by),
         Intent::ToggleRoomMute(key) => return desk.toggle_room_mute(&key),
         Intent::SearchAgain => return vec![Command::Rediscover],
         Intent::PauseAll => return vec![Command::PauseAll],
@@ -175,17 +176,38 @@ impl<'a> Desk<'a> {
         let Some(room) = answering(self.state, key) else {
             return Vec::new();
         };
-        // The group's ratios change with its rooms', so its next change snapshots them again.
-        self.ui.burst = None;
         let Gesture::Set(volume) = gesture else {
+            // The group's ratios change with its rooms', so its next change snapshots them again.
+            self.ui.burst = None;
             return Vec::new();
         };
         let id = room.id.clone();
+        self.write_room_volume(id, volume, VolumeChange::Set(volume))
+    }
+
+    fn step_room_volume(self, key: &RoomKey, by: VolumeStep) -> Vec<Command> {
+        let Some((room, rendering)) =
+            answering(self.state, key).and_then(|room| Some((room, room.rendering.as_ref()?)))
+        else {
+            return Vec::new();
+        };
+        let id = room.id.clone();
+        let from = self.overlay.shown(
+            &ControlKey::Volume(id.clone()),
+            rendering.volume,
+            &self.state.busy,
+            self.now.instant,
+        );
+        self.write_room_volume(id, from.saturating_step(by), VolumeChange::Step(by))
+    }
+
+    fn write_room_volume(self, room: RoomId, to: Volume, change: VolumeChange) -> Vec<Command> {
+        self.ui.burst = None;
         self.overlay
-            .set(ControlKey::Volume(id.clone()), volume, self.now.instant);
+            .set(ControlKey::Volume(room.clone()), to, self.now.instant);
         vec![Command::Volume {
-            target: Target::Room(id),
-            change: VolumeChange::Set(volume),
+            target: Target::Room(room),
+            change,
         }]
     }
 
@@ -887,6 +909,7 @@ mod tests {
     #[case::alone_stays_alone(household(), Intent::ToggleMember(key(LIVING_ROOM)), vec![])]
     #[case::everywhere(household(), Intent::GroupAll, vec![Command::GroupAll { to: id(LIVING_ROOM) }])]
     #[case::room_mute(grouped(), Intent::ToggleRoomMute(key(KITCHEN)), vec![Command::Mute { target: Target::Room(id(KITCHEN)), on: true }])]
+    #[case::room_step(grouped(), Intent::RoomVolumeStep(key(KITCHEN), VolumeStep(1)), vec![Command::Volume { target: Target::Room(id(KITCHEN)), change: VolumeChange::Step(VolumeStep(1)) }])]
     #[case::room_volume(grouped(), Intent::RoomVolume(key(KITCHEN), Gesture::Set(volume(18))), vec![Command::Volume { target: Target::Room(id(KITCHEN)), change: VolumeChange::Set(volume(18)) }])]
     fn sheet_intent_sends_exactly(
         #[case] state: HouseholdState,

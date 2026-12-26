@@ -164,6 +164,7 @@ pub struct VolumeInput {
     value: Option<Volume>,
     track: Option<Bounds<Pixels>>,
     numeral: Option<Bounds<Pixels>>,
+    scrolls: bool,
     #[debug(skip)]
     on_volume: Option<OnVolume>,
     #[debug(skip)]
@@ -180,6 +181,7 @@ impl VolumeInput {
             value,
             track: None,
             numeral: None,
+            scrolls: true,
             on_volume: None,
             on_step: None,
             on_start_entry: None,
@@ -195,6 +197,13 @@ impl VolumeInput {
     #[must_use]
     pub const fn numeral(mut self, numeral: Bounds<Pixels>) -> Self {
         self.numeral = Some(numeral);
+        self
+    }
+
+    /// Leaves the scroll wheel to a list the input sits in.
+    #[must_use]
+    pub const fn leave_scroll(mut self) -> Self {
+        self.scrolls = false;
         self
     }
 
@@ -259,12 +268,12 @@ impl RenderOnce for VolumeInput {
             on_start_entry: self.on_start_entry,
             input,
         };
-        let (track, numeral) = (self.track, self.numeral);
+        let (track, numeral, scrolls) = (self.track, self.numeral, self.scrolls);
         canvas(
             move |bounds, window, _| Zones::insert(bounds, track, numeral, window),
             move |_, zones, window, _| {
                 if wiring.value.is_some() {
-                    zones.listen(&wiring, window);
+                    zones.listen(&wiring, scrolls, window);
                 }
             },
         )
@@ -303,7 +312,7 @@ impl Zones {
         }
     }
 
-    fn listen(self, wiring: &Wiring, window: &mut Window) {
+    fn listen(self, wiring: &Wiring, scrolls: bool, window: &mut Window) {
         window.set_cursor_style(CursorStyle::ResizeLeftRight, &self.ruler);
         if let Some(numeral) = &self.numeral {
             window.set_cursor_style(CursorStyle::ResizeUpDown, numeral);
@@ -344,7 +353,7 @@ impl Zones {
         });
         let wiring = wiring.clone();
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-            if phase.bubble() && zones.whole.is_hovered(window) {
+            if scrolls && phase.bubble() && zones.whole.is_hovered(window) {
                 wiring.scroll(event, window, cx);
             }
         });
