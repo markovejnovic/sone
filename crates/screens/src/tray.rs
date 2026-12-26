@@ -449,12 +449,19 @@ fn link_corner(frame: &Frame, room: &TrayKey, link: Link, top: Pixels) -> impl I
             "Add to the group"
         })
         .on_press(press.clone())
+        .size(px(LINK));
+    // The corner is a larger target around the mark. The mark blocks it where they overlap, or
+    // both would answer one click.
+    let mark = div()
+        .occlude()
         .absolute()
         .top(px(LINK_INSET))
         .right(px(LINK_INSET))
-        .size(px(LINK));
+        .child(mark);
+    let name = room.name.clone();
     let corner = div()
         .id(part("link-corner", &room.room))
+        .debug_selector(move || format!("link-{name}"))
         // The room's plate and key are behind: a press that reached them would select the room,
         // and leave it looking held down once it had moved.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
