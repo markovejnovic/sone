@@ -14,6 +14,9 @@ import subprocess
 import sys
 
 app = Path(sys.argv[1])
+for entry in app.rglob("*"):
+    if entry.is_file() and not entry.stat().st_mode & 0o004:
+        sys.exit(f"File would not be readable after installation: {entry.name}")
 info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
 if info.get("LSApplicationCategoryType") != "public.app-category.music":
     sys.exit("Missing Mac App Store music category")

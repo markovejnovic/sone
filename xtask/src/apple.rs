@@ -390,12 +390,11 @@ impl Signing {
                 entitlements,
             } => {
                 let mac = platform == Platform::MacOs;
-                let embedded = if mac {
-                    "Contents/embedded.provisionprofile"
+                if mac {
+                    embed_mac_profile(&profile, app)?;
                 } else {
-                    "embedded.mobileprovision"
-                };
-                fs::copy(profile, app.join(embedded))?;
+                    fs::copy(profile, app.join("embedded.mobileprovision"))?;
+                }
                 let options = mac
                     .then_some(["--options", "runtime"])
                     .into_iter()
@@ -412,6 +411,19 @@ impl Signing {
         cmd!(sh, "codesign --verify --strict --verbose=1 {app}").run()?;
         Ok(())
     }
+}
+
+// productbuild installs files as root. An embedded profile copied from a
+// private file must still be readable by the user launching the app.
+fn embed_mac_profile(profile: &Path, app: &Path) -> Result<()> {
+    let dest = app.join("Contents/embedded.provisionprofile");
+    fs::copy(profile, &dest)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(dest, fs::Permissions::from_mode(0o644))?;
+    }
+    Ok(())
 }
 
 // A profile lists allowed capabilities. Only claim the IDs needed by TestFlight
@@ -438,4 +450,25 @@ fn mac_entitlements(allowed: &Value, bundle: &str) -> Result<Value> {
     sandbox.insert(APP_ID.into(), app_id.into());
     sandbox.insert(TEAM.into(), team.into());
     Ok(sandbox.into())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::{fs, os::unix::fs::PermissionsExt as _};
+
+    #[test]
+    fn mac_profile_is_readable_only_in_the_installed_copy() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let source = dir.path().join("private.provisionprofile");
+        fs::write(&source, b"profile")?;
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o600))?;
+        let app = dir.path().join("Sone.app");
+        fs::create_dir_all(app.join("Contents"))?;
+        super::embed_mac_profile(&source, &app)?;
+        let embedded = app.join("Contents/embedded.provisionprofile");
+        assert_eq!(fs::read(&embedded)?, b"profile");
+        assert_eq!(fs::metadata(embedded)?.permissions().mode() & 0o777, 0o644);
+        assert_eq!(fs::metadata(source)?.permissions().mode() & 0o777, 0o600);
+        Ok(())
+    }
 }
