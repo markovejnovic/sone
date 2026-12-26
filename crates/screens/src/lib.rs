@@ -14,7 +14,7 @@ use gpui::{
     Pixels, RenderOnce, Styled as _, Subscription, Window, div, point, size,
 };
 use sone_kit::{
-    layout::{MOBILE, TitleButtons, metrics},
+    layout::{MOBILE, TitleButtons, tile_extra},
     shell::MAX_SIZE,
     theme::Theme,
     vm::{Intent, Page, Phase, Vm},
@@ -59,7 +59,7 @@ impl Screen {
 
 impl Screen {
     pub fn prepare(vm: &Vm, window: &Window, cx: &mut App) {
-        let at = arrange(metrics(content(window).size), vm);
+        let at = arrange(content(window, vm).size, vm);
         let display = vm
             .current
             .as_ref()
@@ -77,7 +77,7 @@ impl Screen {
 impl RenderOnce for Screen {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let at = arrange(metrics(content(window).size), &self.vm);
+        let at = arrange(content(window, &self.vm).size, &self.vm);
         let emit = Emit::new(self.on_intent);
         let fade =
             motion::watch("page-fade", self.vm.page, window, cx).progress(PAGE_FADE, window, cx);
@@ -146,7 +146,7 @@ impl RenderOnce for Screen {
                 }
             })
         };
-        let area = content(window);
+        let area = content(window, &self.vm);
         intents(root, &emit)
             .child(place(div(), area).children(children))
             .children(edges.into_iter().flatten())
@@ -155,7 +155,7 @@ impl RenderOnce for Screen {
 
 /// Where the controls go: all of a phone's screen, and the middle of a window that Windows or
 /// Linux has made larger than `MAX_SIZE`, which only macOS refuses to do.
-fn content(window: &Window) -> Bounds<Pixels> {
+fn content(window: &Window, vm: &Vm) -> Bounds<Pixels> {
     let inset = window.insets().effective();
     let viewport = window.viewport_size();
     #[cfg(target_os = "ios")]
@@ -164,7 +164,10 @@ fn content(window: &Window) -> Bounds<Pixels> {
         viewport.width - inset.left - inset.right,
         viewport.height - inset.top - inset.bottom,
     );
-    let size = if MOBILE { room } else { room.min(&MAX_SIZE) };
+    // Rows of room tiles make the window taller than `MAX_SIZE`.
+    let mut limit = MAX_SIZE;
+    limit.height += tile_extra(room.width.min(MAX_SIZE.width), vm.tray.len());
+    let size = if MOBILE { room } else { room.min(&limit) };
     Bounds::new(
         point(
             inset.left + (room.width - size.width) / 2.,
@@ -208,6 +211,7 @@ fn intents(root: gpui::Div, emit: &Emit) -> gpui::Div {
     let root = on::<bindings::PreviousRoom>(root, emit);
     let root = on::<bindings::NextRoom>(root, emit);
     let root = on::<bindings::ToggleSoundPage>(root, emit);
+    let root = on::<bindings::ToggleAllRooms>(root, emit);
     let root = on::<bindings::Back>(root, emit);
     let root = on::<bindings::DeleteDigit>(root, emit);
     let root = on::<bindings::TypeDigit>(root, emit);

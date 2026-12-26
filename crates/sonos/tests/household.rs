@@ -449,7 +449,7 @@ fn a_join_the_topology_never_shows_times_out() {
         },
     );
     let fault = run.wait_for(
-        Duration::from_secs(5),
+        Duration::from_secs(7),
         "Update::Fault",
         |update| match update {
             Update::Fault { control, fault, .. } => Some((control.clone(), *fault)),
@@ -459,7 +459,7 @@ fn a_join_the_topology_never_shows_times_out() {
     let waited = sent.elapsed();
     assert_eq!(fault, (ControlKey::Membership(library), Fault::NotApplied));
     assert!(
-        waited >= Duration::from_millis(2900),
+        waited >= Duration::from_millis(4900),
         "gave up on the join after {waited:?}"
     );
     let joins: Vec<(u8, String)> = run

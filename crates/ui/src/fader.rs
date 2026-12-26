@@ -285,6 +285,7 @@ impl<T: Ranged> RenderOnce for Fader<T> {
             knob: Knob {
                 lit: flashing,
                 focused: ring,
+                compact: false,
             },
         };
         let element = self
@@ -461,12 +462,28 @@ impl Face {
 pub(crate) struct Knob {
     pub lit: bool,
     pub focused: bool,
+    /// Drawn smaller, for a slider inside a room's tile.
+    pub compact: bool,
 }
 
 impl Knob {
+    /// Its width and height.
+    pub(crate) const fn size(self) -> (f32, f32) {
+        match (self.compact, MOBILE) {
+            (false, _) => (CAP_W, CAP_H),
+            (true, false) => (12., 16.),
+            (true, true) => (18., 22.),
+        }
+    }
+
     pub(crate) fn draw(self, theme: &Theme) -> Div {
+        let (width, height) = self.size();
+        let grip = (height * 0.45).round();
         let (top, bot) = if self.lit {
             (theme.led_on, theme.led_on)
+        } else if self.compact {
+            // Lighter than the tile it sits on.
+            (theme.key_hover_top, theme.key_hover_bot)
         } else {
             (theme.key_top, theme.key_bot)
         };
@@ -476,23 +493,26 @@ impl Knob {
             shadow::outer(0., 1., 1., theme.key_shadow_1),
             shadow::outer(0., 2., 4., theme.key_shadow_2),
         ];
+        if self.compact {
+            shadows.push(shadow::ring(1., theme.ink_4));
+        }
         if self.focused {
             shadows.push(shadow::glow(0., 2., theme.focus));
         }
         div()
             .absolute()
-            .w(px(CAP_W))
-            .h(px(CAP_H))
-            .rounded(px(if MOBILE { 8. } else { 6. }))
+            .w(px(width))
+            .h(px(height))
+            .rounded(px((width / 3.).round()))
             .bg(gradient(top, bot))
             .shadow(shadows)
             .child(
                 div()
                     .absolute()
-                    .left(px((CAP_W - 1.) / 2.))
-                    .top(px(if MOBILE { 8. } else { 6. }))
+                    .left(px((width - 1.) / 2.))
+                    .top(px((height - grip) / 2.))
                     .w(px(1.))
-                    .h(px(if MOBILE { 14. } else { 10. }))
+                    .h(px(grip))
                     .bg(theme.ink_3),
             )
     }

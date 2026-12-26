@@ -1,9 +1,9 @@
 use std::{cell::Cell, ffi::OsString, rc::Rc, time::Duration};
 
 use gpui::{
-    AnyView, App, AppContext as _, Bounds, Context, IntoElement, Pixels, Point, Render, Size,
-    Subscription, Task, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions,
-    point, px, size,
+    AnyView, App, AppContext as _, Bounds, Context, Global, IntoElement, Pixels, Point, Render,
+    Size, Subscription, Task, TitlebarOptions, Window, WindowAppearance, WindowBounds,
+    WindowOptions, point, px, size,
 };
 
 use crate::{
@@ -83,6 +83,32 @@ fn limited_size(raw: &str) -> Result<Size<Pixels>, OptionsError> {
     Ok(size)
 }
 
+/// Height the window has beyond the one its owner sized it to, for the rows of room tiles.
+#[derive(Clone, Copy, Default)]
+struct Grown(Pixels);
+
+impl Global for Grown {}
+
+pub fn grown(cx: &App) -> Pixels {
+    cx.try_global::<Grown>().map_or(px(0.), |grown| grown.0)
+}
+
+/// Makes `window` `extra` taller than its owner left it.
+pub fn grow(window: &mut Window, cx: &mut App, extra: Pixels) {
+    let by = extra - grown(cx);
+    if by == px(0.) {
+        return;
+    }
+    cx.set_global(Grown(extra));
+    mac::limit_window(
+        window,
+        size(MIN_SIZE.width, MIN_SIZE.height + extra),
+        size(MAX_SIZE.width, MAX_SIZE.height + extra),
+    );
+    let now = window.viewport_size();
+    window.resize(size(now.width, now.height + by));
+}
+
 pub fn open(
     cx: &mut App,
     options: Options,
@@ -97,6 +123,7 @@ pub fn open(
     let activate = shot.is_none();
     cx.set_window_appearance(Some(WindowAppearance::Dark));
     cx.set_global(Theme::dark());
+    cx.set_reduce_motion(mac::reduce_motion());
     let saved = if remember { persist::load() } else { None };
     let content = initial_size(size, saved.as_ref());
     let memory = remember.then(|| SizeMemory::new(content));
@@ -116,7 +143,7 @@ pub fn open(
         ..WindowOptions::default()
     };
     let opening = cx.open_window(window_options, move |window, cx| {
-        mac::limit_window(window, MAX_SIZE);
+        mac::limit_window(window, MIN_SIZE, MAX_SIZE);
         if trace {
             match mac::report(window) {
                 Some(report) => log::info!("window: {report}"),
@@ -219,7 +246,10 @@ impl Shell {
             return;
         }
         memory.known = size;
-        memory.unsaved.set(Some(size));
+        // The tiles' rows are not part of the size to open at next time.
+        memory
+            .unsaved
+            .set(Some(gpui::size(size.width, size.height - grown(cx))));
         let unsaved = memory.unsaved.clone();
         memory.pending_save = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(SAVE_AFTER).await;

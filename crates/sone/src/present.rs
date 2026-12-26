@@ -1,17 +1,15 @@
-use std::{
-    ops::Range,
-    time::{Instant, SystemTime},
-};
+use std::time::{Instant, SystemTime};
 
 use gpui::SharedString;
 use jiff::{Timestamp, tz::TimeZone};
 use sone_kit::vm::{
-    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
-    Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Link, Page, Phase,
+    PictureState, Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout,
+    With,
 };
 use sone_sonos::{
-    Actions, ControlKey, Events, HouseholdState, Makeup, Model, Overlay, PlayPause, Reach, Room,
-    RoomId, Shown, Source, Transport, TvInput,
+    Actions, ControlKey, Events, HouseholdState, Makeup, MembershipChange, Model, Overlay,
+    PlayPause, Reach, Room, RoomId, Shown, Source, Transport, TvInput,
 };
 use sone_units::{Tone, Volume};
 
@@ -48,7 +46,7 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
         Phase::Ready => state
             .rooms
             .iter()
-            .map(|room| tray_key(&view, room, here.as_ref().map(|here| here.room)))
+            .map(|room| tray_key(&view, room, here.as_ref()))
             .collect(),
         Phase::Blank | Phase::Discovering | Phase::NoneFound => Vec::new(),
     };
@@ -60,7 +58,6 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
         phase,
         polling: state.events == Events::Polling,
         tray,
-        bracket: here.as_ref().and_then(|here| bracket(state, here.room)),
         current: here.as_ref().map(|here| current(&view, here, ui, now)),
         page,
         flashes: ui.flashes.clone(),
@@ -105,17 +102,19 @@ impl View<'_> {
     }
 }
 
-fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
+fn tray_key(view: &View, room: &Room, here: Option<&Here>) -> TrayKey {
     let rendering = room.rendering.as_ref();
+    let volume = rendering.map(|r| view.shown(&ControlKey::Volume(room.id.clone()), r.volume));
+    let muted = rendering.is_some_and(|r| view.shown(&ControlKey::Mute(room.id.clone()), r.mute));
     let picture = if is_offline(room) {
         PictureState::Offline
     } else if !plays(view.state, &room.id) {
         PictureState::Paused
-    } else if rendering.is_some_and(|r| r.mute) {
+    } else if muted {
         PictureState::Muted
     } else {
         PictureState::Playing {
-            volume: rendering.map_or(Volume::ZERO, |r| r.volume),
+            volume: volume.unwrap_or(Volume::ZERO),
         }
     };
     TrayKey {
@@ -123,23 +122,34 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
         name: room.name.clone().into(),
         art: art(&room.makeup),
         picture,
-        selected: selected.is_some_and(|selected| selected.id == room.id),
+        selected: here.is_some_and(|here| here.room.id == room.id),
+        volume: volume.filter(|_| !is_offline(room)),
+        muted,
+        group: view
+            .state
+            .group_of(&room.id)
+            .filter(|group| group.members.len() > 1)
+            .map(|group| room_key(&group.coordinator)),
+        link: here.and_then(|here| link(view.state, here, room)),
     }
 }
 
-fn bracket(state: &HouseholdState, room: &Room) -> Option<Range<usize>> {
-    let group = state.group_of(&room.id)?;
-    if group.members.len() < 2 {
+/// Whether `room` plays with the one selected. A room alone has nothing to leave.
+fn link(state: &HouseholdState, here: &Here, room: &Room) -> Option<Link> {
+    if here.offline() || is_offline(room) || (room.id == here.room.id && !here.grouped()) {
         return None;
     }
-    let indices: Vec<usize> = state
-        .rooms
-        .iter()
-        .enumerate()
-        .filter(|(_, other)| group.members.contains(&other.id))
-        .map(|(i, _)| i)
-        .collect();
-    Some(*indices.first()?..*indices.last()? + 1)
+    let change = state.membership.get(&room.id);
+    // A change on its way shows as done.
+    let on = match change {
+        Some(MembershipChange::Joining { to }) => here.holds(to),
+        Some(MembershipChange::Leaving) => false,
+        None => here.holds(&room.id),
+    };
+    Some(Link {
+        on,
+        pending: change.is_some(),
+    })
 }
 
 fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
@@ -538,8 +548,10 @@ pub mod tests {
         let state = grouped();
         let vm = vm(&state, LIVING_ROOM);
         let names: Vec<&str> = vm.tray.iter().map(|key| key.name.as_ref()).collect();
-        assert_eq!(names, ["Bedroom", "Living Room", "Kitchen"]);
-        assert_eq!(vm.bracket, Some(1..3));
+        assert_eq!(names, ["Bedroom", "Kitchen", "Living Room"]);
+        let groups: Vec<_> = vm.tray.iter().map(|key| key.group.clone()).collect();
+        let living_room = Some(room_key(&id(LIVING_ROOM)));
+        assert_eq!(groups, [None, living_room.clone(), living_room]);
         let current = vm.current.unwrap();
         assert_eq!(
             current.with,
@@ -707,7 +719,7 @@ pub mod tests {
         let current = vm.current.unwrap();
         assert_eq!(current.art, pair);
         assert_eq!(vm.tray[0].art, pair);
-        assert_eq!((current.with, vm.bracket), (None, None));
+        assert_eq!((current.with, vm.tray[0].group.clone()), (None, None));
     }
 
     #[rstest]
@@ -753,5 +765,50 @@ pub mod tests {
         if !ready {
             assert_eq!(vm.page, Page::Keypad);
         }
+    }
+
+    /// Each tile's name and whether it is linked.
+    fn links(state: &HouseholdState, selected: &str) -> Vec<(String, Option<bool>)> {
+        vm(state, selected)
+            .tray
+            .into_iter()
+            .map(|key| (key.name.to_string(), key.link.map(|link| link.on)))
+            .collect()
+    }
+
+    #[rstest]
+    #[case::grouped(grouped(), LIVING_ROOM, [Some(false), Some(true), Some(true)])]
+    #[case::alone(household(), KITCHEN, [Some(false), None, Some(false)])]
+    fn links_mark_the_rooms_that_play_with_the_selected_one(
+        #[case] state: HouseholdState,
+        #[case] selected: &str,
+        #[case] expected: [Option<bool>; 3],
+    ) {
+        let links: Vec<_> = links(&state, selected).into_iter().map(|t| t.1).collect();
+        assert_eq!(links, expected);
+    }
+
+    #[rstest]
+    #[case::joining(MembershipChange::Joining { to: id(LIVING_ROOM) }, BEDROOM, true)]
+    #[case::leaving(MembershipChange::Leaving, KITCHEN, false)]
+    fn a_change_on_its_way_shows_as_done(
+        #[case] change: MembershipChange,
+        #[case] room: &str,
+        #[case] linked: bool,
+    ) {
+        let mut state = grouped();
+        state.membership.insert(id(room), change);
+        let link = vm(&state, LIVING_ROOM)
+            .tray
+            .into_iter()
+            .find(|key| key.room == room_key(&id(room)))
+            .and_then(|key| key.link);
+        assert_eq!(
+            link,
+            Some(Link {
+                on: linked,
+                pending: true
+            })
+        );
     }
 }

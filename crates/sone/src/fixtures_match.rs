@@ -152,7 +152,6 @@ fn grouped() -> HouseholdState {
             group.volume = Volume::try_new(32).ok();
         }
     }
-    state.rooms.swap(1, 2);
     state
 }
 
@@ -283,11 +282,6 @@ fn differences(presented: &Vm, fixture: &Vm) -> Vec<String> {
         "tray",
         format!("{:?}", presented.tray),
         format!("{:?}", fixture.tray),
-    );
-    compare(
-        "bracket",
-        format!("{:?}", presented.bracket),
-        format!("{:?}", fixture.bracket),
     );
     compare(
         "page",

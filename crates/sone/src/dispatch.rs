@@ -1,13 +1,13 @@
 use std::time::Instant;
 
-use sone_kit::vm::{Control, Digit, Direction, Gesture, Intent, Page};
+use sone_kit::vm::{Control, Digit, Direction, Gesture, Intent, Page, RoomKey};
 use sone_sonos::{
     Actions, Command, ControlKey, Eq, HouseholdState, Notice, Overlay, Room, RoomId, Shown, Source,
-    TransportOp, Volume, VolumeChange, VolumeStep,
+    Target, TransportOp, Volume, VolumeChange, VolumeStep,
 };
 
 use crate::{
-    here::{Here, current_room},
+    here::{Here, current_room, is_offline},
     present::{Now, room_key, rooms, unpausable},
     ui_state::{Burst, Entry, UiState},
 };
@@ -38,6 +38,11 @@ pub fn dispatch(intent: Intent, desk: Desk<'_>) -> Vec<Command> {
         Intent::Digit(digit) => type_digit(desk.ui, digit, at),
         Intent::DeleteDigit => delete_digit(desk.ui, at),
         Intent::StartEntry => desk.ui.entry = Some(Entry::new(at)),
+        Intent::ToggleMember(key) => return desk.toggle_member(&key),
+        Intent::ToggleAll => return desk.toggle_all(),
+        Intent::RoomVolume(key, gesture) => return desk.room_volume(&key, gesture),
+        Intent::RoomVolumeStep(key, by) => return desk.step_room_volume(&key, by),
+        Intent::ToggleRoomMute(key) => return desk.toggle_room_mute(&key),
         Intent::SearchAgain => return vec![Command::Rediscover],
         Intent::PauseAll => return vec![Command::PauseAll],
         Intent::TogglePage(page) => return desk.edit(|edit| edit.toggle_page(page)),
@@ -120,6 +125,107 @@ impl<'a> Desk<'a> {
             ui: self.ui,
             now: self.now,
         })
+    }
+
+    fn toggle_member(self, key: &RoomKey) -> Vec<Command> {
+        let Some(here) = Here::current(self.state, self.ui).filter(|here| !here.offline()) else {
+            return Vec::new();
+        };
+        let Some(room) =
+            answering(self.state, key).filter(|room| !self.state.membership.contains_key(&room.id))
+        else {
+            return Vec::new();
+        };
+        let room = room.id.clone();
+        if !here.holds(&room) {
+            return vec![Command::Join {
+                room,
+                to: here.id(),
+            }];
+        }
+        if !here.grouped() {
+            return Vec::new();
+        }
+        // The selection stays with the rooms still playing together.
+        self.ui.selected = Some(here.id());
+        if room == here.room.id {
+            let lead = here.coordinator();
+            self.ui.selected = if lead == room {
+                here.others.first().map(|other| other.id.clone())
+            } else {
+                Some(lead)
+            };
+        }
+        vec![Command::Leave { room }]
+    }
+
+    fn toggle_all(self) -> Vec<Command> {
+        let Some(here) = Here::current(self.state, self.ui).filter(|here| !here.offline()) else {
+            return Vec::new();
+        };
+        if !self.state.rooms.iter().all(|room| here.holds(&room.id)) {
+            return vec![Command::GroupAll { to: here.id() }];
+        }
+        // Each group's coordinator keeps playing, so the selection stays on it.
+        self.ui.selected = Some(here.coordinator());
+        vec![Command::UngroupAll]
+    }
+
+    fn room_volume(self, key: &RoomKey, gesture: Gesture<Volume>) -> Vec<Command> {
+        let Some(room) = answering(self.state, key) else {
+            return Vec::new();
+        };
+        let Gesture::Set(volume) = gesture else {
+            // The group's ratios change with its rooms', so its next change snapshots them again.
+            self.ui.burst = None;
+            return Vec::new();
+        };
+        let id = room.id.clone();
+        self.write_room_volume(id, volume, VolumeChange::Set(volume))
+    }
+
+    fn step_room_volume(self, key: &RoomKey, by: VolumeStep) -> Vec<Command> {
+        let Some((room, rendering)) =
+            answering(self.state, key).and_then(|room| Some((room, room.rendering.as_ref()?)))
+        else {
+            return Vec::new();
+        };
+        let id = room.id.clone();
+        let from = self.overlay.shown(
+            &ControlKey::Volume(id.clone()),
+            rendering.volume,
+            &self.state.busy,
+            self.now.instant,
+        );
+        self.write_room_volume(id, from.saturating_step(by), VolumeChange::Step(by))
+    }
+
+    fn write_room_volume(self, room: RoomId, to: Volume, change: VolumeChange) -> Vec<Command> {
+        self.ui.burst = None;
+        self.overlay
+            .set(ControlKey::Volume(room.clone()), to, self.now.instant);
+        vec![Command::Volume {
+            target: Target::Room(room),
+            change,
+        }]
+    }
+
+    fn toggle_room_mute(self, key: &RoomKey) -> Vec<Command> {
+        let Some((room, rendering)) =
+            answering(self.state, key).and_then(|room| Some((room, room.rendering.as_ref()?)))
+        else {
+            return Vec::new();
+        };
+        let id = room.id.clone();
+        let control = ControlKey::Mute(id.clone());
+        let on = !self
+            .overlay
+            .shown(&control, rendering.mute, &self.state.busy, self.now.instant);
+        self.overlay.set(control, on, self.now.instant);
+        vec![Command::Mute {
+            target: Target::Room(id),
+            on,
+        }]
     }
 
     fn drag<T>(
@@ -206,6 +312,15 @@ const fn flashed(control: &ControlKey) -> Option<Control> {
         | ControlKey::Sleep(_)
         | ControlKey::Membership(_) => return None,
     })
+}
+
+/// The room `key` stands for, unless it has stopped answering.
+fn answering<'a>(state: &'a HouseholdState, key: &RoomKey) -> Option<&'a Room> {
+    state
+        .rooms
+        .iter()
+        .find(|room| room_key(&room.id) == *key)
+        .filter(|room| !is_offline(room))
 }
 
 fn select(ui: &mut UiState, room: Option<&Room>) {
@@ -767,5 +882,69 @@ mod tests {
         };
         on_notice(&notice, &household(), &mut ui, &at);
         assert_eq!(ui.message(at.instant).map(AsRef::as_ref), Some(message));
+    }
+
+    fn key(raw: &str) -> RoomKey {
+        room_key(&id(raw))
+    }
+
+    #[rstest]
+    #[case::adds_the_room(grouped(), Intent::ToggleMember(key(BEDROOM)), vec![Command::Join { room: id(BEDROOM), to: id(LIVING_ROOM) }])]
+    #[case::takes_the_room_out(grouped(), Intent::ToggleMember(key(KITCHEN)), vec![Command::Leave { room: id(KITCHEN) }])]
+    #[case::alone_stays_alone(household(), Intent::ToggleMember(key(LIVING_ROOM)), vec![])]
+    #[case::everything_groups(grouped(), Intent::ToggleAll, vec![Command::GroupAll { to: id(LIVING_ROOM) }])]
+    #[case::room_mute(grouped(), Intent::ToggleRoomMute(key(KITCHEN)), vec![Command::Mute { target: Target::Room(id(KITCHEN)), on: true }])]
+    #[case::room_step(grouped(), Intent::RoomVolumeStep(key(KITCHEN), VolumeStep(1)), vec![Command::Volume { target: Target::Room(id(KITCHEN)), change: VolumeChange::Step(VolumeStep(1)) }])]
+    #[case::room_volume(grouped(), Intent::RoomVolume(key(KITCHEN), Gesture::Set(volume(18))), vec![Command::Volume { target: Target::Room(id(KITCHEN)), change: VolumeChange::Set(volume(18)) }])]
+    fn tile_intent_sends_exactly(
+        #[case] state: HouseholdState,
+        #[case] intent: Intent,
+        #[case] expected: Vec<Command>,
+    ) {
+        assert_eq!(run(&state, LIVING_ROOM, vec![intent]), expected);
+    }
+
+    #[rstest]
+    #[case::the_lead_leaves(LIVING_ROOM, Intent::ToggleMember(key(LIVING_ROOM)), KITCHEN)]
+    #[case::a_follower_leaves(KITCHEN, Intent::ToggleMember(key(KITCHEN)), LIVING_ROOM)]
+    #[case::another_room_leaves(LIVING_ROOM, Intent::ToggleMember(key(KITCHEN)), LIVING_ROOM)]
+    fn selection_stays_with_the_music(
+        #[case] selected: &str,
+        #[case] intent: Intent,
+        #[case] then: &str,
+    ) {
+        let at = now();
+        let mut overlay = Overlay::default();
+        let mut ui = ui(selected, &at);
+        dispatch(intent, desk(&grouped(), &mut overlay, &mut ui, &at));
+        assert_eq!(ui.selected, Some(id(then)));
+    }
+
+    #[test]
+    fn a_room_volume_makes_the_next_group_change_snapshot_again() {
+        let step = || Intent::VolumeStep(VolumeStep(1));
+        let commands = run(
+            &grouped(),
+            LIVING_ROOM,
+            vec![
+                step(),
+                Intent::RoomVolume(key(KITCHEN), Gesture::Set(volume(10))),
+                step(),
+            ],
+        );
+        let snapshots = commands.iter().filter(|c| **c == snapshot()).count();
+        assert_eq!(snapshots, 2, "{commands:?}");
+    }
+
+    #[test]
+    fn everything_grouped_parts_again() {
+        let mut state = grouped();
+        let bedroom = id(BEDROOM);
+        state.groups.retain(|group| group.coordinator != bedroom);
+        state.groups[0].members.push(bedroom);
+        assert_eq!(
+            run(&state, LIVING_ROOM, vec![Intent::ToggleAll]),
+            [Command::UngroupAll]
+        );
     }
 }

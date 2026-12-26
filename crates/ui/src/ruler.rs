@@ -7,15 +7,15 @@ use gpui::{
 };
 pub use sone_kit::layout::RULER_HEIGHT;
 use sone_kit::{
-    layout::{KNOB_WIDTH as CAP_W, MOBILE, TRACK_HEIGHT as TRACK_H},
+    layout::{MOBILE, TRACK_HEIGHT as TRACK_H},
     theme::Theme,
     vm::Gesture,
 };
 use sone_units::{Ranged as _, Volume, VolumeStep};
 
 use crate::{
-    fader::{CAP_H, Knob},
-    gesture::{Drag, Motion, Precision, Scroll, ScrollSteps, Stride, click_step, settle},
+    fader::Knob,
+    gesture::{Drag, Motion, Precision, Scroll, ScrollSteps, settle},
     motion::{self, child_id},
 };
 
@@ -51,6 +51,7 @@ pub struct Ruler {
     width: Pixels,
     value: Option<Volume>,
     muted: bool,
+    compact: bool,
     hide_fill: bool,
     #[debug(skip)]
     base: Div,
@@ -64,6 +65,7 @@ impl Ruler {
             width,
             value,
             muted: false,
+            compact: false,
             hide_fill: false,
             base: div(),
         }
@@ -72,6 +74,13 @@ impl Ruler {
     #[must_use]
     pub const fn muted(mut self, muted: bool) -> Self {
         self.muted = muted;
+        self
+    }
+
+    /// A smaller knob, for a ruler inside a room's tile.
+    #[must_use]
+    pub const fn compact(mut self) -> Self {
+        self.compact = true;
         self
     }
 
@@ -113,10 +122,14 @@ impl RenderOnce for Ruler {
                 .bg(colour)
         });
         let cap = shown.map(|_| {
-            Knob::default()
-                .draw(&theme)
-                .left(px(width.mul_add(fraction, -CAP_W / 2.)))
-                .top(px((TRACK_H - CAP_H) / 2.))
+            let knob = Knob {
+                compact: self.compact,
+                ..Knob::default()
+            };
+            let (cap_w, cap_h) = knob.size();
+            knob.draw(&theme)
+                .left(px(width.mul_add(fraction, -cap_w / 2.)))
+                .top(px((TRACK_H - cap_h) / 2.))
         });
         self.base
             .flex_none()
@@ -133,18 +146,20 @@ impl RenderOnce for Ruler {
                     .bg(theme.track),
             )
             .children(fill)
-            .children(ticks(width, &theme))
+            .children(ticks(width, self.compact, &theme))
             .children(cap)
     }
 }
 
-fn ticks(width: f32, theme: &Theme) -> Vec<Div> {
-    (0..=10u8)
+/// Marks under the track: eleven, or five on a ruler too short to hold them apart.
+fn ticks(width: f32, compact: bool, theme: &Theme) -> Vec<Div> {
+    let (spans, every): (u8, u8) = if compact { (4, 2) } else { (10, 5) };
+    (0..=spans)
         .map(|i| {
-            let major = i % 5 == 0;
+            let major = i % every == 0;
             div()
                 .absolute()
-                .left(px((f32::from(i) * (width - 1.) / 10.).round()))
+                .left(px((f32::from(i) * (width - 1.) / f32::from(spans)).round()))
                 .top(px(TRACK_H + if major { 3. } else { 4. }))
                 .w(px(1.))
                 .h(px(if major { 5. } else { 3. }))
@@ -164,6 +179,7 @@ pub struct VolumeInput {
     value: Option<Volume>,
     track: Option<Bounds<Pixels>>,
     numeral: Option<Bounds<Pixels>>,
+    fill: bool,
     #[debug(skip)]
     on_volume: Option<OnVolume>,
     #[debug(skip)]
@@ -180,6 +196,7 @@ impl VolumeInput {
             value,
             track: None,
             numeral: None,
+            fill: false,
             on_volume: None,
             on_step: None,
             on_start_entry: None,
@@ -195,6 +212,13 @@ impl VolumeInput {
     #[must_use]
     pub const fn numeral(mut self, numeral: Bounds<Pixels>) -> Self {
         self.numeral = Some(numeral);
+        self
+    }
+
+    /// Takes presses over the whole of the input, for one with nothing above its ruler.
+    #[must_use]
+    pub const fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 
@@ -259,9 +283,9 @@ impl RenderOnce for VolumeInput {
             on_start_entry: self.on_start_entry,
             input,
         };
-        let (track, numeral) = (self.track, self.numeral);
+        let (track, numeral, fill) = (self.track, self.numeral, self.fill);
         canvas(
-            move |bounds, window, _| Zones::insert(bounds, track, numeral, window),
+            move |bounds, window, _| Zones::insert(bounds, track, numeral, fill, window),
             move |_, zones, window, _| {
                 if wiring.value.is_some() {
                     zones.listen(&wiring, window);
@@ -287,13 +311,18 @@ impl Zones {
         bounds: Bounds<Pixels>,
         track: Option<Bounds<Pixels>>,
         numeral: Option<Bounds<Pixels>>,
+        fill: bool,
         window: &mut Window,
     ) -> Self {
         let at = |zone: Bounds<Pixels>| Bounds::new(bounds.origin + zone.origin, zone.size);
-        let ruler = Bounds::new(
-            Point::new(bounds.left(), bounds.bottom() - RULER_ZONE),
-            gpui::size(bounds.size.width, RULER_ZONE),
-        );
+        let ruler = if fill {
+            bounds
+        } else {
+            Bounds::new(
+                Point::new(bounds.left(), bounds.bottom() - RULER_ZONE),
+                gpui::size(bounds.size.width, RULER_ZONE),
+            )
+        };
         Self {
             whole: window.insert_hitbox(bounds, HitboxBehavior::Normal),
             ruler: window.insert_hitbox(ruler, HitboxBehavior::Normal),
@@ -397,7 +426,7 @@ impl Wiring {
                 if drag.began() {
                     self.emit(Gesture::End, window, cx);
                 } else if event.phase == TouchPhase::Ended {
-                    self.tap(track, value, x, Stride::One, window, cx);
+                    self.tap(track, x, window, cx);
                 }
             }
         }
@@ -489,35 +518,19 @@ impl Wiring {
             self.emit(Gesture::End, window, cx);
             return;
         }
-        let (Zone::Ruler, Some(value)) = (zone, self.value) else {
-            return;
-        };
-        self.tap(
-            track,
-            value,
-            f32::from(event.position.x),
-            event.modifiers.into(),
-            window,
-            cx,
-        );
+        if zone == Zone::Ruler {
+            self.tap(track, f32::from(event.position.x), window, cx);
+        }
     }
 
-    fn tap(
-        &self,
-        track: Bounds<Pixels>,
-        value: Volume,
-        x: f32,
-        stride: Stride,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let marker = f32::from(track.size.width).mul_add(value.fraction(), f32::from(track.left()));
-        let step = click_step(marker, x, stride);
-        if step != 0
-            && let Some(on_step) = &self.on_step
-        {
-            on_step(VolumeStep(step), window, cx);
-        }
+    /// A click or a tap puts the volume where the pointer is.
+    fn tap(&self, track: Bounds<Pixels>, x: f32, window: &mut Window, cx: &mut App) {
+        let along = (x - f32::from(track.left())) / f32::from(track.size.width).max(1.);
+        let volume = settle(along * points(Volume::MAX));
+        // Begun and ended like a drag, so that a group's volume is snapshotted first.
+        self.emit(Gesture::Begin, window, cx);
+        self.emit(Gesture::Set(volume), window, cx);
+        self.emit(Gesture::End, window, cx);
     }
 
     fn scroll(&self, event: &ScrollEvent, window: &mut Window, cx: &mut App) {

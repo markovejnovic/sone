@@ -1,4 +1,4 @@
-use std::{ops::Range, time::Instant};
+use std::time::Instant;
 
 use derive_more::Display;
 use gpui::SharedString;
@@ -38,7 +38,6 @@ pub struct Vm {
     pub phase: Phase,
     pub polling: bool,
     pub tray: Vec<TrayKey>,
-    pub bracket: Option<Range<usize>>,
     pub current: Option<Current>,
     pub page: Page,
     pub flashes: Vec<Flash>,
@@ -65,6 +64,20 @@ pub struct TrayKey {
     pub art: Art,
     pub picture: PictureState,
     pub selected: bool,
+    /// The room's own volume, absent while it cannot be turned.
+    pub volume: Option<Volume>,
+    pub muted: bool,
+    /// The room's group, named by the room that leads it, for a room that plays with others.
+    pub group: Option<RoomKey>,
+    /// Whether the room plays with the selected one, where that can be changed.
+    pub link: Option<Link>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub on: bool,
+    /// The speakers have yet to show the change asked of them.
+    pub pending: bool,
 }
 
 impl TrayKey {
@@ -240,6 +253,14 @@ pub enum Intent {
     /// The room this far into the tray, from `0`.
     RoomAt(usize),
     TogglePage(Page),
+    /// Adds the room to the selected room's group, or takes it out.
+    ToggleMember(RoomKey),
+    /// Groups every room, or parts them all when they already play together.
+    ToggleAll,
+    /// One room's own volume, grouped or not.
+    RoomVolume(RoomKey, Gesture<Volume>),
+    RoomVolumeStep(RoomKey, VolumeStep),
+    ToggleRoomMute(RoomKey),
     Back,
     PlayPause,
     Previous,

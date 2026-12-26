@@ -5,8 +5,8 @@ use std::time::Instant;
 use jiff::tz::TimeZone;
 use sone_kit::vm::{Intent, Vm};
 use sone_sonos::{
-    Actions, Command, HouseholdState, Overlay, Source, Track, Transport, TransportOp,
-    TransportState,
+    Actions, Command, ControlKey, Group, GroupId, HouseholdState, Overlay, RoomId, Source, Target,
+    Track, Transport, TransportOp, TransportState, Volume, VolumeChange,
 };
 
 use crate::{
@@ -66,19 +66,228 @@ impl Demo {
                 now: &self.now,
             },
         );
-        // Volume and EQ are already reflected in the local overlay.
         for command in commands {
-            for group in &mut self.state.groups {
-                let Some(player) = &mut group.transport else {
-                    continue;
-                };
-                if let Command::Transport { room, op } = &command {
-                    if *room == group.coordinator {
-                        playback(player, *op);
-                    }
-                } else if command == Command::PauseAll {
-                    player.state = TransportState::Paused;
+            self.apply(command);
+        }
+    }
+
+    /// Does what the speakers would. Sound settings stay in the overlay, which never expires here.
+    fn apply(&mut self, command: Command) {
+        match command {
+            Command::Transport { room, op } => {
+                if let Some(player) = self
+                    .state
+                    .groups
+                    .iter_mut()
+                    .find(|group| group.members.contains(&room))
+                    .and_then(|group| group.transport.as_mut())
+                {
+                    playback(player, op);
                 }
+            }
+            Command::PauseAll => {
+                for group in &mut self.state.groups {
+                    if let Some(player) = &mut group.transport {
+                        player.state = TransportState::Paused;
+                    }
+                }
+            }
+            Command::Join { room, to } => self.join(&room, &to),
+            Command::Leave { room } => self.leave(&room),
+            Command::GroupAll { to } => {
+                for room in self.room_ids() {
+                    self.join(&room, &to);
+                }
+            }
+            Command::UngroupAll => {
+                for room in self.room_ids() {
+                    let follows = self
+                        .state
+                        .group_of(&room)
+                        .is_some_and(|group| group.coordinator != room);
+                    if follows {
+                        self.leave(&room);
+                    }
+                }
+            }
+            Command::Volume { target, change } => self.turn(&target, change),
+            Command::Mute { target, on } => self.mute(&target, on),
+            Command::GroupVolumeDragStart { .. }
+            | Command::Bass { .. }
+            | Command::Treble { .. }
+            | Command::Balance { .. }
+            | Command::Loudness { .. }
+            | Command::Eq { .. }
+            | Command::PlayMode { .. }
+            | Command::Crossfade { .. }
+            | Command::Sleep { .. }
+            | Command::Rediscover
+            | Command::Resync
+            | Command::Activity(_) => {}
+        }
+    }
+
+    fn room_ids(&self) -> Vec<RoomId> {
+        self.state
+            .rooms
+            .iter()
+            .map(|room| room.id.clone())
+            .collect()
+    }
+
+    fn join(&mut self, room: &RoomId, to: &RoomId) {
+        if self
+            .state
+            .group_of(to)
+            .is_some_and(|group| group.members.contains(room))
+        {
+            return;
+        }
+        self.remove(room);
+        if let Some(group) = self
+            .state
+            .groups
+            .iter_mut()
+            .find(|group| group.members.contains(to))
+        {
+            group.members.push(room.clone());
+            group.mute = Some(false);
+        }
+        self.settle();
+    }
+
+    /// Takes `room` out on its own, paused, while the rooms it left carry on.
+    fn leave(&mut self, room: &RoomId) {
+        let Some(old) = self.state.group_of(room).cloned() else {
+            return;
+        };
+        if old.members.len() < 2 {
+            return;
+        }
+        self.remove(room);
+        let mut transport = old.transport;
+        if let Some(player) = &mut transport {
+            player.state = TransportState::Paused;
+        }
+        self.state.groups.push(Group {
+            id: GroupId::new(format!("{room}:1")),
+            coordinator: room.clone(),
+            members: vec![room.clone()],
+            volume: None,
+            mute: Some(false),
+            transport,
+        });
+        self.settle();
+    }
+
+    fn remove(&mut self, room: &RoomId) {
+        for group in &mut self.state.groups {
+            group.members.retain(|member| member != room);
+            if group.coordinator == *room
+                && let Some(next) = group.members.first()
+            {
+                group.coordinator = next.clone();
+            }
+        }
+        self.state.groups.retain(|group| !group.members.is_empty());
+    }
+
+    /// Averages each group's volume.
+    fn settle(&mut self) {
+        for at in 0..self.state.groups.len() {
+            self.average(at);
+        }
+    }
+
+    fn average(&mut self, at: usize) {
+        let (mut sum, mut count) = (0u32, 0u32);
+        for member in &self.state.groups[at].members {
+            if let Some(rendering) = self.state.room(member).and_then(|r| r.rendering.as_ref()) {
+                sum += u32::from(rendering.volume.into_inner());
+                count += 1;
+            }
+        }
+        let group = &mut self.state.groups[at];
+        group.volume = (count > 0)
+            .then(|| Volume::clamped(i32::try_from((sum + count / 2) / count).unwrap_or(0)));
+        self.overlay
+            .clear(&ControlKey::GroupVolume(group.coordinator.clone()));
+    }
+
+    fn turn(&mut self, target: &Target, change: VolumeChange) {
+        let turned = |from: Volume| match change {
+            VolumeChange::Set(volume) => volume,
+            VolumeChange::Step(by) => from.saturating_step(by),
+        };
+        match target {
+            Target::Room(id) => {
+                for room in &mut self.state.rooms {
+                    if room.id == *id
+                        && let Some(rendering) = &mut room.rendering
+                    {
+                        rendering.volume = turned(rendering.volume);
+                        self.overlay.clear(&ControlKey::Volume(id.clone()));
+                    }
+                }
+                self.settle();
+            }
+            Target::Group(id) => {
+                let Some(group) = self.state.group_of(id).cloned() else {
+                    return;
+                };
+                let Some(from) = group.volume else { return };
+                let to = turned(from);
+                // Each room keeps its share of the group's volume.
+                for room in &mut self.state.rooms {
+                    if group.members.contains(&room.id)
+                        && let Some(rendering) = &mut room.rendering
+                    {
+                        let volume = i32::from(rendering.volume.into_inner());
+                        let from = i32::from(from.into_inner());
+                        let to = i32::from(to.into_inner());
+                        rendering.volume = Volume::clamped(if from == 0 {
+                            to
+                        } else {
+                            (volume * to + from / 2) / from
+                        });
+                        self.overlay.clear(&ControlKey::Volume(room.id.clone()));
+                    }
+                }
+                if let Some(held) = self.state.groups.iter_mut().find(|g| g.id == group.id) {
+                    held.volume = Some(to);
+                }
+                self.overlay
+                    .clear(&ControlKey::GroupVolume(group.coordinator));
+            }
+        }
+    }
+
+    fn mute(&mut self, target: &Target, on: bool) {
+        let (rooms, key) = match target {
+            Target::Room(id) => (vec![id.clone()], ControlKey::Mute(id.clone())),
+            Target::Group(id) => {
+                let Some(group) = self
+                    .state
+                    .groups
+                    .iter_mut()
+                    .find(|group| group.members.contains(id))
+                else {
+                    return;
+                };
+                group.mute = Some(on);
+                (
+                    group.members.clone(),
+                    ControlKey::GroupMute(group.coordinator.clone()),
+                )
+            }
+        };
+        self.overlay.clear(&key);
+        for room in &mut self.state.rooms {
+            if rooms.contains(&room.id)
+                && let Some(rendering) = &mut room.rendering
+            {
+                rendering.mute = on;
+                self.overlay.clear(&ControlKey::Mute(room.id.clone()));
             }
         }
     }
@@ -123,6 +332,8 @@ mod tests {
     use sone_kit::vm::{Center, Gesture, Page};
     use sone_sonos::{Level, Volume};
 
+    use crate::present::room_key;
+
     #[test]
     fn transport_and_room_settings_are_local_to_the_demo() {
         let mut demo = Demo::new();
@@ -157,5 +368,47 @@ mod tests {
                 .is_some_and(|c| c.muted && c.volume.value == Some(Volume::clamped(17)))
         );
         assert_eq!(Demo::new().vm().current, initial);
+    }
+
+    fn linked(demo: &Demo) -> Vec<String> {
+        demo.vm()
+            .tray
+            .into_iter()
+            .filter(|key| key.link.is_some_and(|link| link.on))
+            .map(|key| key.name.to_string())
+            .collect()
+    }
+
+    fn room_volumes(demo: &Demo) -> Vec<u8> {
+        demo.state
+            .rooms
+            .iter()
+            .filter_map(|room| Some(room.rendering.as_ref()?.volume.into_inner()))
+            .collect()
+    }
+
+    #[test]
+    fn rooms_group_and_part_in_the_demo() {
+        let mut demo = Demo::new();
+        demo.input(Intent::ToggleAll);
+        assert_eq!(linked(&demo), ["Bedroom", "Kitchen", "Living Room"]);
+
+        let before = room_volumes(&demo);
+        demo.input(Intent::Volume(Gesture::Set(Volume::clamped(10))));
+        let after = room_volumes(&demo);
+        assert!(
+            before.iter().zip(&after).all(|(was, is)| is < was),
+            "{before:?} then {after:?}"
+        );
+
+        let kitchen = room_key(&scenes::id(scenes::KITCHEN));
+        demo.input(Intent::ToggleMember(kitchen));
+        assert_eq!(linked(&demo), ["Bedroom", "Living Room"]);
+        demo.input(Intent::ToggleAll);
+        demo.input(Intent::ToggleAll);
+        assert!(
+            linked(&demo).is_empty(),
+            "a room alone has nothing to unlink"
+        );
     }
 }

@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     Context, Decorations, Entity, FocusHandle, IntoElement, KeyUpEvent, Keystroke, Modifiers,
-    Render, TestAppContext, Tiling, VisualContext as _, VisualTestContext, Window,
+    Render, TestAppContext, Tiling, VisualContext as _, VisualTestContext, Window, point, px,
 };
 use sone_kit::{
     fixtures::Fixture,
@@ -184,17 +184,17 @@ fn keys_work_after_focus_leaves_with(cx: &mut TestAppContext, tabs: usize, close
 
 #[gpui::test]
 fn keys_work_after_esc_closes_the_page_a_focused_key_was_on(cx: &mut TestAppContext) {
-    keys_work_after_focus_leaves_with(cx, 7, "escape");
+    keys_work_after_focus_leaves_with(cx, 9, "escape");
 }
 
 #[gpui::test]
 fn keys_work_after_s_closes_the_page_a_focused_fader_was_on(cx: &mut TestAppContext) {
-    keys_work_after_focus_leaves_with(cx, 5, "s");
+    keys_work_after_focus_leaves_with(cx, 7, "s");
 }
 
 #[gpui::test]
 fn keys_work_after_the_focused_key_is_disabled(cx: &mut TestAppContext) {
-    const TO_NEXT: usize = 8;
+    const TO_NEXT: usize = 10;
     let (log, view, cx) = open_vm(cx, Fixture::Main.vm());
     for _ in 0..TO_NEXT {
         cx.simulate_keystrokes("tab");
@@ -265,4 +265,24 @@ fn close_button_closes_a_window_the_system_gives_none(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.simulate_click(close, Modifiers::none());
     assert_eq!(cx.windows().len(), 0);
+}
+
+#[gpui::test]
+fn one_click_on_a_chain_toggles_once(cx: &mut TestAppContext) {
+    for fixture in [Fixture::Main, Fixture::Grouped] {
+        let (log, cx) = open(cx, fixture);
+        let target = cx.debug_bounds("link-Kitchen").expect("a chain");
+        // The mark in the middle, then the larger target around it.
+        for at in [
+            target.center(),
+            target.bottom_left() + point(px(1.), px(-1.)),
+        ] {
+            cx.simulate_click(at, Modifiers::none());
+            let sent = log.take();
+            assert!(
+                matches!(sent.as_slice(), [Intent::ToggleMember(_)]),
+                "{fixture:?} at {at:?}: {sent:?}"
+            );
+        }
+    }
 }

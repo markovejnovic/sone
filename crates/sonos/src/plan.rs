@@ -15,31 +15,13 @@ use crate::model::{
 pub struct Placed<'a> {
     pub id: &'a RoomId,
     pub name: &'a str,
-    pub coordinator: &'a RoomId,
 }
 
-pub fn tray_order<'a>(rooms: &[Placed<'a>]) -> Vec<RoomId> {
-    let name_of = |id: &RoomId| {
-        rooms
-            .iter()
-            .find(|room| room.id == id)
-            .map(|room| room.name)
-    };
-    let key = |room: &Placed<'a>| {
-        (
-            UniCase::new(name_of(room.coordinator).unwrap_or(room.name)),
-            room.coordinator.clone(),
-            room.id != room.coordinator,
-            UniCase::new(room.name),
-            room.id.clone(),
-        )
-    };
-    let mut keyed: Vec<_> = rooms
-        .iter()
-        .map(|room| (key(room), room.id.clone()))
-        .collect();
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    keyed.into_iter().map(|(_, id)| id).collect()
+/// Rooms go by name, so that none moves as it joins or leaves a group.
+pub fn tray_order(rooms: &[Placed<'_>]) -> Vec<RoomId> {
+    let mut sorted = rooms.to_vec();
+    sorted.sort_by(|a, b| name_key(a.name, a.id).cmp(&name_key(b.name, b.id)));
+    sorted.into_iter().map(|room| room.id.clone()).collect()
 }
 
 pub fn makeup_label(makeup: &Makeup) -> String {
@@ -258,54 +240,23 @@ mod tests {
     }
 
     #[rstest]
-    fn tray_keeps_groups_together_by_coordinator_name() {
-        let (bed, kit, liv, office) = (room("B"), room("K"), room("L"), room("O"));
+    fn tray_sorts_rooms_by_name_whatever_their_case() {
+        let (bed, kit, office) = (room("B"), room("K"), room("O"));
         let rooms = [
-            Placed {
-                id: &kit,
-                name: "Kitchen",
-                coordinator: &liv,
-            },
             Placed {
                 id: &office,
                 name: "office",
-                coordinator: &office,
-            },
-            Placed {
-                id: &liv,
-                name: "Living Room",
-                coordinator: &liv,
-            },
-            Placed {
-                id: &bed,
-                name: "Bedroom",
-                coordinator: &liv,
-            },
-        ];
-        assert_eq!(tray_order(&rooms), vec![liv.clone(), bed, kit, office]);
-    }
-
-    #[rstest]
-    fn tray_sorts_single_rooms_by_name() {
-        let (bed, kit, liv) = (room("B"), room("K"), room("L"));
-        let rooms = [
-            Placed {
-                id: &liv,
-                name: "Living Room",
-                coordinator: &liv,
             },
             Placed {
                 id: &kit,
                 name: "Kitchen",
-                coordinator: &kit,
             },
             Placed {
                 id: &bed,
                 name: "Bedroom",
-                coordinator: &bed,
             },
         ];
-        assert_eq!(tray_order(&rooms), vec![bed, kit, liv]);
+        assert_eq!(tray_order(&rooms), vec![bed, kit, office]);
     }
 
     #[rstest]

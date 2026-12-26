@@ -22,11 +22,12 @@ const TRAY_GAP_PT: f64 = 12.;
 const DISPLAY_MIN_PT: f64 = 172.;
 pub const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 const FADER_PT: f64 = if MOBILE { 50. } else { 40. };
+/// The strip a room's tile keeps for its volume.
+const STRIP_PT: f64 = if MOBILE { 32. } else { 24. };
 const BRACKET_ROW_PT: f64 = 22.;
 const BALANCE_PAD_PT: f64 = 6.;
 const CAPTION_PT: f64 = 92.;
 const VIEWBOX: f64 = sone_art::VIEWBOX as f64;
-const COLUMNS: usize = 4;
 
 pub const MARGIN: Pixels = pt(MARGIN_PT);
 pub const GUTTER: Pixels = pt(GUTTER_PT);
@@ -35,6 +36,13 @@ pub const DISPLAY_GAP: Pixels = pt(DISPLAY_GAP_PT);
 pub const TRAY_GAP: Pixels = pt(TRAY_GAP_PT);
 pub const DISPLAY_MIN: Pixels = pt(DISPLAY_MIN_PT);
 pub const FADER: Pixels = pt(FADER_PT);
+pub const TILE_STRIP: Pixels = pt(STRIP_PT);
+const ROW_PT: f64 = if MOBILE { 44. } else { 32. };
+const CHIP_PT: f64 = if MOBILE { 60. } else { 49. };
+/// A room's row in the card of the selected group, and its button outside it, before either is
+/// stretched to fill the section.
+pub const GROUP_ROW: Pixels = pt(ROW_PT);
+pub const ROOM_CHIP: Pixels = pt(CHIP_PT);
 pub const BRACKET_ROW_GAP: Pixels = pt(BRACKET_ROW_PT);
 pub const BALANCE_PAD: Pixels = pt(BALANCE_PAD_PT);
 pub const CAPTION_BOX: Pixels = pt(CAPTION_PT);
@@ -79,7 +87,7 @@ pub fn metrics(window: Size<Pixels>) -> Metrics {
     let dw = w - 2. * MARGIN_PT;
     let rows = Rows {
         key: clamp((0.84 * col).round(), KEY_MIN, 60.),
-        tray: clamp((1.06 * col).round(), TRAY_MIN, 82.),
+        tray: nominal_tray(col),
     };
     let rows = rows.shrunk(DISPLAY_MIN_PT - (h - rows.chrome()), KeyShare::Half);
     let rows = rows.grown(h - rows.chrome() - display_max(dw));
@@ -90,6 +98,78 @@ pub fn metrics(window: Size<Pixels>) -> Metrics {
         key: pt(rows.key),
         tray: pt(rows.tray),
         display: pt(h - rows.chrome()),
+    }
+}
+
+fn nominal_tray(col: f64) -> f64 {
+    clamp((1.06 * col).round(), TRAY_MIN, 82.)
+}
+
+/// How many room tiles stand abreast: every room shows, in as few rows as three or four abreast
+/// allow, and as wide as that leaves them.
+#[must_use]
+pub const fn tile_columns(rooms: usize) -> usize {
+    match rooms {
+        0 => 3,
+        1..=4 => rooms,
+        _ if rooms.div_ceil(3) == rooms.div_ceil(4) => 3,
+        _ => 4,
+    }
+}
+
+#[must_use]
+pub const fn tile_rows(rooms: usize) -> usize {
+    match rooms {
+        0 => 1,
+        _ => rooms.div_ceil(tile_columns(rooms)),
+    }
+}
+
+/// The height the room tiles need, which goes by how many rooms there are and nothing else, so that
+/// selecting or grouping one never changes the window.
+///
+/// The tallest case is every room but one in the selected group, above the last one's button.
+fn room_section(col: f64, rooms: usize) -> f64 {
+    let floor = nominal_tray(col) + STRIP_PT;
+    if rooms < 3 {
+        return floor;
+    }
+    floor.max(count(rooms - 1) * ROW_PT + GUTTER_PT + CHIP_PT)
+}
+
+/// The height the rooms add to a window. It depends on the width alone, not on the height, so that
+/// the window grows by exactly what the tray does.
+#[must_use]
+pub fn tile_extra(width: Pixels, rooms: usize) -> Pixels {
+    let col = (f64::from(width) - 2. * MARGIN_PT - 3. * GUTTER_PT) / 4.;
+    pt(room_section(col, rooms) - nominal_tray(col))
+}
+
+/// `metrics` of a window grown by `tile_extra`: the tray holds every row of tiles, and the rest
+/// is as it would be without them.
+#[must_use]
+pub fn tiled_metrics(window: Size<Pixels>, rooms: usize) -> Metrics {
+    let below = size(
+        window.width,
+        window.height - tile_extra(window.width, rooms),
+    );
+    with_tiles(metrics(below), window, rooms)
+}
+
+/// `m`, with its one tray made into the rows of tiles, in `window`.
+#[must_use]
+pub fn with_tiles(m: Metrics, window: Size<Pixels>, rooms: usize) -> Metrics {
+    let tray = f64::from(m.tray) + f64::from(tile_extra(window.width, rooms));
+    let chrome = Rows {
+        key: f64::from(m.key),
+        tray,
+    }
+    .chrome();
+    Metrics {
+        window,
+        tray: pt(tray),
+        display: pt(f64::from(window.height) - chrome),
+        ..m
     }
 }
 
@@ -176,13 +256,6 @@ impl Metrics {
     pub fn transport_y(&self) -> Pixels {
         self.tray_y() + self.tray + TRAY_GAP
     }
-
-    #[must_use]
-    pub fn room_key_width(&self, rooms: usize) -> Pixels {
-        let n = rooms.max(1);
-        let w = (f64::from(self.dw) - count(n - 1) * GUTTER_PT) / count(n);
-        pt(if n > COLUMNS { w.max(TRAY_MIN) } else { w })
-    }
 }
 
 bitflags! {
@@ -218,11 +291,14 @@ const PAGE_TOP: f64 = 4.;
 const PAGE_BOTTOM: f64 = 14.;
 
 fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
-    let latches = if shape.contains(PageShape::HOME_THEATRE) {
-        BRACKET_ROW_PT + latch + gap + FADER_PT
+    // The latches sit under the home theatre's bracket, or where it would be, so that Loudness
+    // keeps its place from room to room.
+    let surround = if shape.contains(PageShape::HOME_THEATRE) {
+        gap + FADER_PT
     } else {
-        gap + latch
+        0.
     };
+    let latches = BRACKET_ROW_PT + latch + surround;
     let balance = if shape.contains(PageShape::BALANCE) {
         gap + BALANCE_PAD_PT + FADER_PT
     } else {
@@ -236,10 +312,10 @@ fn need_pt(shape: PageShape, gap: f64, latch: f64) -> f64 {
     FADER_PT + latches + balance + sub
 }
 
-/// One gap for the latches, whichever row they are in, and one for each row after them.
+/// The gaps that give way on a short window: one before each row that follows the latches.
 fn gap_count(shape: PageShape) -> f64 {
-    let optional = shape.intersection(PageShape::BALANCE | PageShape::SUB);
-    1. + f64::from(optional.bits().count_ones())
+    // Never none, as the shortfall is divided among them.
+    f64::from(shape.bits().count_ones().max(1))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -257,7 +333,7 @@ pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
     let anchor = if cfg!(target_os = "android") {
         Anchor::Bottom
     } else {
-        Anchor::Centre
+        Anchor::Top
     };
     position_page(m, shape, anchor)
 }
@@ -265,7 +341,8 @@ pub fn page_layout(m: &Metrics, shape: PageShape) -> PageLayout {
 /// Where a page sits in the room its display leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Anchor {
-    Centre,
+    /// Under the title, so that a control stays put from room to room.
+    Top,
     Bottom,
 }
 
@@ -292,7 +369,7 @@ fn position_page(m: &Metrics, shape: PageShape, anchor: Anchor) -> PageLayout {
     .shrunk(need - room, KeyShare::All);
     let display = f64::from(m.window.height) - rows.chrome();
     let offset = match anchor {
-        Anchor::Centre => (display - need) / 2.,
+        Anchor::Top => PAGE_TOP,
         Anchor::Bottom => display - need - PAGE_BOTTOM,
     };
     PageLayout {
@@ -651,13 +728,13 @@ mod tests {
     const PLAYBAR_AND_SUB: PageShape = PageShape::HOME_THEATRE.union(PageShape::SUB);
 
     #[rstest]
-    #[case::kitchen_min(fixture_shape(Fixture::SoundKitchen), (300., 420.), (14., 53., 107., 221., 57.))]
-    #[case::kitchen_default(fixture_shape(Fixture::SoundKitchen), (320., 470.), (14., 60., 114., 245., 68.))]
+    #[case::kitchen_min(fixture_shape(Fixture::SoundKitchen), (300., 420.), (14., 53., 115., 221., 57.))]
+    #[case::kitchen_default(fixture_shape(Fixture::SoundKitchen), (320., 470.), (14., 60., 122., 245., 68.))]
     #[case::living_room_min(fixture_shape(Fixture::Sound), (300., 420.), (14., 53., 169., 221., 57.))]
     #[case::living_room_default(fixture_shape(Fixture::Sound), (320., 470.), (14., 60., 176., 245., 68.))]
-    #[case::bedroom_min(fixture_shape(Fixture::SoundBedroom), (300., 420.), (10., 44., 200., 221., 57.))]
-    #[case::bedroom_default(fixture_shape(Fixture::SoundBedroom), (320., 470.), (10., 44., 200., 245., 68.))]
-    #[case::bedroom_max(fixture_shape(Fixture::SoundBedroom), (380., 600.), (14., 60., 228., 364., 68.))]
+    #[case::bedroom_min(fixture_shape(Fixture::SoundBedroom), (300., 420.), (6., 44., 204., 222., 56.))]
+    #[case::bedroom_default(fixture_shape(Fixture::SoundBedroom), (320., 470.), (10., 44., 212., 245., 68.))]
+    #[case::bedroom_max(fixture_shape(Fixture::SoundBedroom), (380., 600.), (14., 60., 236., 364., 68.))]
     #[case::playbar_and_sub_min(PLAYBAR_AND_SUB, (300., 420.), (8.5, 44., 203., 221., 57.))]
     #[case::playbar_and_sub_default(PLAYBAR_AND_SUB, (320., 470.), (10., 44., 206., 245., 68.))]
     fn page_matches_the_design_table(
@@ -702,12 +779,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::two_rooms(320., 2, 144.)]
-    #[case::four_rooms_are_columns(320., 4, 68.)]
-    #[case::four_rooms_at_minimum_stay_equal(300., 4, 63.)]
-    #[case::six_rooms_keep_64(300., 6, 64.)]
-    fn room_keys_share_the_width(#[case] width: f32, #[case] rooms: usize, #[case] w: f32) {
-        assert_eq!(metrics(window(width, 540.)).room_key_width(rooms), px(w));
+    #[case::one(1, 96.)]
+    #[case::three(3, 121.)]
+    #[case::six(6, 217.)]
+    fn rooms_need_the_same_height_however_they_are_grouped(
+        #[case] rooms: usize,
+        #[case] expected: f64,
+    ) {
+        assert!((room_section(68., rooms) - expected).abs() < 0.01);
     }
 
     #[rstest]
@@ -879,8 +958,8 @@ mod tests {
                 TITLE_STRIP + p.display - layout.page_y - layout.need,
             );
             prop_assert!(
-                above >= px(4.) && below >= px(14.) && (above - below).abs() < px(14.01),
-                "{w}x{h} {shape:?}: {above} above and {below} below the page is not centred"
+                (above - px(4.)).abs() < px(0.01) && below >= px(14.),
+                "{w}x{h} {shape:?}: {above} above and {below} below the page is not at the top"
             );
             prop_assert!(
                 layout.page_y + layout.need <= TITLE_STRIP + p.display,

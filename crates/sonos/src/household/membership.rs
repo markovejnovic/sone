@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::model::{MembershipChange, RoomId};
 
-pub const TIMEOUT: Duration = Duration::from_secs(3);
+pub const TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Default)]
 pub struct Membership {
@@ -109,12 +109,12 @@ mod tests {
     }
 
     #[rstest]
-    fn a_change_expires_after_three_seconds() {
+    fn a_change_expires_after_five_seconds() {
         let start = Instant::now();
         let mut membership = Membership::default();
         membership.start(room("K"), MembershipChange::Leaving, start);
         assert_eq!(
-            membership.expired(start + Duration::from_millis(2999)),
+            membership.expired(start + Duration::from_millis(4999)),
             Vec::new()
         );
         assert_eq!(

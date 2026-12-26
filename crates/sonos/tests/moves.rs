@@ -529,7 +529,7 @@ fn bulk_grouping_reports_what_the_topology_shows(
     } else {
         Command::GroupAll { to }
     });
-    let updates = run.collect(Duration::from_secs(4));
+    let updates = run.collect(Duration::from_secs(6));
     let seen: Vec<&Notice> = updates
         .iter()
         .filter_map(|update| match update {

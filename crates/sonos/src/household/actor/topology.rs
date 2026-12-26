@@ -130,21 +130,13 @@ impl Actor {
     }
 
     fn order_of(&self, topology: &Topology) -> Vec<RoomId> {
-        let coordinators: Vec<Option<RoomId>> = topology
-            .rooms
-            .iter()
-            .map(|room| self.coordinator_of(&room.id))
-            .collect();
         let placed: Vec<Placed<'_>> = topology
             .rooms
             .iter()
-            .zip(&coordinators)
-            .filter_map(|(room, coordinator)| {
-                Some(Placed {
-                    id: &room.id,
-                    name: &room.name,
-                    coordinator: coordinator.as_ref()?,
-                })
+            .filter(|room| self.coordinator_of(&room.id).is_some())
+            .map(|room| Placed {
+                id: &room.id,
+                name: &room.name,
             })
             .collect();
         tray_order(&placed)
