@@ -65,6 +65,8 @@ Otherwise, [build the APK](#build-from-source).
 
 Connect to the same network as your speakers. Open Sone and allow local
 network access if prompted. Select a room and drag the volume slider.
+To group rooms or set each one's volume, select the link button beside the
+equalizer.
 
 If no rooms appear, check that you're on your home Wi-Fi and select
 **Search Again**. Guest networks can block speaker discovery.

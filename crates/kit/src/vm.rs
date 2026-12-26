@@ -41,7 +41,47 @@ pub struct Vm {
     pub bracket: Option<Range<usize>>,
     pub current: Option<Current>,
     pub page: Page,
+    /// The sheet of rooms, while it is up.
+    pub rooms: Option<RoomsSheet>,
     pub flashes: Vec<Flash>,
+}
+
+/// Which rooms play together, and how loud each is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomsSheet {
+    /// Every room, by name, so that none moves as it joins or leaves.
+    pub rooms: Vec<SheetRoom>,
+    /// The group's volume, absent for a room on its own.
+    pub group: Option<SheetGroup>,
+    pub message: Option<SharedString>,
+    pub can_group_all: bool,
+    pub can_ungroup_all: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetRoom {
+    pub room: RoomKey,
+    pub name: SharedString,
+    pub art: Art,
+    pub picture: PictureState,
+    pub member: Member,
+    /// The room's tick does nothing: it is the only room of its group, or it cannot be moved.
+    pub locked: bool,
+    /// The speakers have yet to show the change asked of them.
+    pub pending: bool,
+}
+
+/// Whether a room is in the group the sheet is about.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Member {
+    In { volume: Option<Volume>, muted: bool },
+    Out { note: SharedString },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SheetGroup {
+    pub volume: Option<Volume>,
+    pub muted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -240,6 +280,14 @@ pub enum Intent {
     /// The room this far into the tray, from `0`.
     RoomAt(usize),
     TogglePage(Page),
+    ToggleRooms,
+    /// Adds the room to the selected room's group, or takes it out.
+    ToggleMember(RoomKey),
+    GroupAll,
+    UngroupAll,
+    /// One room's own volume, grouped or not.
+    RoomVolume(RoomKey, Gesture<Volume>),
+    ToggleRoomMute(RoomKey),
     Back,
     PlayPause,
     Previous,

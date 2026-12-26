@@ -568,6 +568,8 @@ pub struct TitleRow {
     pub header: Bounds<Pixels>,
     pub header_wide: Bounds<Pixels>,
     pub equalizer: Bounds<Pixels>,
+    /// The key for the sheet of rooms, beside the equalizer.
+    pub rooms: Bounds<Pixels>,
 }
 
 #[must_use]
@@ -575,15 +577,14 @@ pub fn title_row(width: Pixels, buttons: TitleButtons) -> TitleRow {
     let name_x = buttons.name_x();
     let glyph_right = f64::from(width) - LIGHTS_X + EQ_INK_INSET;
     let top = ROW_MID - HEADER_H / 2.;
+    let equalizer_x = glyph_right + EQ_PAD - EQ_W;
+    let rooms_x = equalizer_x - EQ_W;
+    let key = |x| bounds_at(x, ROW_MID - EQ_H / 2., EQ_W, EQ_H);
     TitleRow {
-        header: bounds_at(
-            name_x,
-            top,
-            glyph_right - EQ_GLYPH - EQ_GAP - name_x,
-            HEADER_H,
-        ),
+        header: bounds_at(name_x, top, rooms_x - EQ_PAD - name_x, HEADER_H),
         header_wide: bounds_at(name_x, top, glyph_right - name_x, HEADER_H),
-        equalizer: bounds_at(glyph_right + EQ_PAD - EQ_W, ROW_MID - EQ_H / 2., EQ_W, EQ_H),
+        equalizer: key(equalizer_x),
+        rooms: key(rooms_x),
     }
 }
 
@@ -851,7 +852,8 @@ mod tests {
             let row = title_row(width, buttons);
             let glyph_left = row.equalizer.left() + (row.equalizer.size.width - EQUALIZER_GLYPH) / 2.;
             prop_assert!(row.header.left() >= clear_of, "the name runs into the {buttons:?} buttons");
-            prop_assert!(row.header.right() + px(6.) <= row.equalizer.left());
+            prop_assert!(row.header.right() + px(6.) <= row.rooms.left() + px(0.01));
+            prop_assert!(row.rooms.right() <= row.equalizer.left() + px(0.01));
             prop_assert!(row.header.size.width >= px(140.), "{w}: header {}", row.header.size.width);
             let ink_right = glyph_left + EQUALIZER_GLYPH - EQUALIZER_GLYPH / 24.;
             prop_assert!((ink_right - (width - px(14.))).abs() < px(0.01));

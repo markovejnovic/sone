@@ -63,6 +63,12 @@ impl<'a> Here<'a> {
         self.size() > 1
     }
 
+    /// Whether `room` plays with this one, or is this one.
+    #[must_use]
+    pub fn holds(&self, room: &RoomId) -> bool {
+        self.room.id == *room || self.group.is_some_and(|group| group.members.contains(room))
+    }
+
     #[must_use]
     pub fn id(&self) -> RoomId {
         self.room.id.clone()

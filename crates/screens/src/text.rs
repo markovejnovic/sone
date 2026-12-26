@@ -26,6 +26,9 @@ pub const fn caption(readout: &VolumeReadout) -> Option<&'static str> {
     }
 }
 
+/// How much of a room's name outlasts what stands beside it.
+pub const NAME_KEEPS: f32 = 96.;
+
 pub fn flags_that_fit(
     available: f32,
     name: f32,
@@ -33,7 +36,6 @@ pub fn flags_that_fit(
     status: f32,
     flags: &[f32],
 ) -> usize {
-    const NAME_KEEPS: f32 = 96.;
     const AFTER_NAME: f32 = 8.;
     const BETWEEN: f32 = 7.;
     let room = available - name.min(NAME_KEEPS) - members - AFTER_NAME - status

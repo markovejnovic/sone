@@ -35,6 +35,8 @@ pub enum Scene {
     BSound,
     OfflineSound,
     KitchenTrack,
+    /// The sheet of rooms, over two rooms playing together.
+    Rooms,
 }
 
 #[cfg(any(test, feature = "shot"))]
@@ -50,9 +52,11 @@ impl Scene {
             Self::BSound => (household_b(), LIVING_ROOM_B, Page::Sound),
             Self::OfflineSound => (kitchen_offline(), KITCHEN, Page::Sound),
             Self::KitchenTrack => (kitchen_track(), KITCHEN, Page::Keypad),
+            Self::Rooms => (grouped(), LIVING_ROOM, Page::Keypad),
         };
         let ui = UiState {
             page,
+            rooms: self == Self::Rooms,
             ..ui(room, &at)
         };
         present(&state, &Overlay::default(), &ui, &at)
@@ -170,7 +174,7 @@ pub fn household() -> HouseholdState {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "shot"))]
 #[must_use]
 pub fn grouped() -> HouseholdState {
     let mut state = household();

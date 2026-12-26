@@ -12,7 +12,7 @@ use sone_kit::{
     theme::Theme,
     vm::Gesture,
 };
-use sone_units::{Level, Ranged, Tone};
+use sone_units::{Level, Ranged, Tone, Volume};
 
 use crate::{
     flash,
@@ -54,12 +54,13 @@ enum Scale {
     Tone,
     Level,
     Balance,
+    Volume,
 }
 
 impl Scale {
     const fn ticks(self) -> u16 {
         match self {
-            Self::Tone | Self::Balance => 11,
+            Self::Tone | Self::Balance | Self::Volume => 11,
             Self::Level => 7,
         }
     }
@@ -67,6 +68,7 @@ impl Scale {
     fn text(self, value: i16) -> SharedString {
         let size = value.unsigned_abs();
         match (self, value) {
+            (Self::Volume, _) => size.to_string().into(),
             (Self::Tone | Self::Level, 1..) => format!("+{size}").into(),
             (Self::Tone | Self::Level, ..=-1) => format!("\u{2212}{size}").into(),
             (Self::Tone | Self::Level, 0) => "0".into(),
@@ -88,6 +90,7 @@ pub struct Fader<T: Ranged> {
     value: T,
     label: Option<SharedString>,
     disabled: bool,
+    scrolls: bool,
     flash: Option<Instant>,
     tooltip: Option<SharedString>,
     #[debug(skip)]
@@ -109,6 +112,13 @@ impl Fader<Tone> {
     }
 }
 
+impl Fader<Volume> {
+    #[must_use]
+    pub fn volume(id: impl Into<ElementId>, width: Pixels, value: Volume) -> Self {
+        Self::new(id, Scale::Volume, width, value)
+    }
+}
+
 impl Fader<Level> {
     #[must_use]
     pub fn level(id: impl Into<ElementId>, width: Pixels, value: Level) -> Self {
@@ -125,6 +135,7 @@ impl<T: Ranged> Fader<T> {
             value,
             label: None,
             disabled: false,
+            scrolls: true,
             flash: None,
             tooltip: None,
             on_change: None,
@@ -141,6 +152,13 @@ impl<T: Ranged> Fader<T> {
     #[must_use]
     pub const fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Leaves the scroll wheel to a list the fader sits in.
+    #[must_use]
+    pub const fn leave_scroll(mut self) -> Self {
+        self.scrolls = false;
         self
     }
 
@@ -345,7 +363,7 @@ impl<T: Ranged> RenderOnce for Fader<T> {
                 let feel = feel.clone();
                 move |_: &IncreaseMore, window, cx| feel.step(Stride::Five.steps(), window, cx)
             })
-            .child(pointer(feel, self.value.fraction()))
+            .child(pointer(feel, self.value.fraction(), self.scrolls))
     }
 }
 
@@ -498,7 +516,7 @@ impl Knob {
     }
 }
 
-fn pointer<T: Ranged>(feel: Feel<T>, fraction: f32) -> impl IntoElement {
+fn pointer<T: Ranged>(feel: Feel<T>, fraction: f32, scrolls: bool) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds: Bounds<Pixels>, hitbox, window, _| {
@@ -541,7 +559,7 @@ fn pointer<T: Ranged>(feel: Feel<T>, fraction: f32) -> impl IntoElement {
                 }
             });
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                if phase.bubble() && hitbox.is_hovered(window) {
+                if scrolls && phase.bubble() && hitbox.is_hovered(window) {
                     feel.scroll(event, window, cx);
                 }
             });

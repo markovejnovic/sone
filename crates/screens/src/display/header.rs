@@ -33,7 +33,14 @@ pub struct Header<'a> {
 }
 
 impl Header<'_> {
-    pub fn draw(&self, bounds: Bounds<Pixels>, theme: &Theme, window: &Window) -> Div {
+    /// Draws the row, with the name in whatever `wrap` makes of it.
+    pub fn draw(
+        &self,
+        bounds: Bounds<Pixels>,
+        theme: &Theme,
+        window: &Window,
+        wrap: impl FnOnce(Div) -> AnyElement,
+    ) -> Div {
         let status = self.status.as_ref().map_or(px(0.), |status| {
             px(GAP_BETWEEN_FLAGS) + text::caps_width(status.word, Caps::Flag, window).ceil()
         });
@@ -62,18 +69,15 @@ impl Header<'_> {
             .flex()
             .items_center()
             .gap(px(GAP_AFTER_NAME))
-            .child(
-                name(
-                    &self.name,
-                    self.others.as_ref(),
-                    name_w,
-                    self.size,
-                    self.line_height,
-                    theme,
-                    window,
-                )
-                .flex_1(),
-            )
+            .child(div().flex_1().min_w(px(0.)).flex().child(wrap(name(
+                &self.name,
+                self.others.as_ref(),
+                name_w,
+                self.size,
+                self.line_height,
+                theme,
+                window,
+            ))))
             .child(
                 div()
                     .flex_none()

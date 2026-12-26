@@ -3,6 +3,7 @@ mod display;
 mod frame;
 mod keypad;
 mod pages;
+mod sheet;
 mod text;
 mod title;
 mod tray;
@@ -65,9 +66,11 @@ impl Screen {
             .as_ref()
             .filter(|_| vm.phase == Phase::Ready && at.page.is_none())
             .map(|current| display::current_picture(at.metrics.dw, at.display, current));
+        let sheet = vm.rooms.as_ref().map(sheet::pictures);
         for picture in display
             .into_iter()
             .chain(tray::pictures(&at.metrics, &vm.tray))
+            .chain(sheet.into_iter().flatten())
         {
             picture.prepare(window, cx);
         }
@@ -92,13 +95,18 @@ impl RenderOnce for Screen {
             title::strip(&frame).into_any_element(),
             display::display(&frame, window).into_any_element(),
         ];
-        children.extend(tray::tray(&frame, window, cx));
-        children.extend(keypad::transport_row(&frame, at.transport_y));
-        if let (Some(open), Some(current)) = (at.page, frame.current()) {
-            children.push(pages::page(&frame, current, open.page, &open.layout, fade));
-        }
-        if let (Some(layout), Some(current)) = (at.inline_sound, frame.current()) {
-            children.push(pages::page(&frame, current, Page::Sound, &layout, 1.));
+        // The sheet of rooms covers everything under the title strip.
+        if let Some(rooms) = &self.vm.rooms {
+            children.push(sheet::sheet(&frame, rooms, window, cx));
+        } else {
+            children.extend(tray::tray(&frame, window, cx));
+            children.extend(keypad::transport_row(&frame, at.transport_y));
+            if let (Some(open), Some(current)) = (at.page, frame.current()) {
+                children.push(pages::page(&frame, current, open.page, &open.layout, fade));
+            }
+            if let (Some(layout), Some(current)) = (at.inline_sound, frame.current()) {
+                children.push(pages::page(&frame, current, Page::Sound, &layout, 1.));
+            }
         }
         let entry = frame
             .current()
@@ -134,7 +142,7 @@ impl RenderOnce for Screen {
             });
         #[cfg(target_os = "android")]
         let root = {
-            let at_home = !entry && at.page.is_none();
+            let at_home = !entry && at.page.is_none() && self.vm.rooms.is_none();
             let emit = emit.clone();
             root.on_back_gesture(move |event, window, cx| {
                 if event.phase == gpui::BackGesturePhase::Committed {
@@ -208,6 +216,7 @@ fn intents(root: gpui::Div, emit: &Emit) -> gpui::Div {
     let root = on::<bindings::PreviousRoom>(root, emit);
     let root = on::<bindings::NextRoom>(root, emit);
     let root = on::<bindings::ToggleSoundPage>(root, emit);
+    let root = on::<bindings::ToggleRooms>(root, emit);
     let root = on::<bindings::Back>(root, emit);
     let root = on::<bindings::DeleteDigit>(root, emit);
     let root = on::<bindings::TypeDigit>(root, emit);

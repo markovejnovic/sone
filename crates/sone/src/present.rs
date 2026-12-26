@@ -6,12 +6,13 @@ use std::{
 use gpui::SharedString;
 use jiff::{Timestamp, tz::TimeZone};
 use sone_kit::vm::{
-    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
-    Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Member, Page, Phase,
+    PictureState, Plate, RoomKey, RoomsSheet, SheetGroup, SheetRoom, SoundPage, SourceTag,
+    TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 use sone_sonos::{
-    Actions, ControlKey, Events, HouseholdState, Makeup, Model, Overlay, PlayPause, Reach, Room,
-    RoomId, Shown, Source, Transport, TvInput,
+    Actions, ControlKey, Events, HouseholdState, Makeup, MembershipChange, Model, Overlay,
+    PlayPause, Reach, Room, RoomId, Shown, Source, Transport, TvInput,
 };
 use sone_units::{Tone, Volume};
 
@@ -63,6 +64,10 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
         bracket: here.as_ref().and_then(|here| bracket(state, here.room)),
         current: here.as_ref().map(|here| current(&view, here, ui, now)),
         page,
+        rooms: here
+            .as_ref()
+            .filter(|_| ui.rooms)
+            .map(|here| rooms_sheet(&view, here, ui)),
         flashes: ui.flashes.clone(),
     }
 }
@@ -125,6 +130,87 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
         picture,
         selected: selected.is_some_and(|selected| selected.id == room.id),
     }
+}
+
+fn rooms_sheet(view: &View, here: &Here, ui: &UiState) -> RoomsSheet {
+    let mut rooms: Vec<&Room> = view.state.rooms.iter().collect();
+    rooms.sort_by_cached_key(|room| (room.name.to_lowercase(), room.id.clone()));
+    RoomsSheet {
+        rooms: rooms
+            .into_iter()
+            .map(|room| sheet_room(view, here, room))
+            .collect(),
+        group: here.grouped().then(|| SheetGroup {
+            volume: shown_volume(view, here),
+            muted: shown_mute(view, here),
+        }),
+        message: ui.message(view.now).cloned(),
+        can_group_all: !here.offline() && view.state.rooms.iter().any(|room| !here.holds(&room.id)),
+        can_ungroup_all: view
+            .state
+            .groups
+            .iter()
+            .any(|group| group.members.len() > 1),
+    }
+}
+
+fn sheet_room(view: &View, here: &Here, room: &Room) -> SheetRoom {
+    let change = view.state.membership.get(&room.id);
+    // A change on its way shows as done.
+    let member = match change {
+        Some(MembershipChange::Joining { to }) => here.holds(to),
+        Some(MembershipChange::Leaving) => room.id == here.room.id,
+        None => here.holds(&room.id),
+    };
+    let rendering = room.rendering.as_ref();
+    let volume = rendering.map(|r| view.shown(&ControlKey::Volume(room.id.clone()), r.volume));
+    let muted = rendering.is_some_and(|r| view.shown(&ControlKey::Mute(room.id.clone()), r.mute));
+    SheetRoom {
+        room: room_key(&room.id),
+        name: room.name.clone().into(),
+        art: art(&room.makeup),
+        picture: if is_offline(room) {
+            PictureState::Offline
+        } else if !plays(view.state, &room.id) {
+            PictureState::Paused
+        } else if muted {
+            PictureState::Muted
+        } else {
+            PictureState::Playing {
+                volume: volume.unwrap_or(Volume::ZERO),
+            }
+        },
+        member: if member {
+            Member::In {
+                volume: volume.filter(|_| !is_offline(room)),
+                muted,
+            }
+        } else {
+            Member::Out {
+                note: note(view.state, room),
+            }
+        },
+        locked: is_offline(room) || here.offline() || (!here.grouped() && room.id == here.room.id),
+        pending: change.is_some(),
+    }
+}
+
+/// What a room outside the group is doing.
+fn note(state: &HouseholdState, room: &Room) -> SharedString {
+    if is_offline(room) {
+        return SharedString::new_static("Not responding");
+    }
+    let Some(transport) = state
+        .group_of(&room.id)
+        .and_then(|group| group.transport.as_ref())
+        .filter(|transport| transport.is_playing())
+    else {
+        return SharedString::new_static("Paused");
+    };
+    transport.track.as_ref().map_or_else(
+        || SharedString::new_static("Playing"),
+        |track| track.title.clone().into(),
+    )
 }
 
 fn bracket(state: &HouseholdState, room: &Room) -> Option<Range<usize>> {
@@ -753,5 +839,74 @@ pub mod tests {
         if !ready {
             assert_eq!(vm.page, Page::Keypad);
         }
+    }
+
+    fn sheet(state: &HouseholdState, selected: &str) -> RoomsSheet {
+        let at = now();
+        let mut ui = ui(selected, &at);
+        ui.rooms = true;
+        present(state, &Overlay::default(), &ui, &at).rooms.unwrap()
+    }
+
+    /// Each row's name, whether it is ticked, and whether the tick is locked.
+    fn ticks(sheet: &RoomsSheet) -> Vec<(&str, bool, bool)> {
+        sheet
+            .rooms
+            .iter()
+            .map(|row| {
+                let ticked = matches!(row.member, Member::In { .. });
+                (row.name.as_ref(), ticked, row.locked)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn sheet_lists_every_room_by_name_and_ticks_the_group() {
+        let sheet = sheet(&grouped(), LIVING_ROOM);
+        assert_eq!(
+            ticks(&sheet),
+            [
+                ("Bedroom", false, false),
+                ("Kitchen", true, false),
+                ("Living Room", true, false),
+            ]
+        );
+        assert!(sheet.group.is_some());
+        assert!(sheet.can_group_all && sheet.can_ungroup_all);
+    }
+
+    #[test]
+    fn a_room_alone_cannot_untick_itself_and_has_no_group_volume() {
+        let sheet = sheet(&household(), KITCHEN);
+        assert_eq!(
+            ticks(&sheet),
+            [
+                ("Bedroom", false, false),
+                ("Kitchen", true, true),
+                ("Living Room", false, false),
+            ]
+        );
+        assert_eq!(sheet.group, None);
+        assert!(!sheet.can_ungroup_all);
+    }
+
+    #[rstest]
+    #[case::joining(MembershipChange::Joining { to: id(LIVING_ROOM) }, BEDROOM, true)]
+    #[case::leaving(MembershipChange::Leaving, KITCHEN, false)]
+    fn a_change_on_its_way_shows_as_done(
+        #[case] change: MembershipChange,
+        #[case] room: &str,
+        #[case] ticked: bool,
+    ) {
+        let mut state = grouped();
+        state.membership.insert(id(room), change);
+        let sheet = sheet(&state, LIVING_ROOM);
+        let row = sheet
+            .rooms
+            .iter()
+            .find(|row| row.room == room_key(&id(room)))
+            .unwrap();
+        assert_eq!(matches!(row.member, Member::In { .. }), ticked);
+        assert!(row.pending);
     }
 }

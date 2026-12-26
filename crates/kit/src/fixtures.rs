@@ -152,6 +152,7 @@ fn ready(selected: Selected, current: Current, page: Page) -> Vm {
         bracket: None,
         current: Some(current),
         page,
+        rooms: None,
         flashes: Vec::new(),
     }
 }
@@ -164,6 +165,7 @@ const fn searching(phase: Phase) -> Vm {
         bracket: None,
         current: None,
         page: Page::Keypad,
+        rooms: None,
         flashes: Vec::new(),
     }
 }
