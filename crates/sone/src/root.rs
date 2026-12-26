@@ -27,6 +27,8 @@ use crate::{
 pub struct Root {
     focus: FocusHandle,
     content: Content,
+    #[cfg(target_os = "ios")]
+    demo: Option<Box<crate::demo::Demo>>,
     timing: Timing,
     drawn: bool,
     quit: Option<Task<()>>,
@@ -75,6 +77,8 @@ impl Root {
         Self {
             focus,
             content,
+            #[cfg(target_os = "ios")]
+            demo: None,
             timing,
             drawn: false,
             quit: None,
@@ -145,19 +149,98 @@ impl Root {
 
 impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let vm = match &self.content {
+        let live_vm = || match &self.content {
             Content::Fixture(vm) => vm.as_ref().clone(),
             Content::Live(live) => present(&live.state, &live.overlay, &live.ui, &live.now()),
         };
+        #[cfg(not(target_os = "ios"))]
+        let vm = live_vm();
+        #[cfg(target_os = "ios")]
+        let vm = self
+            .demo
+            .as_deref()
+            .map_or_else(live_vm, crate::demo::Demo::vm);
+        #[cfg(target_os = "ios")]
+        let (preview, footer) = (self.demo.is_some(), self.footer(vm.phase, window, cx));
         self.first_frame(window, cx);
         self.settle = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(SETTLE).await;
             memory::return_free_memory();
         }));
         let root = cx.entity();
-        Screen::new(vm, self.focus.clone(), move |intent, _window, cx| {
-            root.update(cx, |root, cx| root.intent(intent, cx));
-        })
+        let screen = Screen::new(vm, self.focus.clone(), move |intent, _window, cx| {
+            root.update(cx, |root, cx| {
+                #[cfg(target_os = "ios")]
+                {
+                    // A gesture queued just before leaving the demo must never reach a speaker.
+                    if preview != root.demo.is_some() {
+                        return;
+                    }
+                    if let Some(demo) = &mut root.demo {
+                        demo.input(intent);
+                        cx.notify();
+                        return;
+                    }
+                }
+                root.intent(intent, cx);
+            });
+        });
+        #[cfg(target_os = "ios")]
+        {
+            use gpui::{ParentElement as _, Styled as _, div};
+            div().relative().size_full().child(screen).child(footer)
+        }
+        #[cfg(not(target_os = "ios"))]
+        screen
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl Root {
+    fn footer(&self, phase: sone_kit::vm::Phase, window: &Window, cx: &Context<Self>) -> gpui::Div {
+        use gpui::{
+            InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
+            Styled as _, div, px,
+        };
+        use sone_kit::theme::Theme;
+
+        let theme = *cx.global::<Theme>();
+        let item = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .flex()
+                .h_full()
+                .items_center()
+                .px(px(16.))
+                .text_size(px(14.))
+                .text_color(theme.ink_2)
+                .active(|style| style.text_color(theme.ink))
+                .child(label)
+        };
+        let mut row = div()
+            .absolute()
+            .bottom(window.insets().effective().bottom)
+            .w_full()
+            .h(sone_screens::FOOTER_HEIGHT)
+            .flex()
+            .justify_center()
+            .items_center();
+        let preview = self.demo.is_some();
+        if preview || phase == sone_kit::vm::Phase::NoneFound {
+            let label = if preview { "Exit Demo" } else { "Try Demo" };
+            let root = cx.entity();
+            row = row.child(item("toggle-demo", label).text_color(theme.ink).on_click(
+                move |_, _, cx| {
+                    root.update(cx, |root, cx| {
+                        root.demo = (!preview).then(|| Box::new(crate::demo::Demo::new()));
+                        cx.notify();
+                    });
+                },
+            ));
+        }
+        row.child(item("privacy", "Privacy Policy").on_click(|_, _, cx| {
+            cx.open_url("https://github.com/markovejnovic/sone/blob/main/PRIVACY.md");
+        }))
     }
 }
 

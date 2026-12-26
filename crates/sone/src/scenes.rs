@@ -1,27 +1,32 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    time::{Duration, Instant, SystemTime},
+use std::collections::{BTreeMap, BTreeSet};
+#[cfg(any(test, feature = "shot"))]
+use {
+    crate::present::present,
+    jiff::tz::TimeZone,
+    sone_kit::vm::{Page, Vm},
+    sone_sonos::{Overlay, Track},
+    std::time::{Duration, Instant, SystemTime},
+    strum::{EnumString, VariantNames},
 };
 
-use jiff::tz::TimeZone;
-use sone_kit::vm::{Page, Vm};
 use sone_sonos::{
-    Actions, Events, Group, GroupId, HomeTheatre, HouseholdState, Level, Makeup, Model, Overlay,
-    Phase, PlayMode, PlayerId, Reach, Rendering, Room, RoomId, Source, SubSettings, Surrounds,
-    Tone, Track, Transport, TransportState, TvInput, ValidModes, Volume,
+    Actions, Events, Group, GroupId, HomeTheatre, HouseholdState, Level, Makeup, Model, Phase,
+    PlayMode, PlayerId, Reach, Rendering, Room, RoomId, Source, SubSettings, Surrounds, Tone,
+    Transport, TransportState, TvInput, ValidModes, Volume,
 };
-use strum::{EnumString, VariantNames};
 
 use crate::{
-    present::{Now, present},
+    present::Now,
     ui_state::{BLANK_FOR, UiState},
 };
 
 pub const LIVING_ROOM: &str = "RINCON_LIVINGROOM01400";
 pub const KITCHEN: &str = "RINCON_KITCHEN01400";
 pub const BEDROOM: &str = "RINCON_BEDROOM01400";
+#[cfg(any(test, feature = "shot"))]
 pub const LIVING_ROOM_B: &str = "RINCON_B0LIVINGROOM01400";
 
+#[cfg(any(test, feature = "shot"))]
 /// A household a screenshot can start from, by the name `SONE_STATE` takes.
 #[derive(Clone, Copy, Debug, EnumString, PartialEq, Eq, VariantNames)]
 #[strum(serialize_all = "camelCase")]
@@ -32,6 +37,7 @@ pub enum Scene {
     KitchenTrack,
 }
 
+#[cfg(any(test, feature = "shot"))]
 impl Scene {
     #[must_use]
     pub fn vm(self) -> Vm {
@@ -53,6 +59,7 @@ impl Scene {
     }
 }
 
+#[cfg(any(test, feature = "shot"))]
 fn kitchen_offline() -> HouseholdState {
     let mut state = household();
     if let Some(kitchen) = state.rooms.iter_mut().find(|room| room.id == id(KITCHEN)) {
@@ -182,6 +189,7 @@ pub fn grouped() -> HouseholdState {
     state
 }
 
+#[cfg(any(test, feature = "shot"))]
 fn kitchen_track() -> HouseholdState {
     let mut state = household();
     let transport = state
@@ -199,6 +207,7 @@ fn kitchen_track() -> HouseholdState {
     state
 }
 
+#[cfg(any(test, feature = "shot"))]
 #[must_use]
 pub fn household_b() -> HouseholdState {
     let pair = Makeup {

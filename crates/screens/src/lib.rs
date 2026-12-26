@@ -30,6 +30,9 @@ use crate::{
 
 const PAGE_FADE: Duration = Duration::from_millis(120);
 
+#[cfg(target_os = "ios")]
+pub const FOOTER_HEIGHT: Pixels = gpui::px(44.);
+
 #[derive(derive_more::Debug, IntoElement)]
 pub struct Screen {
     vm: Vm,
@@ -155,6 +158,8 @@ impl RenderOnce for Screen {
 fn content(window: &Window) -> Bounds<Pixels> {
     let inset = window.insets().effective();
     let viewport = window.viewport_size();
+    #[cfg(target_os = "ios")]
+    let viewport = size(viewport.width, viewport.height - FOOTER_HEIGHT);
     let room = size(
         viewport.width - inset.left - inset.right,
         viewport.height - inset.top - inset.bottom,
