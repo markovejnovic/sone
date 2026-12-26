@@ -21,6 +21,8 @@ use crate::{
 };
 
 const RELEASE: Duration = Duration::from_millis(90);
+/// Between a glyph and the legend beside it.
+pub const LEGEND_GAP: Pixels = px(7.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -307,7 +309,7 @@ impl Key {
                 Some(if self.stacked {
                     row.flex_col().gap(px(5.))
                 } else {
-                    row.flex_row().gap(px(7.))
+                    row.flex_row().gap(LEGEND_GAP)
                 })
             }
         }

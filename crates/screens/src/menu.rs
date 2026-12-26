@@ -14,7 +14,7 @@ use sone_kit::{
 };
 use sone_ui::{
     icon::Icon,
-    key::{Key, Kind},
+    key::{Key, Kind, LEGEND_GAP},
     shadow,
 };
 
@@ -22,6 +22,7 @@ use crate::frame::{Emit, place};
 
 const WIDTH: Pixels = px(184.);
 const ROW: Pixels = px(36.);
+const SECONDARY_ROW: Pixels = px(28.);
 const CHECKBOX: Pixels = px(16.);
 /// Where a secondary row starts.
 const INSET: Pixels = px(10.);
@@ -95,17 +96,24 @@ pub fn power(
         .border_color(theme.key_edge)
         .shadow(vec![shadow::outer(0., 4., 12., theme.key_shadow_2)])
         .occlude()
-        .child(status_icon_row(open, cx))
         .child(
-            row(
-                "search-again",
-                SECONDARY,
-                "Search Again",
-                open,
-                emit.press(Intent::SearchAgain),
-            )
-            .justify_start()
-            .px(INSET),
+            div()
+                .flex()
+                .flex_col()
+                .child(status_icon_row(open, cx))
+                .child(
+                    row(
+                        "search-again",
+                        SECONDARY,
+                        "Search Again",
+                        open,
+                        emit.press(Intent::SearchAgain),
+                    )
+                    .h(SECONDARY_ROW)
+                    .justify_start()
+                    // Past the checkbox, so that the two legends line up.
+                    .pl(INSET + CHECKBOX + LEGEND_GAP),
+                ),
         )
         .child(row(
             "quit",
@@ -130,6 +138,7 @@ fn status_icon_row(open: &Open, cx: &App) -> Key {
     row("status-icon", SECONDARY, label, open, toggle)
         .icon(icon)
         .icon_size(CHECKBOX)
+        .h(SECONDARY_ROW)
         .justify_start()
         .px(INSET)
 }
