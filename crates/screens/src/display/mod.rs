@@ -387,7 +387,11 @@ pub fn name(
     let others_w = others.as_ref().map_or(px(0.), |others| {
         text::prose_width(&[(others, FontWeight::MEDIUM)], size, window).ceil()
     });
-    let room = text::fit(room, width - others_w, size, FontWeight::SEMIBOLD, window);
+    // The room's name comes first: what it is grouped with gets whatever is left.
+    let kept =
+        text::prose_width(&[(room, FontWeight::SEMIBOLD)], size, window).min(px(text::NAME_KEEPS));
+    let room_w = (width - others_w).max(kept);
+    let room = text::fit(room, room_w, size, FontWeight::SEMIBOLD, window);
     div()
         .flex()
         .min_w(px(0.))
@@ -396,15 +400,15 @@ pub fn name(
         .line_height(line_height)
         .child(
             div()
-                .min_w(px(0.))
-                .truncate()
+                .flex_none()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.ink)
                 .child(room),
         )
         .children(others.map(|others| {
             div()
-                .flex_none()
+                .min_w(px(0.))
+                .truncate()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.ink_2)
                 .child(others)

@@ -2,6 +2,7 @@ mod bindings;
 mod display;
 mod frame;
 mod keypad;
+mod menu;
 mod pages;
 mod text;
 mod title;
@@ -14,8 +15,9 @@ use gpui::{
     Pixels, RenderOnce, Styled as _, Subscription, Window, div, point, size,
 };
 use sone_kit::{
-    layout::{MOBILE, TitleButtons, metrics},
+    layout::{MOBILE, TitleButtons, metrics, title_row},
     shell::MAX_SIZE,
+    status_icon,
     theme::Theme,
     vm::{Intent, Page, Phase, Vm},
 };
@@ -86,7 +88,12 @@ impl RenderOnce for Screen {
             theme,
             at,
             emit: emit.clone(),
-            buttons: title::buttons(window),
+            // By a status icon the window has no title buttons to clear.
+            buttons: if status_icon::is_on(cx) {
+                TitleButtons::Outside
+            } else {
+                title::buttons(window)
+            },
         };
         let mut children: Vec<AnyElement> = vec![
             title::strip(&frame).into_any_element(),
@@ -110,6 +117,10 @@ impl RenderOnce for Screen {
                 Some(title::edges(window.viewport_size()))
             }
         };
+        let menu = menu::open_state(window, cx);
+        if let Some(at) = title_row(frame.metrics().window.width, frame.buttons).power {
+            children.extend(menu::power(&menu, at, &theme, &emit, window, cx));
+        }
         keep_focus(&self.focus, window, cx);
         let root = div()
             .track_focus(&self.focus)
@@ -119,9 +130,16 @@ impl RenderOnce for Screen {
             .overflow_hidden()
             .font_family(text::FAMILY)
             .bg(gradient(theme.shell_top, theme.shell_bot))
+            // Escape puts the menu away before it means anything to the player.
+            .capture_action(move |_: &bindings::Back, _, cx| {
+                if *menu.read(cx) {
+                    menu::close(&menu, cx);
+                    cx.stop_propagation();
+                }
+            })
             .on_action(|_: &bindings::FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &bindings::FocusPrevious, window, cx| window.focus_prev(cx))
-            .on_action(|_: &bindings::CloseWindow, window, _| window.remove_window())
+            .on_action(|_: &bindings::CloseWindow, window, cx| status_icon::close(window, cx))
             .on_action({
                 let emit = emit.clone();
                 move |_: &bindings::CommitEntry, window, cx| {

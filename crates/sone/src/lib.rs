@@ -14,7 +14,7 @@ mod ui_state;
 use std::time::Instant;
 
 use gpui::{App, AppContext as _, KeyBinding, Menu, MenuItem, PromptLevel, actions};
-use sone_kit::{APP_NAME, secondary, shell};
+use sone_kit::{APP_NAME, secondary, shell, status_icon};
 use sone_screens::{Quit, SearchAgain};
 use sone_sonos::{Config, Household};
 
@@ -52,7 +52,10 @@ pub fn run() -> anyhow::Result<()> {
             }))
         }
     };
-    gpui_platform::application().run(move |cx: &mut App| {
+    let app = gpui_platform::application();
+    // Asked only while no window is on screen. A hidden one returns with activation instead.
+    app.on_reopen(status_icon::reopen);
+    app.run(move |cx: &mut App| {
         #[cfg(target_os = "ios")]
         gpui_platform_ios::ios::set_status_bar_style(
             gpui_platform_ios::StatusBarContentStyle::Light,

@@ -32,8 +32,8 @@ lru = { version = "0.19.2", default-features = false }
 mdns-sd = { version = "0.23.1", default-features = false }
 nutype = "0.8.1"
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSButton", "NSControl", "NSView", "NSGraphics", "NSAppearance", "objc2-core-foundation"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry", "objc2-core-foundation", "std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSApplication", "NSButton", "NSControl", "NSView", "NSGraphics", "NSAppearance", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry", "NSString", "objc2-core-foundation", "std"] }
 plist = { version = "1.10.3", default-features = false }
 proptest = "1.12.0"
 quick-xml = "0.43.0"

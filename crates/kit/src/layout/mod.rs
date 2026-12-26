@@ -568,12 +568,23 @@ pub struct TitleRow {
     pub header: Bounds<Pixels>,
     pub header_wide: Bounds<Pixels>,
     pub equalizer: Bounds<Pixels>,
+    /// In the corner, on the systems where its menu has something to offer.
+    pub power: Option<Bounds<Pixels>>,
 }
 
 #[must_use]
 pub fn title_row(width: Pixels, buttons: TitleButtons) -> TitleRow {
     let name_x = buttons.name_x();
-    let glyph_right = f64::from(width) - LIGHTS_X + EQ_INK_INSET;
+    let corner = f64::from(width) - LIGHTS_X + EQ_INK_INSET;
+    let key =
+        |glyph_right: f64| bounds_at(glyph_right + EQ_PAD - EQ_W, ROW_MID - EQ_H / 2., EQ_W, EQ_H);
+    let power = crate::status_icon::SUPPORTED.then(|| key(corner));
+    // The power button takes the corner, and the rest of the row ends one key short of it.
+    let glyph_right = if power.is_some() {
+        corner - EQ_W
+    } else {
+        corner
+    };
     let top = ROW_MID - HEADER_H / 2.;
     TitleRow {
         header: bounds_at(
@@ -583,7 +594,8 @@ pub fn title_row(width: Pixels, buttons: TitleButtons) -> TitleRow {
             HEADER_H,
         ),
         header_wide: bounds_at(name_x, top, glyph_right - name_x, HEADER_H),
-        equalizer: bounds_at(glyph_right + EQ_PAD - EQ_W, ROW_MID - EQ_H / 2., EQ_W, EQ_H),
+        equalizer: key(glyph_right),
+        power,
     }
 }
 
@@ -852,8 +864,15 @@ mod tests {
             let glyph_left = row.equalizer.left() + (row.equalizer.size.width - EQUALIZER_GLYPH) / 2.;
             prop_assert!(row.header.left() >= clear_of, "the name runs into the {buttons:?} buttons");
             prop_assert!(row.header.right() + px(6.) <= row.equalizer.left());
+            if let Some(power) = row.power {
+                prop_assert!(row.equalizer.right() <= power.left());
+                prop_assert!(row.header_wide.right() <= power.left());
+                prop_assert!(power.right() <= width);
+            }
             prop_assert!(row.header.size.width >= px(140.), "{w}: header {}", row.header.size.width);
-            let ink_right = glyph_left + EQUALIZER_GLYPH - EQUALIZER_GLYPH / 24.;
+            let corner = row.power.unwrap_or(row.equalizer);
+            let ink_right = corner.left() + (corner.size.width + EQUALIZER_GLYPH) / 2.
+                - EQUALIZER_GLYPH / 24.;
             prop_assert!((ink_right - (width - px(14.))).abs() < px(0.01));
             prop_assert_eq!(row.header_wide.right(), glyph_left + EQUALIZER_GLYPH);
             prop_assert!(row.equalizer.top() >= px(0.) && row.equalizer.bottom() <= TITLE_STRIP);

@@ -10,6 +10,7 @@ use crate::{
     mac, persist,
     persist::Saved,
     shot::{ShotEnvError, ShotPolicy, ShotRequest},
+    status_icon,
     theme::Theme,
 };
 
@@ -99,6 +100,7 @@ pub fn open(
     cx.set_global(Theme::dark());
     let saved = if remember { persist::load() } else { None };
     let content = initial_size(size, saved.as_ref());
+    let in_status_icon = status_icon::SUPPORTED && saved.is_some_and(|saved| saved.status_icon);
     let memory = remember.then(|| SizeMemory::new(content));
     if let Some(memory) = &memory {
         on_close_save(&memory.unsaved, cx);
@@ -113,6 +115,9 @@ pub fn open(
             appears_transparent: !cfg!(windows),
             traffic_light_position: Some(TRAFFIC_LIGHTS),
         }),
+        // Behind a status icon the window waits, unseen, for the icon to be clicked.
+        show: !in_status_icon,
+        focus: !in_status_icon,
         ..WindowOptions::default()
     };
     let opening = cx.open_window(window_options, move |window, cx| {
@@ -122,6 +127,9 @@ pub fn open(
                 Some(report) => log::info!("window: {report}"),
                 None => log::warn!("window: no NSWindow to report on"),
             }
+        }
+        if in_status_icon {
+            status_icon::enter(window, cx);
         }
         let root = build_root(window, cx);
         #[cfg(feature = "shot")]
@@ -137,7 +145,7 @@ pub fn open(
         }
     })
     .detach();
-    if activate {
+    if activate && !in_status_icon {
         cx.activate(true);
     }
 }
@@ -193,6 +201,7 @@ struct Shell {
     root: AnyView,
     memory: Option<SizeMemory>,
     _bounds: Subscription,
+    _activation: Subscription,
 }
 
 impl Shell {
@@ -203,10 +212,14 @@ impl Shell {
         cx: &Context<Self>,
     ) -> Self {
         let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
+        let activation = cx.observe_window_activation(window, |_, window, cx| {
+            status_icon::activation_changed(window, cx);
+        });
         Self {
             root,
             memory,
             _bounds: bounds,
+            _activation: activation,
         }
     }
 

@@ -325,7 +325,8 @@ impl Live {
             ui: UiState::new(remembered, timing.started),
             zone: TimeZone::system(),
             activity: None,
-            visible: true,
+            // A window that waits in the menu bar starts out unseen.
+            visible: window.visibility().is_visible(),
             trace: timing.trace,
             trace_ready: timing.trace.then_some(timing.started),
             timer: None,

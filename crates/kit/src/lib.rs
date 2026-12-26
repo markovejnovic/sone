@@ -13,6 +13,7 @@ pub mod memory;
 pub mod persist;
 pub mod shell;
 pub mod shot;
+pub mod status_icon;
 pub mod theme;
 pub mod vm;
 
