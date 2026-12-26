@@ -25,8 +25,8 @@ const RELEASE: Duration = Duration::from_millis(90);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Raised,
-    /// A key that stands back from the raised ones: flat, with an outline.
-    Outline,
+    /// A key that stands back from the raised ones: flat, with no edge.
+    Quiet,
     Latch {
         on: bool,
     },
@@ -45,7 +45,7 @@ impl Kind {
         match self {
             Self::Glyph { .. } => px(7.),
             Self::Raised
-            | Self::Outline
+            | Self::Quiet
             | Self::Latch { .. }
             | Self::Selected
             | Self::Accent
@@ -57,7 +57,7 @@ impl Kind {
     const fn takes_input(self) -> bool {
         match self {
             Self::Raised
-            | Self::Outline
+            | Self::Quiet
             | Self::Latch { .. }
             | Self::Selected
             | Self::Accent
@@ -69,7 +69,7 @@ impl Kind {
     const fn hovers(self) -> bool {
         match self {
             Self::Raised
-            | Self::Outline
+            | Self::Quiet
             | Self::Latch { on: false }
             | Self::Selected
             | Self::Glyph { open: false } => true,
@@ -381,13 +381,11 @@ impl Look {
         }
         match self.kind {
             Kind::Raised
+            | Kind::Quiet
             | Kind::Selected
             | Kind::Latch { on: true }
             | Kind::Glyph { open: true } => theme.ink,
-            Kind::Outline
-            | Kind::Latch { on: false }
-            | Kind::Plate
-            | Kind::Glyph { open: false } => theme.ink_2,
+            Kind::Latch { on: false } | Kind::Plate | Kind::Glyph { open: false } => theme.ink_2,
             Kind::Accent => theme.acc_ink,
             Kind::Ghost => theme.ink_3,
         }
@@ -405,10 +403,8 @@ impl Look {
             Kind::Raised | Kind::Latch { on: false } | Kind::Selected => {
                 self.lifted(theme.key_hover_top, theme.key_hover_bot, theme)
             }
-            Kind::Outline if !self.disabled => {
-                Face::flat(theme.glyph_hover, vec![ring(1., theme.ink_4)])
-            }
-            Kind::Outline
+            Kind::Quiet if !self.disabled => Face::flat(theme.glyph_down, Vec::new()),
+            Kind::Quiet
             | Kind::Glyph { .. }
             | Kind::Latch { on: true }
             | Kind::Accent
@@ -443,7 +439,8 @@ impl Look {
             Kind::Selected => raised(top, bot, ring(1.5, theme.sel), theme.key_hi),
             Kind::Latch { on: true } | Kind::Glyph { open: true } => self.pressed(theme),
             Kind::Glyph { open: false } => Face::flat(gpui::transparent_black(), Vec::new()),
-            Kind::Outline | Kind::Plate => Face::flat(theme.plate, vec![ring(1., theme.ink_4)]),
+            Kind::Quiet => Face::flat(theme.glyph_hover, Vec::new()),
+            Kind::Plate => Face::flat(theme.plate, vec![ring(1., theme.ink_4)]),
             Kind::Ghost => Face::flat(gpui::transparent_black(), vec![ring(1., theme.ink_4)]),
         }
     }
@@ -471,11 +468,10 @@ impl Look {
             ),
             Kind::Accent | Kind::Raised | Kind::Latch { .. } => sunk(ring(0.5, theme.key_edge)),
             Kind::Selected => sunk(ring(1.5, theme.sel)),
-            Kind::Glyph { .. } => Face::flat(
+            Kind::Glyph { .. } | Kind::Quiet => Face::flat(
                 theme.glyph_down,
                 vec![inner(0., 1., 2., theme.display_inset_1)],
             ),
-            Kind::Outline => Face::flat(theme.glyph_down, vec![ring(1., theme.ink_4)]),
             Kind::Plate | Kind::Ghost => self.resting(theme),
         }
     }

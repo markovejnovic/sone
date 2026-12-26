@@ -146,18 +146,20 @@ impl RenderOnce for Ruler {
                     .bg(theme.track),
             )
             .children(fill)
-            .children(ticks(width, &theme))
+            .children(ticks(width, self.compact, &theme))
             .children(cap)
     }
 }
 
-fn ticks(width: f32, theme: &Theme) -> Vec<Div> {
-    (0..=10u8)
+/// Marks under the track: eleven, or five on a ruler too short to hold them apart.
+fn ticks(width: f32, compact: bool, theme: &Theme) -> Vec<Div> {
+    let (spans, every): (u8, u8) = if compact { (4, 2) } else { (10, 5) };
+    (0..=spans)
         .map(|i| {
-            let major = i % 5 == 0;
+            let major = i % every == 0;
             div()
                 .absolute()
-                .left(px((f32::from(i) * (width - 1.) / 10.).round()))
+                .left(px((f32::from(i) * (width - 1.) / f32::from(spans)).round()))
                 .top(px(TRACK_H + if major { 3. } else { 4. }))
                 .w(px(1.))
                 .h(px(if major { 5. } else { 3. }))

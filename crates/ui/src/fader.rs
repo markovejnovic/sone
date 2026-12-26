@@ -481,6 +481,9 @@ impl Knob {
         let grip = (height * 0.45).round();
         let (top, bot) = if self.lit {
             (theme.led_on, theme.led_on)
+        } else if self.compact {
+            // Lighter than the tile it sits on.
+            (theme.key_hover_top, theme.key_hover_bot)
         } else {
             (theme.key_top, theme.key_bot)
         };
@@ -490,6 +493,9 @@ impl Knob {
             shadow::outer(0., 1., 1., theme.key_shadow_1),
             shadow::outer(0., 2., 4., theme.key_shadow_2),
         ];
+        if self.compact {
+            shadows.push(shadow::ring(1., theme.ink_4));
+        }
         if self.focused {
             shadows.push(shadow::glow(0., 2., theme.focus));
         }

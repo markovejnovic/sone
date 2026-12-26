@@ -1,7 +1,8 @@
 use gpui::{
-    AnyElement, App, Bounds, ElementId, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    MouseButton, ParentElement as _, Pixels, SharedString, Size, StatefulInteractiveElement as _,
-    Styled as _, Window, div, point, px, size,
+    AnyElement, App, Bounds, ElementId, Entity, FontWeight, HitboxBehavior, Hsla,
+    InteractiveElement as _, IntoElement, LongPressEvent, MouseButton, ParentElement as _, Pixels,
+    SharedString, Size, StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, canvas,
+    div, point, px, size,
 };
 use sone_kit::{
     layout::{GUTTER, MARGIN, MOBILE, Metrics, TILE_STRIP, TRACK_HEIGHT, tile_columns, tile_rows},
@@ -35,6 +36,11 @@ const SLIDER_INSET: f32 = 5.;
 /// Where the track runs within the strip.
 const TRACK_Y: f32 = if MOBILE { 12. } else { 8. };
 const LINK: f32 = if MOBILE { 20. } else { 16. };
+const LINK_INSET: f32 = 5.;
+/// The corner that takes a press meant for the chain, a finger's width on a phone.
+const LINK_HIT: f32 = if MOBILE { 44. } else { LINK + LINK_INSET };
+/// How far inside a tile's edge the leader's line runs, clear of the selection's.
+const LEADER_INSET: f32 = 3.;
 
 /// The rows of room tiles.
 struct Grid {
@@ -137,9 +143,11 @@ fn tile(
             }
         })
         .child(room_key(frame, i, room, at.size, look.turning).size_full())
-        .children(ring(frame, room, look.lit))
+        .children(group_ring(frame, room, look.lit))
+        .children(leader_line(frame, room, look.lit))
+        .children(room.volume.map(|_| hold_to_mute(frame, room)))
         .children(slider)
-        .children(room.link.map(|link| link_key(frame, room, link)));
+        .children(room.link.map(|link| link_corner(frame, room, link)));
     if room.volume.is_some() {
         let mute = frame.emit.press(Intent::ToggleRoomMute(room.room.clone()));
         tile = tile.on_mouse_down(MouseButton::Right, move |_, window, cx| mute(window, cx));
@@ -147,34 +155,67 @@ fn tile(
     tile.into_any_element()
 }
 
-/// The outline of a tile: faint around the room that leads a group, and clear around every room
-/// of the group pointed at.
-fn ring(frame: &Frame, room: &TrayKey, lit: bool) -> Option<gpui::Div> {
-    let leads = room.lead.as_ref() == Some(&room.room);
-    let colour = match (lit, leads) {
-        (false, false) => return None,
-        (false, true) => frame.theme.led_on.opacity(0.45),
-        (true, true) => frame.theme.led_on,
-        (true, false) => frame.theme.ink_2.opacity(0.8),
-    };
-    Some(
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .rounded(px(RADIUS))
-            .border_1()
-            .border_color(colour),
-    )
+fn outline(inset: f32, colour: Hsla) -> gpui::Div {
+    div()
+        .absolute()
+        .top(px(inset))
+        .left(px(inset))
+        .bottom(px(inset))
+        .right(px(inset))
+        .rounded(px(RADIUS - inset))
+        .border_1()
+        .border_color(colour)
 }
 
-/// The chain that joins a room to the selected one's group, whole while it is in it.
-fn link_key(frame: &Frame, room: &TrayKey, link: Link) -> Key {
-    let emit = frame.emit.clone();
-    let key = room.room.clone();
-    Key::new(part("link", &room.room), Kind::Latch { on: link.on })
-        .icon(if link.on { Icon::Link } else { Icon::Unlink })
+/// Lights every room of the group pointed at. The selected one has its own outline.
+fn group_ring(frame: &Frame, room: &TrayKey, lit: bool) -> Option<gpui::Div> {
+    (lit && !room.selected).then(|| outline(0., frame.theme.ink_2.opacity(0.8)))
+}
+
+/// A faint line inside the tile of the room that leads a group.
+fn leader_line(frame: &Frame, room: &TrayKey, lit: bool) -> Option<gpui::Div> {
+    let strength = if lit { 1. } else { 0.55 };
+    (room.lead.as_ref() == Some(&room.room))
+        .then(|| outline(LEADER_INSET, frame.theme.led_on.opacity(strength)))
+}
+
+/// A long press on the tile above its slider mutes the room, where a finger has no second button.
+fn hold_to_mute(frame: &Frame, room: &TrayKey) -> impl IntoElement {
+    let mute = frame.emit.press(Intent::ToggleRoomMute(room.room.clone()));
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+                if phase.bubble() && event.phase == TouchPhase::Started && hitbox.is_hovered(window)
+                {
+                    // This also keeps the tile's tooltip away.
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    mute(window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .right_0()
+    .bottom(TILE_STRIP)
+}
+
+/// The chain that joins a room to the selected one's group, lit while it is in it.
+fn link_corner(frame: &Frame, room: &TrayKey, link: Link) -> impl IntoElement {
+    let press = {
+        let emit = frame.emit.clone();
+        let key = room.room.clone();
+        move |window: &mut Window, cx: &mut App| {
+            // The tile behind would select the room as well.
+            cx.stop_propagation();
+            emit.send(Intent::ToggleMember(key.clone()), window, cx);
+        }
+    };
+    let mark = Key::new(part("link", &room.room), Kind::Latch { on: link.on })
+        .icon(Icon::Link)
         .icon_size(px(LINK - 3.))
         .disabled(link.pending)
         .tooltip(if link.on {
@@ -182,15 +223,23 @@ fn link_key(frame: &Frame, room: &TrayKey, link: Link) -> Key {
         } else {
             "Add to the group"
         })
-        .on_press(move |window, cx| {
-            // The tile behind would select the room as well.
-            cx.stop_propagation();
-            emit.send(Intent::ToggleMember(key.clone()), window, cx);
-        })
+        .on_press(press.clone())
         .absolute()
-        .top(px(5.))
-        .right(px(5.))
-        .size(px(LINK))
+        .top(px(LINK_INSET))
+        .right(px(LINK_INSET))
+        .size(px(LINK));
+    let corner = div()
+        .id(part("link-corner", &room.room))
+        .absolute()
+        .top_0()
+        .right_0()
+        .size(px(LINK_HIT))
+        .child(mark);
+    if link.pending {
+        corner
+    } else {
+        corner.on_click(move |_, window, cx| press(window, cx))
+    }
 }
 
 fn slider(
@@ -254,9 +303,10 @@ pub fn pictures(m: &Metrics, rooms: &[TrayKey]) -> Vec<Picture> {
 }
 
 fn room_picture(room: &TrayKey, tile: Size<Pixels>) -> Picture {
+    // Inside the corner the chain sits in.
     let area = Bounds::new(
-        point(px(9.), px(9.)),
-        size(tile.width - px(18.), tile.height - px(32.) - TILE_STRIP),
+        point(px(12.), px(14.)),
+        size(tile.width - px(24.), tile.height - px(37.) - TILE_STRIP),
     );
     Picture::fit(
         part("room-picture", &room.room),
