@@ -7,9 +7,10 @@ use gpui::{
 };
 
 use crate::{
-    mac, menu_bar, persist,
+    mac, persist,
     persist::Saved,
     shot::{ShotEnvError, ShotPolicy, ShotRequest},
+    status_icon,
     theme::Theme,
 };
 
@@ -99,7 +100,7 @@ pub fn open(
     cx.set_global(Theme::dark());
     let saved = if remember { persist::load() } else { None };
     let content = initial_size(size, saved.as_ref());
-    let in_menu_bar = cfg!(target_os = "macos") && saved.is_some_and(|saved| saved.menu_bar);
+    let in_status_icon = status_icon::SUPPORTED && saved.is_some_and(|saved| saved.status_icon);
     let memory = remember.then(|| SizeMemory::new(content));
     if let Some(memory) = &memory {
         on_close_save(&memory.unsaved, cx);
@@ -114,9 +115,9 @@ pub fn open(
             appears_transparent: !cfg!(windows),
             traffic_light_position: Some(TRAFFIC_LIGHTS),
         }),
-        // In the menu bar the window waits, unseen, for its status item to be clicked.
-        show: !in_menu_bar,
-        focus: !in_menu_bar,
+        // Behind a status icon the window waits, unseen, for the icon to be clicked.
+        show: !in_status_icon,
+        focus: !in_status_icon,
         ..WindowOptions::default()
     };
     let opening = cx.open_window(window_options, move |window, cx| {
@@ -127,8 +128,8 @@ pub fn open(
                 None => log::warn!("window: no NSWindow to report on"),
             }
         }
-        if in_menu_bar {
-            menu_bar::enter(window, cx);
+        if in_status_icon {
+            status_icon::enter(window, cx);
         }
         let root = build_root(window, cx);
         #[cfg(feature = "shot")]
@@ -144,7 +145,7 @@ pub fn open(
         }
     })
     .detach();
-    if activate && !in_menu_bar {
+    if activate && !in_status_icon {
         cx.activate(true);
     }
 }
@@ -212,7 +213,7 @@ impl Shell {
     ) -> Self {
         let bounds = cx.observe_window_bounds(window, Self::bounds_changed);
         let activation = cx.observe_window_activation(window, |_, window, cx| {
-            menu_bar::activation_changed(window, cx);
+            status_icon::activation_changed(window, cx);
         });
         Self {
             root,

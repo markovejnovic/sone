@@ -16,9 +16,10 @@ pub struct Saved {
     pub width: f32,
     pub height: f32,
     pub room: Option<String>,
-    /// Whether the app lives in the menu bar instead of the Dock, on macOS.
+    /// Whether the app is an icon in the menu bar or notification area instead of the Dock or
+    /// taskbar.
     #[serde(default)]
-    pub menu_bar: bool,
+    pub status_icon: bool,
 }
 
 impl Saved {
@@ -29,7 +30,7 @@ impl Saved {
             width: f32::from(size.width),
             height: f32::from(size.height),
             room: None,
-            menu_bar: false,
+            status_icon: false,
         }
     }
 
@@ -179,7 +180,7 @@ mod tests {
             width: 340.,
             height: 600.,
             room: Some("RINCON_02AABBCC411001400".into()),
-            menu_bar: true,
+            status_icon: true,
         }
     }
 
@@ -195,7 +196,7 @@ mod tests {
     }
 
     #[rstest]
-    fn state_saved_before_the_menu_bar_mode_still_loads(dir: TempDir) {
+    fn state_saved_before_the_status_icon_mode_still_loads(dir: TempDir) {
         fs::create_dir_all(file(&dir).parent().unwrap()).unwrap();
         fs::write(
             file(&dir),
@@ -203,7 +204,7 @@ mod tests {
         )
         .unwrap();
         let saved = load_from(&file(&dir)).unwrap().unwrap();
-        assert!(!saved.menu_bar);
+        assert!(!saved.status_icon);
     }
 
     #[rstest]
@@ -253,7 +254,7 @@ mod tests {
                 width: 300.,
                 height: 480.,
                 room: Some("RINCON_KITCHEN".into()),
-                menu_bar: true,
+                status_icon: true,
             })
         );
     }

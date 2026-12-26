@@ -15,8 +15,8 @@ use gpui::{
 };
 use sone_kit::{
     layout::{MOBILE, TitleButtons, metrics},
-    menu_bar,
     shell::MAX_SIZE,
+    status_icon,
     theme::Theme,
     vm::{Intent, Page, Phase, Vm},
 };
@@ -87,8 +87,8 @@ impl RenderOnce for Screen {
             theme,
             at,
             emit: emit.clone(),
-            // Hanging from the menu bar, the window has no traffic lights to clear.
-            buttons: if menu_bar::is_on(cx) {
+            // By a status icon the window has no title buttons to clear.
+            buttons: if status_icon::is_on(cx) {
                 TitleButtons::Outside
             } else {
                 title::buttons(window)
@@ -127,7 +127,7 @@ impl RenderOnce for Screen {
             .bg(gradient(theme.shell_top, theme.shell_bot))
             .on_action(|_: &bindings::FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &bindings::FocusPrevious, window, cx| window.focus_prev(cx))
-            .on_action(|_: &bindings::CloseWindow, window, cx| menu_bar::close(window, cx))
+            .on_action(|_: &bindings::CloseWindow, window, cx| status_icon::close(window, cx))
             .on_action({
                 let emit = emit.clone();
                 move |_: &bindings::CommitEntry, window, cx| {

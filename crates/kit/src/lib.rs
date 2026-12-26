@@ -10,14 +10,10 @@ pub mod mac;
 #[path = "mac_stub.rs"]
 pub mod mac;
 pub mod memory;
-#[cfg(target_os = "macos")]
-pub mod menu_bar;
-#[cfg(not(target_os = "macos"))]
-#[path = "menu_bar_stub.rs"]
-pub mod menu_bar;
 pub mod persist;
 pub mod shell;
 pub mod shot;
+pub mod status_icon;
 pub mod theme;
 pub mod vm;
 
