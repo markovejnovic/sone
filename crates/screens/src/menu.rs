@@ -23,6 +23,8 @@ use crate::frame::{Emit, place};
 const WIDTH: Pixels = px(184.);
 const ROW: Pixels = px(36.);
 const CHECKBOX: Pixels = px(16.);
+/// Where a secondary row starts.
+const INSET: Pixels = px(10.);
 const SECONDARY: Kind = Kind::Glyph { open: false };
 
 /// Whether the menu is down.
@@ -94,13 +96,17 @@ pub fn power(
         .shadow(vec![shadow::outer(0., 4., 12., theme.key_shadow_2)])
         .occlude()
         .child(status_icon_row(open, cx))
-        .child(row(
-            "search-again",
-            SECONDARY,
-            "Search Again",
-            open,
-            emit.press(Intent::SearchAgain),
-        ))
+        .child(
+            row(
+                "search-again",
+                SECONDARY,
+                "Search Again",
+                open,
+                emit.press(Intent::SearchAgain),
+            )
+            .justify_start()
+            .px(INSET),
+        )
         .child(row(
             "quit",
             Kind::Raised,
@@ -124,6 +130,8 @@ fn status_icon_row(open: &Open, cx: &App) -> Key {
     row("status-icon", SECONDARY, label, open, toggle)
         .icon(icon)
         .icon_size(CHECKBOX)
+        .justify_start()
+        .px(INSET)
 }
 
 fn row(
