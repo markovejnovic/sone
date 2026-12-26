@@ -384,13 +384,16 @@ fn ruler_drag_follows_the_ruler_scale(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn ruler_click_steps_toward_the_pointer(cx: &mut TestAppContext) {
+fn ruler_click_puts_the_volume_at_the_pointer(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, display());
-    cx.simulate_click(at(40., 100.), Modifiers::default());
-    cx.simulate_click(at(250., 100.), shift());
+    cx.simulate_click(at(250., 100.), Modifiers::default());
     assert_eq!(
         log.take(),
-        [Report::Step(VolumeStep(-1)), Report::Step(VolumeStep(5))]
+        [
+            Report::Volume(Gesture::Begin),
+            Report::Volume(Gesture::Set(Volume::clamped(87))),
+            Report::Volume(Gesture::End)
+        ]
     );
 }
 

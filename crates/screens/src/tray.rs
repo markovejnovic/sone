@@ -4,10 +4,10 @@
 use std::{fmt::Write as _, time::Duration};
 
 use gpui::{
-    AnyElement, App, Bounds, ElementId, Entity, FontWeight, HitboxBehavior,
+    AnyElement, App, Background, Bounds, ElementId, Entity, FontWeight, HitboxBehavior,
     InteractiveElement as _, IntoElement, LongPressEvent, MouseButton, ParentElement as _, Pixels,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TouchPhase, Window, canvas, div,
-    point, px, size,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, TouchPhase, Window,
+    canvas, div, point, px, size,
 };
 use sone_kit::{
     layout::{
@@ -238,24 +238,38 @@ fn room_item(
     tile.into_any_element()
 }
 
-/// What a room stands on. Neighbouring rooms' plates meet, so that a group reads as one thing.
-fn plate(frame: &Frame, item: &Item) -> gpui::Div {
-    let theme = &frame.theme;
+/// What a room stands on, which shows the pointer over it and a press on it. Neighbouring rooms'
+/// plates meet, so that a group reads as one thing.
+fn plate(frame: &Frame, item: &Item) -> Stateful<gpui::Div> {
+    let theme = frame.theme;
     // The selected room, or its group, is the one raised thing in the tray.
     let raised = item.form == Form::Row || item.room.selected;
     let corner = |outer: bool| if outer { px(RADIUS) } else { px(0.) };
+    // Solid, so that one room passing another hides it.
+    let flat = move |tint| Background::from(theme.shell_bot.blend(tint));
+    let (rest, over, down) = if raised {
+        (
+            gradient(theme.key_top, theme.key_bot),
+            gradient(theme.key_hover_top, theme.key_hover_bot),
+            gradient(theme.key_down_top, theme.key_down_bot),
+        )
+    } else {
+        (
+            flat(theme.plate),
+            flat(theme.glyph_hover),
+            flat(theme.glyph_down),
+        )
+    };
     let plate = div()
+        .id(part("plate", &item.room.room))
         .absolute()
         .top_0()
         .left_0()
         .size_full()
+        .bg(rest)
+        .hover(move |style| style.bg(over))
+        .active(move |style| style.bg(down))
         .border_color(if raised { theme.sel } else { theme.ink_4 });
-    let plate = if raised {
-        plate.bg(gradient(theme.key_top, theme.key_bot))
-    } else {
-        // Solid, so that one room passing another hides it.
-        plate.bg(theme.shell_bot.blend(theme.plate))
-    };
     let join = div().absolute().bg(theme.ink_4);
     let (first, last) = (item.first, item.last);
     match item.form {
@@ -297,7 +311,7 @@ fn select_key(frame: &Frame, item: &Item) -> Key {
     };
     let emit = frame.emit.clone();
     let key = room.room.clone();
-    Key::new(part("room", &room.room), Kind::Quiet)
+    Key::new(part("room", &room.room), Kind::Bare)
         .tooltip(tooltip)
         .on_press(move |window, cx| {
             let intent = if window.modifiers().secondary(cx) {
@@ -422,8 +436,6 @@ fn link_corner(frame: &Frame, room: &TrayKey, link: Link, top: Pixels) -> impl I
         let emit = frame.emit.clone();
         let key = room.room.clone();
         move |window: &mut Window, cx: &mut App| {
-            // The room's own key is behind, and would select it as well.
-            cx.stop_propagation();
             emit.send(Intent::ToggleMember(key.clone()), window, cx);
         }
     };
@@ -443,6 +455,9 @@ fn link_corner(frame: &Frame, room: &TrayKey, link: Link, top: Pixels) -> impl I
         .size(px(LINK));
     let corner = div()
         .id(part("link-corner", &room.room))
+        // The room's plate and key are behind: a press that reached them would select the room,
+        // and leave it looking held down once it had moved.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .absolute()
         .top(top - px(LINK_INSET))
         .right_0()

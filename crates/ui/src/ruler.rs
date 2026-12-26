@@ -15,7 +15,7 @@ use sone_units::{Ranged as _, Volume, VolumeStep};
 
 use crate::{
     fader::Knob,
-    gesture::{Drag, Motion, Precision, Scroll, ScrollSteps, Stride, click_step, settle},
+    gesture::{Drag, Motion, Precision, Scroll, ScrollSteps, settle},
     motion::{self, child_id},
 };
 
@@ -426,7 +426,7 @@ impl Wiring {
                 if drag.began() {
                     self.emit(Gesture::End, window, cx);
                 } else if event.phase == TouchPhase::Ended {
-                    self.tap(track, value, x, Stride::One, window, cx);
+                    self.tap(track, x, window, cx);
                 }
             }
         }
@@ -518,35 +518,19 @@ impl Wiring {
             self.emit(Gesture::End, window, cx);
             return;
         }
-        let (Zone::Ruler, Some(value)) = (zone, self.value) else {
-            return;
-        };
-        self.tap(
-            track,
-            value,
-            f32::from(event.position.x),
-            event.modifiers.into(),
-            window,
-            cx,
-        );
+        if zone == Zone::Ruler {
+            self.tap(track, f32::from(event.position.x), window, cx);
+        }
     }
 
-    fn tap(
-        &self,
-        track: Bounds<Pixels>,
-        value: Volume,
-        x: f32,
-        stride: Stride,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let marker = f32::from(track.size.width).mul_add(value.fraction(), f32::from(track.left()));
-        let step = click_step(marker, x, stride);
-        if step != 0
-            && let Some(on_step) = &self.on_step
-        {
-            on_step(VolumeStep(step), window, cx);
-        }
+    /// A click or a tap puts the volume where the pointer is.
+    fn tap(&self, track: Bounds<Pixels>, x: f32, window: &mut Window, cx: &mut App) {
+        let along = (x - f32::from(track.left())) / f32::from(track.size.width).max(1.);
+        let volume = settle(along * points(Volume::MAX));
+        // Begun and ended like a drag, so that a group's volume is snapshotted first.
+        self.emit(Gesture::Begin, window, cx);
+        self.emit(Gesture::Set(volume), window, cx);
+        self.emit(Gesture::End, window, cx);
     }
 
     fn scroll(&self, event: &ScrollEvent, window: &mut Window, cx: &mut App) {
