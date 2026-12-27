@@ -30,6 +30,7 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 log = "0.4.35"
 lru = { version = "0.19.2", default-features = false }
 mdns-sd = { version = "0.23.1", default-features = false }
+minisign-verify = "0.3.2"
 nutype = "0.8.1"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSApplication", "NSButton", "NSControl", "NSView", "NSGraphics", "NSAppearance", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "objc2-core-foundation"] }
@@ -40,6 +41,8 @@ quick-xml = "0.43.0"
 raw-window-handle = "0.6.2"
 roxmltree = "0.21.3"
 rstest = "0.28.0"
+rustix = { version = "1.1.6", features = ["fs"] }
+semver = "1.0.28"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 simple-easing = "1.1.2"
@@ -49,6 +52,7 @@ sone-screens = { path = "crates/screens" }
 sone-sonos = { path = "crates/sonos" }
 sone-ui = { path = "crates/ui" }
 sone-units = { path = "crates/units" }
+sone-update = { path = "crates/update" }
 strum = { version = "0.28.0", features = ["derive"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
