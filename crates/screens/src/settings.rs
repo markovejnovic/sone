@@ -1,4 +1,5 @@
-//! Mac settings replace the remote, so playback controls cannot receive a stray click.
+//! Settings replace the remote, so playback controls cannot receive a stray click. A phone has
+//! none.
 use std::time::Duration;
 
 use gpui::{
@@ -20,7 +21,7 @@ use sone_ui::{
 
 use crate::{
     frame::{Frame, place},
-    title,
+    text, title,
 };
 
 pub type Open = Entity<bool>;
@@ -36,32 +37,35 @@ pub fn toggle(state: &Open, cx: &mut App) {
     });
 }
 
-pub fn button(frame: &Frame, state: &Open, close: bool) -> Div {
-    let (glyph, tip) = if close {
-        (Icon::SettingsClose, "Close Settings (⌘,)")
-    } else {
-        (Icon::Settings, "Settings (⌘,)")
-    };
+pub fn gear(frame: &Frame, state: &Open) -> Div {
+    button(frame, state, Icon::Settings, "Settings")
+}
+
+fn button(frame: &Frame, state: &Open, glyph: Icon, tip: &str) -> Div {
     let state = state.clone();
     let key = Key::new("settings-toggle", Kind::Glyph { open: false })
         .icon(glyph)
         .icon_size(EQUALIZER_GLYPH)
-        .tooltip(tip)
+        .tooltip(format!("{tip} ({},)", text::SECONDARY))
         .on_press(move |_, cx| toggle(&state, cx))
         .size_full();
     let at = title_row(frame.metrics().window.width, frame.buttons);
     place(div(), at.corner).occlude().child(key)
 }
 
-fn group(theme: &Theme) -> Div {
-    div()
+fn group(theme: &Theme, rows: Vec<Key>) -> Div {
+    let rule = || div().h(px(1.)).ml(px(38.)).mr(px(7.)).bg(theme.key_edge);
+    let group = div()
         .flex()
         .flex_col()
         .rounded(Kind::Plate.radius())
         .p(px(4.))
         .bg(theme.display)
         .border_1()
-        .border_color(theme.key_edge)
+        .border_color(theme.key_edge);
+    rows.into_iter().enumerate().fold(group, |group, (i, row)| {
+        group.children((i > 0).then(rule)).child(row)
+    })
 }
 
 fn row(theme: &Theme, id: &'static str, glyph: Icon, label: impl Into<SharedString>) -> Key {
@@ -179,46 +183,42 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
         .font_weight(FontWeight::BOLD)
         .text_color(theme.ink)
         .child("Sone Settings");
-    let rule = || div().h(px(1.)).ml(px(38.)).mr(px(7.)).bg(theme.key_edge);
-    let preferences = group(theme)
-        .debug_selector(|| "settings-preferences".into())
-        .child(
-            row(theme, "status-icon", Icon::MenuBar, "Show in Menu Bar")
-                .child(switch(theme, "menu-bar-switch", in_bar, window, cx))
-                .on_press(move |window, cx| {
-                    if in_bar {
-                        status_icon::turn_off(window, cx);
-                    } else {
-                        status_icon::turn_on(window, cx);
-                    }
-                    window.refresh();
-                }),
-        );
-    let preferences = match updates::current(cx).cloned() {
-        Some(updates) => preferences
-            .child(rule())
-            .child(updates_row(theme, updates, window, cx)),
-        None => preferences,
-    };
+    let menu_bar = status_icon::SUPPORTED.then(|| {
+        row(theme, "status-icon", Icon::MenuBar, "Show in Menu Bar")
+            .child(switch(theme, "menu-bar-switch", in_bar, window, cx))
+            .on_press(move |window, cx| {
+                if in_bar {
+                    status_icon::turn_off(window, cx);
+                } else {
+                    status_icon::turn_on(window, cx);
+                }
+                window.refresh();
+            })
+    });
+    let updates = updates::current(cx)
+        .cloned()
+        .map(|updates| updates_row(theme, updates, window, cx));
+    let preferences: Vec<_> = menu_bar.into_iter().chain(updates).collect();
+    let preferences = (!preferences.is_empty())
+        .then(|| group(theme, preferences).debug_selector(|| "settings-preferences".into()));
     let close = state.clone();
     let emit = frame.emit.clone();
-    let shortcut = |keys| div().text_size(px(13.)).text_color(theme.ink_2).child(keys);
-    let actions = group(theme)
-        .debug_selector(|| "settings-actions".into())
-        .child(
-            row(theme, "search-again", Icon::Retry, "Rescan Network")
-                .child(shortcut("⌘R"))
-                .on_press(move |window, cx| {
-                    toggle(&close, cx);
-                    emit.send(Intent::SearchAgain, window, cx);
-                }),
-        )
-        .child(rule())
-        .child(
-            row(theme, "quit", Icon::Power, "Quit Sone")
-                .child(shortcut("⌘Q"))
-                .on_press(|_, cx| cx.quit()),
-        );
+    let shortcut = |key| {
+        div()
+            .text_size(px(13.))
+            .text_color(theme.ink_2)
+            .child(format!("{}{key}", text::SECONDARY))
+    };
+    let search = row(theme, "search-again", Icon::Retry, "Rescan Network")
+        .child(shortcut('R'))
+        .on_press(move |window, cx| {
+            toggle(&close, cx);
+            emit.send(Intent::SearchAgain, window, cx);
+        });
+    let quit = row(theme, "quit", Icon::Power, "Quit Sone")
+        .child(shortcut('Q'))
+        .on_press(|_, cx| cx.quit());
+    let actions = group(theme, vec![search, quit]).debug_selector(|| "settings-actions".into());
     let body = div()
         .absolute()
         .top(TITLE_STRIP + px(12.))
@@ -227,7 +227,7 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
         .right(MARGIN)
         .flex()
         .flex_col()
-        .child(preferences)
+        .children(preferences)
         .child(div().flex_1())
         .child(about(theme))
         .child(actions);
@@ -237,5 +237,5 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
         .child(title::strip(frame))
         .child(heading)
         .child(body)
-        .child(button(frame, state, true))
+        .child(button(frame, state, Icon::SettingsClose, "Close Settings"))
 }

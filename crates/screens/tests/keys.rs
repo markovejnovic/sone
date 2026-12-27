@@ -4,13 +4,13 @@ use gpui::{
     Context, Decorations, Entity, FocusHandle, IntoElement, KeyUpEvent, Keystroke, Modifiers,
     Render, TestAppContext, Tiling, VisualContext as _, VisualTestContext, Window,
 };
-#[cfg(target_os = "macos")]
-use sone_kit::updates::Updates;
 use sone_kit::{
     fixtures::Fixture,
     layout::drawn_buttons,
+    secondary,
     shell::MIN_SIZE,
     theme::Theme,
+    updates::Updates,
     vm::{Channel, Digit, Direction, Intent, Page, Vm},
 };
 use sone_screens::{Quit, Screen, bind_keys};
@@ -128,11 +128,10 @@ fn page_key_and_escape(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Intent::TogglePage(Page::Sound), Intent::Back]);
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn settings_suspends_remote_keys_and_returns_to_the_sound_page(cx: &mut TestAppContext) {
     let (log, view, cx) = open_vm(cx, Fixture::Sound.vm());
-    tap(cx, "cmd-,");
+    tap(cx, secondary!(","));
     cx.simulate_keystrokes("m up s");
     tap(cx, "escape");
     assert_eq!(log.take(), []);
@@ -142,19 +141,18 @@ fn settings_suspends_remote_keys_and_returns_to_the_sound_page(cx: &mut TestAppC
     );
     tap(cx, "m");
     assert_eq!(log.take(), [Intent::ToggleMute]);
-    tap(cx, "cmd-,");
-    tap(cx, "cmd-r");
+    tap(cx, secondary!(","));
+    tap(cx, secondary!("r"));
     tap(cx, "m");
     assert_eq!(log.take(), [Intent::SearchAgain, Intent::ToggleMute]);
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn the_far_side_of_the_rescan_row_still_works(cx: &mut TestAppContext) {
     use gpui::{point, px};
     let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_resize(MIN_SIZE);
-    tap(cx, "cmd-,");
+    tap(cx, secondary!(","));
     let actions = cx.debug_bounds("settings-actions").unwrap();
     let far_side = point(actions.right() - px(20.), actions.top() + px(23.));
     cx.simulate_click(far_side, Modifiers::none());
@@ -162,12 +160,11 @@ fn the_far_side_of_the_rescan_row_still_works(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Intent::SearchAgain]);
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn settings_github_icon_opens_the_sone_repository(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_resize(MIN_SIZE);
-    tap(cx, "cmd-,");
+    tap(cx, secondary!(","));
     let version = cx.debug_bounds("settings-version").unwrap();
     let link = cx.debug_bounds("settings-github").unwrap();
     let actions = cx.debug_bounds("settings-actions").unwrap();
@@ -184,35 +181,35 @@ fn settings_github_icon_opens_the_sone_repository(cx: &mut TestAppContext) {
     assert_eq!(log.take(), []);
 }
 
-#[cfg(target_os = "macos")]
+fn set_updates(cx: &mut VisualTestContext, updates: Updates) {
+    cx.update(|window, cx| {
+        cx.set_global(updates);
+        window.refresh();
+    });
+    cx.run_until_parked();
+}
+
 #[gpui::test]
 fn the_updates_row_is_only_in_a_sone_that_updates_itself(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, Fixture::Main);
     cx.simulate_resize(MIN_SIZE);
-    tap(cx, "cmd-,");
+    tap(cx, secondary!(","));
     assert_eq!(cx.debug_bounds("updates-switch"), None);
-    let store = cx.debug_bounds("settings-preferences").unwrap();
-    cx.update(|window, cx| {
-        cx.set_global(Updates::Automatic(true));
-        window.refresh();
-    });
-    cx.run_until_parked();
-    let group = cx.debug_bounds("settings-preferences").unwrap();
+    set_updates(cx, Updates::Automatic(true));
     let switch = cx.debug_bounds("updates-switch").unwrap();
-    let menu = cx.debug_bounds("menu-bar-switch").unwrap();
-    assert!(group.size.height > store.size.height);
-    assert_eq!((switch.left(), switch.size), (menu.left(), menu.size));
+    if let Some(menu) = cx.debug_bounds("menu-bar-switch") {
+        assert_eq!((switch.left(), switch.size), (menu.left(), menu.size));
+    }
     cx.simulate_click(switch.center(), Modifiers::none());
     cx.run_until_parked();
     cx.read(|cx| assert_eq!(*cx.global::<Updates>(), Updates::Automatic(false)));
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn an_update_sone_cannot_install_is_a_link(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, Fixture::Main);
-    cx.update(|_, cx| cx.set_global(Updates::ByHand("1.1.0".into())));
-    tap(cx, "cmd-,");
+    set_updates(cx, Updates::ByHand("1.1.0".into()));
+    tap(cx, secondary!(","));
     assert_eq!(cx.debug_bounds("updates-switch"), None);
     let group = cx.debug_bounds("settings-preferences").unwrap();
     let row = gpui::point(group.center().x, group.bottom() - gpui::px(20.));
@@ -410,6 +407,7 @@ fn close_button_closes_a_window_the_system_gives_none(cx: &mut TestAppContext) {
     );
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
+    tap(cx, secondary!(","));
     cx.simulate_click(close, Modifiers::none());
-    assert_eq!(cx.windows().len(), 0);
+    assert_eq!(cx.windows().len(), 0, "even over Settings");
 }

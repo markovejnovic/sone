@@ -99,7 +99,7 @@ impl Launch {
             .transpose()?;
         Ok(Self {
             #[cfg(feature = "updater")]
-            updates: matches!(mode, Mode::Live { .. }) && lookup("SONE_NO_UPDATE").is_none(),
+            updates: matches!(mode, Mode::Live { .. }),
             mode,
             timing: Timing {
                 started,
@@ -203,7 +203,6 @@ mod tests {
     #[rstest]
     #[case::live(&[], true)]
     #[case::fixture(&[("SONE_STATE", "main")], false)]
-    #[case::told_not_to(&[("SONE_NO_UPDATE", "1")], false)]
     fn only_a_live_launch_updates(#[case] vars: &[(&str, &str)], #[case] updates: bool) {
         assert_eq!(launch(vars).updates, updates);
     }

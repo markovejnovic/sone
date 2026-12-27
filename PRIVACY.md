@@ -14,7 +14,7 @@ You can revoke Local Network access under **Privacy & Security → Local Network
 
 ## Updates
 
-A Sone that you download from GitHub asks GitHub for a newer version when it opens and once a day after that, and downloads it. GitHub sees your IP address and that Sone is asking, and handles that under its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Sone sends nothing about you, your speakers, or what you play. You can turn this off with **Update Automatically** in Settings on Mac, or by setting the environment variable `SONE_NO_UPDATE` on Windows and Linux.
+A Sone that you download from GitHub asks GitHub for a newer version when it opens and once a day after that, and downloads it. GitHub sees your IP address and that Sone is asking, and handles that under its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Sone sends nothing about you, your speakers, or what you play. You can turn this off with **Update Automatically** in Settings.
 
 A Sone from an app store never does this. The store updates it.
 

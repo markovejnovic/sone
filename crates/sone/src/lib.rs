@@ -97,7 +97,7 @@ fn install_menu(cx: &App, demo: bool) {
         #[cfg(target_os = "macos")]
         MenuItem::action("Privacy Policy", PrivacyPolicy),
         MenuItem::separator(),
-        #[cfg(target_os = "macos")]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         MenuItem::action("Settings…", sone_screens::Settings),
         MenuItem::action("Rescan Network", SearchAgain).disabled(demo),
         #[cfg(target_os = "macos")]

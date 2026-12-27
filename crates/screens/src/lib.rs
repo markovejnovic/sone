@@ -3,7 +3,7 @@ mod display;
 mod frame;
 mod keypad;
 mod pages;
-#[cfg(target_os = "macos")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod settings;
 mod text;
 mod title;
@@ -24,7 +24,7 @@ use sone_kit::{
 };
 use sone_ui::{key::gradient, motion};
 
-#[cfg(target_os = "macos")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use bindings::Settings;
 pub use bindings::{KEY_CONTEXT, Quit, SearchAgain, bind_keys};
 
@@ -112,7 +112,11 @@ impl RenderOnce for Screen {
             .on_action(|_: &bindings::FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &bindings::FocusPrevious, window, cx| window.focus_prev(cx))
             .on_action(|_: &bindings::CloseWindow, window, cx| status_icon::close(window, cx));
-        #[cfg(target_os = "macos")]
+        let title::Drawn {
+            buttons: title_buttons,
+            edges,
+        } = title::drawn(frame.buttons, window.viewport_size());
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let (root, gear) = {
             let state = settings::state(window, cx);
             let toggle = state.clone();
@@ -127,9 +131,10 @@ impl RenderOnce for Screen {
                         settings::toggle(&search, cx);
                         emit.send(Intent::SearchAgain, window, cx);
                     })
-                    .child(place(div(), area).child(card));
+                    .child(place(div(), area).child(card).children(title_buttons))
+                    .children(edges);
             }
-            (root, settings::button(&frame, &state, false))
+            (root, settings::gear(&frame, &state))
         };
         let mut children: Vec<AnyElement> = vec![
             title::strip(&frame).into_any_element(),
@@ -146,14 +151,8 @@ impl RenderOnce for Screen {
         let entry = frame
             .current()
             .is_some_and(|current| current.volume.entry.is_some());
-        let edges = match frame.buttons {
-            TitleButtons::Overlaid | TitleButtons::Outside => None,
-            TitleButtons::Drawn => {
-                children.extend(title::close_and_minimize());
-                Some(title::edges(window.viewport_size()))
-            }
-        };
-        #[cfg(target_os = "macos")]
+        children.extend(title_buttons);
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         children.push(gear.into_any_element());
         let root = root.on_action({
             let emit = emit.clone();
@@ -181,7 +180,7 @@ impl RenderOnce for Screen {
         };
         intents(root, &emit)
             .child(place(div(), area).children(children))
-            .children(edges.into_iter().flatten())
+            .children(edges)
     }
 }
 

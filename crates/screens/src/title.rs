@@ -39,7 +39,25 @@ pub fn strip(frame: &Frame) -> Div {
     }
 }
 
-pub fn close_and_minimize() -> [AnyElement; 2] {
+/// What Sone draws of a window that the system gives no frame, and nothing for any other.
+#[derive(Default)]
+pub struct Drawn {
+    pub buttons: Vec<AnyElement>,
+    /// These go over everything else in the window.
+    pub edges: Vec<AnyElement>,
+}
+
+pub fn drawn(buttons: TitleButtons, window: Size<Pixels>) -> Drawn {
+    match buttons {
+        TitleButtons::Overlaid | TitleButtons::Outside => Drawn::default(),
+        TitleButtons::Drawn => Drawn {
+            buttons: close_and_minimize().into(),
+            edges: edges(window).into(),
+        },
+    }
+}
+
+fn close_and_minimize() -> [AnyElement; 2] {
     let at = drawn_buttons();
     let close =
         button("close-window", Icon::Close, "Close").on_press(|window, _| window.remove_window());
@@ -58,7 +76,7 @@ fn button(id: &'static str, icon: Icon, tooltip: &'static str) -> Key {
 }
 
 /// What a drag resizes the window by, for one the system gives no frame.
-pub fn edges(window: Size<Pixels>) -> [AnyElement; 8] {
+fn edges(window: Size<Pixels>) -> [AnyElement; 8] {
     let (w, h) = (window.width, window.height);
     let (right, bottom) = (w - EDGE, h - EDGE);
     let (across, down) = (w - CORNER * 2., h - CORNER * 2.);

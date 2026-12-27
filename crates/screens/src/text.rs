@@ -3,6 +3,12 @@ use sone_kit::vm::{Caption, VolumeReadout, With};
 use sone_ui::legend::{Caps, tnum};
 
 pub const FAMILY: &str = ".SystemUIFont";
+/// How the key of [`sone_kit::secondary`] reads in front of another.
+pub const SECONDARY: &str = if cfg!(target_vendor = "apple") {
+    "⌘"
+} else {
+    "Ctrl+"
+};
 
 pub fn others(with: Option<&With>) -> Option<SharedString> {
     let with = with?;

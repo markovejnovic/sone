@@ -49,8 +49,8 @@ You'll need 64-bit Windows 10 or 11. Download `Sone-windows.exe` from
 [GitHub Releases](https://github.com/markovejnovic/sone/releases) and open it.
 Sone isn't signed. You need to grant local firewall permissions.
 
-Sone updates itself wherever you keep it. To stop that, set the environment variable
-`SONE_NO_UPDATE` to `1`.
+Sone updates itself wherever you keep it. To stop that, turn off **Update Automatically** in
+Settings.
 
 ### Linux
 
@@ -67,7 +67,7 @@ tar -xzf Sone-linux-x86_64.tar.gz -C ~/.local
 Open **Sone** from your apps. If it isn't there, log out and back in.
 
 Sone updates itself as long as you can write to the folder you unpacked it into. To stop that,
-set the environment variable `SONE_NO_UPDATE` to `1`.
+turn off **Update Automatically** in Settings.
 
 ### iPhone
 

@@ -18,11 +18,6 @@ use crate::{
     text,
 };
 
-const SECONDARY: &str = if cfg!(target_vendor = "apple") {
-    "⌘"
-} else {
-    "Ctrl+"
-};
 const GHOSTS: usize = 3;
 const FITTING: usize = 4;
 const ART_CAP: f32 = 128.;
@@ -134,7 +129,7 @@ fn room_key(frame: &Frame, i: usize, room: &TrayKey, w: Pixels, h: Pixels) -> Ke
         (false, false) => theme.ink_2,
     };
     let tooltip: SharedString = match i {
-        0..9 => format!("{} ({SECONDARY}{})", room.name, i + 1).into(),
+        0..9 => format!("{} ({}{})", room.name, text::SECONDARY, i + 1).into(),
         _ => room.name.clone(),
     };
     Key::new(
