@@ -30,6 +30,8 @@ You'll need a Mac with Apple silicon running macOS 14 or later.
 
 <!-- TODO Add the Mac App Store link when Sone is listed. -->
 
+This Sone updates itself. To stop that, turn off **Update Automatically** in Settings.
+
 Click the gear at the top right or press **⌘,** to open Settings. Turn on **Show in Menu Bar**
 to move Sone out of the Dock. A slash through the speaker means the selected room or group
 is muted. The bar beside it shows the volume. Hover for the percentage.
@@ -47,6 +49,9 @@ You'll need 64-bit Windows 10 or 11. Download `Sone-windows.exe` from
 [GitHub Releases](https://github.com/markovejnovic/sone/releases) and open it.
 Sone isn't signed. You need to grant local firewall permissions.
 
+Sone updates itself wherever you keep it. To stop that, set the environment variable
+`SONE_NO_UPDATE` to `1`.
+
 ### Linux
 
 You'll need a 64-bit Intel or AMD computer with a Vulkan or OpenGL driver, and
@@ -60,6 +65,9 @@ tar -xzf Sone-linux-x86_64.tar.gz -C ~/.local
 ```
 
 Open **Sone** from your apps. If it isn't there, log out and back in.
+
+Sone updates itself as long as you can write to the folder you unpacked it into. To stop that,
+set the environment variable `SONE_NO_UPDATE` to `1`.
 
 ### iPhone
 
@@ -81,6 +89,8 @@ If no rooms appear, check that you're on your home Wi-Fi and select
 **Rescan Network**. Guest networks can block speaker discovery.
 
 ## Build from source
+
+A Sone you build yourself doesn't update itself.
 
 ### Apple
 
