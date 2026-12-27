@@ -134,7 +134,7 @@ impl RenderOnce for Screen {
                     .child(place(div(), area).child(card).children(title_buttons))
                     .children(edges);
             }
-            (root, settings::gear(&frame, &state))
+            (root, settings::gear(&frame, &state, cx))
         };
         let mut children: Vec<AnyElement> = vec![
             title::strip(&frame).into_any_element(),

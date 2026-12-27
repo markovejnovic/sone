@@ -3,14 +3,14 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Div, Entity, FontWeight, InteractiveElement as _, ParentElement as _, SharedString,
-    Styled as _, Window, div, px,
+    App, Div, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, SharedString, Styled as _, Window, div, px, relative,
 };
 use sone_kit::{
     layout::{EQUALIZER_GLYPH, KNOB_RADIUS, KNOB_WIDTH, MARGIN, TITLE_STRIP, title_row},
     status_icon,
     theme::Theme,
-    updates::{self, Updates},
+    updates::{self, Failure, Updates},
     vm::Intent,
 };
 use sone_ui::{
@@ -23,6 +23,10 @@ use crate::{
     frame::{Frame, place},
     text, title,
 };
+
+const LATEST: &str = "https://github.com/markovejnovic/sone/releases/latest";
+const GLYPH: Pixels = px(18.);
+const LAMP: Pixels = px(7.);
 
 pub type Open = Entity<bool>;
 
@@ -37,8 +41,23 @@ pub fn toggle(state: &Open, cx: &mut App) {
     });
 }
 
-pub fn gear(frame: &Frame, state: &Open) -> Div {
-    button(frame, state, Icon::Settings, "Settings")
+/// Opens Settings, with a lamp on it while something in there needs the user.
+pub fn gear(frame: &Frame, state: &Open, cx: &App) -> Div {
+    let lit = updates::current(cx)
+        .and_then(|updates| updates.failure.as_ref())
+        .is_some_and(Failure::stands_out);
+    if !lit {
+        return button(frame, state, Icon::Settings, "Settings");
+    }
+    let reach = EQUALIZER_GLYPH / 2. - px(1.5);
+    let lamp = lamp(frame.theme.led_on)
+        .debug_selector(|| "settings-lamp".into())
+        .absolute()
+        .left(relative(0.5))
+        .top(relative(0.5))
+        .ml(reach - LAMP / 2.)
+        .mt(-reach - LAMP / 2.);
+    button(frame, state, Icon::Settings, "Sone couldn’t update itself").child(lamp)
 }
 
 fn button(frame: &Frame, state: &Open, glyph: Icon, tip: &str) -> Div {
@@ -51,6 +70,10 @@ fn button(frame: &Frame, state: &Open, glyph: Icon, tip: &str) -> Div {
         .size_full();
     let at = title_row(frame.metrics().window.width, frame.buttons);
     place(div(), at.corner).occlude().child(key)
+}
+
+fn lamp(colour: Hsla) -> Div {
+    div().size(LAMP).rounded_full().bg(colour)
 }
 
 fn group(theme: &Theme, rows: Vec<Key>) -> Div {
@@ -68,25 +91,28 @@ fn group(theme: &Theme, rows: Vec<Key>) -> Div {
     })
 }
 
-fn row(theme: &Theme, id: &'static str, glyph: Icon, label: impl Into<SharedString>) -> Key {
+fn row(theme: &Theme, id: &'static str, glyph: Icon, text: &'static str) -> Key {
+    bare_row(id, icon(glyph, GLYPH, theme.ink_2), label(theme, text)).h(px(36.))
+}
+
+fn bare_row(id: &'static str, glyph: impl IntoElement, text: Div) -> Key {
     Key::new(id, Kind::Glyph { open: false })
         .w_full()
-        .h(px(36.))
         .pl(px(12.))
         .pr(px(7.))
         .justify_start()
         .gap(px(8.))
-        .child(icon(glyph, px(18.), theme.ink_2))
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .truncate()
-                .text_size(px(14.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.ink)
-                .child(label.into()),
-        )
+        .child(glyph)
+        .child(text.flex_1().min_w(px(0.)))
+}
+
+fn label(theme: &Theme, text: impl Into<SharedString>) -> Div {
+    div()
+        .truncate()
+        .text_size(px(14.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.ink)
+        .child(text.into())
 }
 
 fn switch(theme: &Theme, id: &'static str, on: bool, window: &mut Window, cx: &mut App) -> Div {
@@ -132,18 +158,62 @@ fn switch(theme: &Theme, id: &'static str, on: bool, window: &mut Window, cx: &m
         .child(cap)
 }
 
-/// The switch, or the way to a release that Sone cannot install by itself.
-fn updates_row(theme: &Theme, updates: Updates, window: &mut Window, cx: &mut App) -> Key {
-    const ID: &str = "updates";
-    match updates {
-        Updates::Automatic(on) => row(theme, ID, Icon::Update, "Update Automatically")
-            .child(switch(theme, "updates-switch", on, window, cx))
-            .on_press(move |window, cx| {
-                cx.set_global(Updates::Automatic(!on));
-                window.refresh();
-            }),
-        Updates::ByHand(version) => row(theme, ID, Icon::Update, format!("Get Sone {version}"))
-            .on_press(|_, cx| cx.open_url("https://github.com/markovejnovic/sone/releases/latest")),
+fn update_rows(theme: &Theme, updates: Updates, window: &mut Window, cx: &mut App) -> Vec<Key> {
+    let on = updates.automatic;
+    let switch = row(theme, "updates", Icon::Update, "Update Automatically")
+        .child(switch(theme, "updates-switch", on, window, cx))
+        .on_press(move |window, cx| {
+            cx.global_mut::<Updates>().automatic = !on;
+            window.refresh();
+        });
+    let mut rows = vec![switch];
+    rows.extend(updates.failure.map(|failure| failure_row(theme, &failure)));
+    rows
+}
+
+fn failure_row(theme: &Theme, failure: &Failure) -> Key {
+    let (what, then) = match failure {
+        Failure::Check => (
+            "Couldn’t check for updates".into(),
+            "Sone tries again every hour",
+        ),
+        Failure::Signature => (
+            "Couldn’t verify an update".into(),
+            "Not signed by Sone, so not installed",
+        ),
+        Failure::Install(version) => (
+            format!("Couldn’t install Sone {version}"),
+            "Get it from GitHub",
+        ),
+    };
+    let colour = if failure.stands_out() {
+        theme.led_on
+    } else {
+        theme.ink_3
+    };
+    let then = div()
+        .truncate()
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .text_color(theme.ink_2)
+        .child(then);
+    let row = bare_row(
+        "update-failure",
+        div()
+            .flex_none()
+            .w(GLYPH)
+            .flex()
+            .justify_center()
+            .child(lamp(colour)),
+        div()
+            .debug_selector(|| "update-failure".into())
+            .child(label(theme, what).line_height(px(18.)))
+            .child(then),
+    )
+    .h(px(46.));
+    match failure {
+        Failure::Check | Failure::Signature => row,
+        Failure::Install(_) => row.on_press(|_, cx| cx.open_url(LATEST)),
     }
 }
 
@@ -197,8 +267,11 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
     });
     let updates = updates::current(cx)
         .cloned()
-        .map(|updates| updates_row(theme, updates, window, cx));
-    let preferences: Vec<_> = menu_bar.into_iter().chain(updates).collect();
+        .map(|updates| update_rows(theme, updates, window, cx));
+    let preferences: Vec<_> = menu_bar
+        .into_iter()
+        .chain(updates.into_iter().flatten())
+        .collect();
     let preferences = (!preferences.is_empty())
         .then(|| group(theme, preferences).debug_selector(|| "settings-preferences".into()));
     let close = state.clone();

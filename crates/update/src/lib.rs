@@ -34,32 +34,24 @@ pub enum Found {
     },
 }
 
-/// Errors returned by [`check`].
-#[derive(Debug, thiserror::Error)]
-pub enum CheckError {
-    #[error(transparent)]
-    Release(#[from] ReleaseError),
-    #[error(transparent)]
-    Install(#[from] InstallError),
-}
-
 /// Gets the latest release ready to replace the Sone at `exe`, if it is newer than `current`.
 ///
 /// Blocks for as long as the download takes.
-pub fn check(source: &Source, exe: &Path, current: &Version) -> Result<Found, CheckError> {
+pub fn check(source: &Source, exe: &Path, current: &Version) -> Result<Found, ReleaseError> {
     let Some(release) = source.newer_than(current)? else {
         return Ok(Found::Nothing);
+    };
+    let by_hand = |reason| Found::ByHand {
+        version: release.version.clone(),
+        reason,
     };
     // Before the download, so that a copy nobody can replace does not fetch one every day.
     let room = match Installation::of(exe).and_then(Installation::make_room) {
         Ok(room) => room,
-        Err(reason) => {
-            return Ok(Found::ByHand {
-                version: release.version,
-                reason,
-            });
-        }
+        Err(reason) => return Ok(by_hand(reason)),
     };
     let download = source.download(&release)?;
-    Ok(Found::Staged(room.unpack(release.version, &download)?))
+    Ok(room
+        .unpack(release.version.clone(), &download)
+        .map_or_else(by_hand, Found::Staged))
 }

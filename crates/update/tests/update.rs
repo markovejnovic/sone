@@ -27,7 +27,7 @@ use minisign::{KeyAlgorithm, KeyPair};
 use minisign_verify::PublicKey;
 use rstest::{fixture, rstest};
 use semver::Version;
-use sone_update::{CheckError, Found, ReleaseError, Source, check, sweep};
+use sone_update::{Found, ReleaseError, Source, check, sweep};
 use tempfile::TempDir;
 
 const ASSET: &str = "Sone-test";
@@ -347,10 +347,7 @@ fn a_forged_release_changes_nothing(keys: KeyPair, copy: Copy, #[case] attack: A
     let github = GitHub::publish(download, signature);
     let before = copy.entries();
     let err = check(&source(&github, &keys), &copy.exe(), &OLD).unwrap_err();
-    assert!(
-        matches!(err, CheckError::Release(ReleaseError::Forged { .. })),
-        "{err}"
-    );
+    assert!(matches!(err, ReleaseError::Forged { .. }), "{err}");
     assert_eq!(copy.version(), OLD);
     assert_eq!(copy.entries(), before);
 }
@@ -367,7 +364,7 @@ fn a_signature_has_to_name_this_download_and_a_version(
 ) {
     let github = GitHub::publish(Vec::new(), sign(&keys, b"", comment));
     let err = check(&source(&github, &keys), &copy.exe(), &OLD).unwrap_err();
-    let CheckError::Release(ReleaseError::OtherDownload { comment: said, .. }) = &err else {
+    let ReleaseError::OtherDownload { comment: said, .. } = &err else {
         panic!("{err}");
     };
     assert_eq!(said, comment);
@@ -442,7 +439,14 @@ fn an_app_macos_would_call_damaged_is_refused(keys: KeyPair, copy: Copy) {
         .stdout;
     let signature = sign(&keys, &download, &announce(&NEW));
     let github = GitHub::publish(download, signature);
-    let err = check(&source(&github, &keys), &copy.exe(), &OLD).unwrap_err();
-    assert!(err.to_string().starts_with("codesign refused"), "{err}");
+    let found = check(&source(&github, &keys), &copy.exe(), &OLD).unwrap();
+    let Found::ByHand { version, reason } = found else {
+        panic!("{found:?}");
+    };
+    assert_eq!(version, NEW);
+    assert!(
+        reason.to_string().starts_with("codesign refused"),
+        "{reason}"
+    );
     assert_eq!(copy.version(), OLD);
 }

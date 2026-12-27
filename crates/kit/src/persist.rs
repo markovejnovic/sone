@@ -23,6 +23,10 @@ pub struct Saved {
     /// Whether a Sone that no store updates replaces itself with newer releases.
     #[serde(default = "on")]
     pub automatic_updates: bool,
+    /// The newer version that last failed to install. On Mac that happens as Sone quits, too late
+    /// to tell the user.
+    #[serde(default)]
+    pub failed_update: Option<String>,
 }
 
 const fn on() -> bool {
@@ -39,6 +43,7 @@ impl Saved {
             room: None,
             status_icon: false,
             automatic_updates: on(),
+            failed_update: None,
         }
     }
 
@@ -190,6 +195,7 @@ mod tests {
             room: Some("RINCON_02AABBCC411001400".into()),
             status_icon: true,
             automatic_updates: false,
+            failed_update: Some("1.1.0".into()),
         }
     }
 
@@ -215,6 +221,7 @@ mod tests {
         let saved = load_from(&file(&dir)).unwrap().unwrap();
         assert!(!saved.status_icon);
         assert!(saved.automatic_updates);
+        assert_eq!(saved.failed_update, None);
     }
 
     #[rstest]
@@ -266,6 +273,7 @@ mod tests {
                 room: Some("RINCON_KITCHEN".into()),
                 status_icon: true,
                 automatic_updates: false,
+                failed_update: Some("1.1.0".into()),
             })
         );
     }

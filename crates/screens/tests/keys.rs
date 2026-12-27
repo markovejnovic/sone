@@ -10,7 +10,7 @@ use sone_kit::{
     secondary,
     shell::MIN_SIZE,
     theme::Theme,
-    updates::Updates,
+    updates::{Failure, Updates},
     vm::{Channel, Digit, Direction, Intent, Page, Vm},
 };
 use sone_screens::{Quit, Screen, bind_keys};
@@ -181,44 +181,57 @@ fn settings_github_icon_opens_the_sone_repository(cx: &mut TestAppContext) {
     assert_eq!(log.take(), []);
 }
 
-fn set_updates(cx: &mut VisualTestContext, updates: Updates) {
+fn set_updates(cx: &mut VisualTestContext, automatic: bool, failure: Option<Failure>) {
     cx.update(|window, cx| {
-        cx.set_global(updates);
+        cx.set_global(Updates { automatic, failure });
         window.refresh();
     });
     cx.run_until_parked();
 }
 
 #[gpui::test]
-fn the_updates_row_is_only_in_a_sone_that_updates_itself(cx: &mut TestAppContext) {
+fn the_updates_switch_is_only_in_a_sone_that_updates_itself(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, Fixture::Main);
     cx.simulate_resize(MIN_SIZE);
     tap(cx, secondary!(","));
     assert_eq!(cx.debug_bounds("updates-switch"), None);
-    set_updates(cx, Updates::Automatic(true));
+    set_updates(cx, true, None);
     let switch = cx.debug_bounds("updates-switch").unwrap();
     if let Some(menu) = cx.debug_bounds("menu-bar-switch") {
         assert_eq!((switch.left(), switch.size), (menu.left(), menu.size));
     }
     cx.simulate_click(switch.center(), Modifiers::none());
     cx.run_until_parked();
-    cx.read(|cx| assert_eq!(*cx.global::<Updates>(), Updates::Automatic(false)));
+    cx.read(|cx| assert!(!cx.global::<Updates>().automatic));
 }
 
+/// Each failure, and whether it lights the lamp on the gear and leads to GitHub.
 #[gpui::test]
-fn an_update_sone_cannot_install_is_a_link(cx: &mut TestAppContext) {
+fn a_failed_update_is_told(cx: &mut TestAppContext) {
+    const LATEST: &str = "https://github.com/markovejnovic/sone/releases/latest";
+    let rows = [
+        (Failure::Check, false, None),
+        (Failure::Signature, true, None),
+        (Failure::Install("1.1.0".into()), true, Some(LATEST)),
+    ];
     let (_, cx) = open(cx, Fixture::Main);
-    set_updates(cx, Updates::ByHand("1.1.0".into()));
-    tap(cx, secondary!(","));
-    assert_eq!(cx.debug_bounds("updates-switch"), None);
-    let group = cx.debug_bounds("settings-preferences").unwrap();
-    let row = gpui::point(group.center().x, group.bottom() - gpui::px(20.));
-    cx.simulate_click(row, Modifiers::none());
-    cx.run_until_parked();
-    assert_eq!(
-        cx.opened_url().as_deref(),
-        Some("https://github.com/markovejnovic/sone/releases/latest")
-    );
+    cx.simulate_resize(MIN_SIZE);
+    for (failure, lit, link) in rows {
+        set_updates(cx, true, Some(failure.clone()));
+        let lamp = cx.debug_bounds("settings-lamp");
+        assert_eq!(lamp.is_some(), lit, "{failure:?}");
+        tap(cx, secondary!(","));
+        let actions = cx.debug_bounds("settings-actions").unwrap();
+        let row = cx.debug_bounds("update-failure").unwrap();
+        assert!(row.bottom() < actions.top(), "{failure:?}");
+        assert!(cx.debug_bounds("updates-switch").is_some(), "{failure:?}");
+        cx.simulate_click(row.center(), Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(cx.opened_url().as_deref(), link, "{failure:?}");
+        tap(cx, "escape");
+    }
+    set_updates(cx, true, None);
+    assert_eq!(cx.debug_bounds("settings-lamp"), None);
 }
 
 #[cfg(target_os = "macos")]
