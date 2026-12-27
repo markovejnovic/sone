@@ -8,16 +8,20 @@ publish.workspace = true
 [features]
 demo = []
 shot = ["sone-kit/shot"]
+# Only for downloads from GitHub: stores update Sone themselves, and Apple's allows nothing else.
+updater = ["dep:semver", "dep:sone-update"]
 
 [dependencies]
 anyhow.workspace = true
 flume = { workspace = true, features = ["async"] }
 jiff.workspace = true
 log.workspace = true
+semver = { workspace = true, optional = true }
 sone-kit.workspace = true
 sone-screens.workspace = true
 sone-sonos.workspace = true
 sone-units.workspace = true
+sone-update = { workspace = true, optional = true }
 strum.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -36,6 +40,7 @@ gpui_platform = { package = "pgpui-platform", version = "=0.3.0-pled.2", default
 embed-resource.workspace = true
 
 [dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
 rstest.workspace = true
 
 [lints]

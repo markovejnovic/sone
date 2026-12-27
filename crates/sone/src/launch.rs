@@ -14,6 +14,9 @@ pub struct Launch {
     pub mode: Mode,
     pub timing: Timing,
     pub window: shell::Options,
+    /// Whether to look for newer releases, unless the user has turned that off in Settings.
+    #[cfg(feature = "updater")]
+    pub updates: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -95,6 +98,8 @@ impl Launch {
             })
             .transpose()?;
         Ok(Self {
+            #[cfg(feature = "updater")]
+            updates: matches!(mode, Mode::Live { .. }),
             mode,
             timing: Timing {
                 started,
@@ -192,6 +197,14 @@ mod tests {
         #[case] remember: bool,
     ) {
         assert_eq!(launch(vars).window.remember, remember);
+    }
+
+    #[cfg(feature = "updater")]
+    #[rstest]
+    #[case::live(&[], true)]
+    #[case::fixture(&[("SONE_STATE", "main")], false)]
+    fn only_a_live_launch_updates(#[case] vars: &[(&str, &str)], #[case] updates: bool) {
+        assert_eq!(launch(vars).updates, updates);
     }
 
     #[rstest]

@@ -20,6 +20,17 @@ pub struct Saved {
     /// taskbar.
     #[serde(default)]
     pub status_icon: bool,
+    /// Whether a Sone that no store updates replaces itself with newer releases.
+    #[serde(default = "on")]
+    pub automatic_updates: bool,
+    /// The newer version that last failed to install. On Mac that happens as Sone quits, too late
+    /// to tell the user.
+    #[serde(default)]
+    pub failed_update: Option<String>,
+}
+
+const fn on() -> bool {
+    true
 }
 
 impl Saved {
@@ -31,6 +42,8 @@ impl Saved {
             height: f32::from(size.height),
             room: None,
             status_icon: false,
+            automatic_updates: on(),
+            failed_update: None,
         }
     }
 
@@ -181,6 +194,8 @@ mod tests {
             height: 600.,
             room: Some("RINCON_02AABBCC411001400".into()),
             status_icon: true,
+            automatic_updates: false,
+            failed_update: Some("1.1.0".into()),
         }
     }
 
@@ -196,7 +211,7 @@ mod tests {
     }
 
     #[rstest]
-    fn state_saved_before_the_status_icon_mode_still_loads(dir: TempDir) {
+    fn state_saved_by_the_first_release_still_loads(dir: TempDir) {
         fs::create_dir_all(file(&dir).parent().unwrap()).unwrap();
         fs::write(
             file(&dir),
@@ -205,6 +220,8 @@ mod tests {
         .unwrap();
         let saved = load_from(&file(&dir)).unwrap().unwrap();
         assert!(!saved.status_icon);
+        assert!(saved.automatic_updates);
+        assert_eq!(saved.failed_update, None);
     }
 
     #[rstest]
@@ -255,6 +272,8 @@ mod tests {
                 height: 480.,
                 room: Some("RINCON_KITCHEN".into()),
                 status_icon: true,
+                automatic_updates: false,
+                failed_update: Some("1.1.0".into()),
             })
         );
     }

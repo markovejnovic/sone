@@ -1,14 +1,16 @@
-//! Mac settings replace the remote, so playback controls cannot receive a stray click.
+//! Settings replace the remote, so playback controls cannot receive a stray click. A phone has
+//! none.
 use std::time::Duration;
 
 use gpui::{
-    App, Div, Entity, FontWeight, InteractiveElement as _, ParentElement as _, Styled as _, Window,
-    div, px,
+    App, Div, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, SharedString, Styled as _, Window, div, px, relative,
 };
 use sone_kit::{
     layout::{EQUALIZER_GLYPH, KNOB_RADIUS, KNOB_WIDTH, MARGIN, TITLE_STRIP, title_row},
     status_icon,
     theme::Theme,
+    updates::{self, Failure, Updates},
     vm::Intent,
 };
 use sone_ui::{
@@ -19,8 +21,12 @@ use sone_ui::{
 
 use crate::{
     frame::{Frame, place},
-    title,
+    text, title,
 };
+
+const LATEST: &str = "https://github.com/markovejnovic/sone/releases/latest";
+const GLYPH: Pixels = px(18.);
+const LAMP: Pixels = px(7.);
 
 pub type Open = Entity<bool>;
 
@@ -35,61 +41,85 @@ pub fn toggle(state: &Open, cx: &mut App) {
     });
 }
 
-pub fn button(frame: &Frame, state: &Open, close: bool) -> Div {
-    let (glyph, tip) = if close {
-        (Icon::SettingsClose, "Close Settings (⌘,)")
-    } else {
-        (Icon::Settings, "Settings (⌘,)")
-    };
+/// Opens Settings, with a lamp on it while something in there needs the user.
+pub fn gear(frame: &Frame, state: &Open, cx: &App) -> Div {
+    let lit = updates::current(cx)
+        .and_then(|updates| updates.failure.as_ref())
+        .is_some_and(Failure::stands_out);
+    if !lit {
+        return button(frame, state, Icon::Settings, "Settings");
+    }
+    let reach = EQUALIZER_GLYPH / 2. - px(1.5);
+    let lamp = lamp(frame.theme.led_on)
+        .debug_selector(|| "settings-lamp".into())
+        .absolute()
+        .left(relative(0.5))
+        .top(relative(0.5))
+        .ml(reach - LAMP / 2.)
+        .mt(-reach - LAMP / 2.);
+    button(frame, state, Icon::Settings, "Sone couldn’t update itself").child(lamp)
+}
+
+fn button(frame: &Frame, state: &Open, glyph: Icon, tip: &str) -> Div {
     let state = state.clone();
     let key = Key::new("settings-toggle", Kind::Glyph { open: false })
         .icon(glyph)
         .icon_size(EQUALIZER_GLYPH)
-        .tooltip(tip)
+        .tooltip(format!("{tip} ({},)", text::SECONDARY))
         .on_press(move |_, cx| toggle(&state, cx))
         .size_full();
     let at = title_row(frame.metrics().window.width, frame.buttons);
     place(div(), at.corner).occlude().child(key)
 }
 
-fn group(theme: &Theme) -> Div {
-    div()
+fn lamp(colour: Hsla) -> Div {
+    div().size(LAMP).rounded_full().bg(colour)
+}
+
+fn group(theme: &Theme, rows: Vec<Key>) -> Div {
+    let rule = || div().h(px(1.)).ml(px(38.)).mr(px(7.)).bg(theme.key_edge);
+    let group = div()
         .flex()
         .flex_col()
         .rounded(Kind::Plate.radius())
         .p(px(4.))
         .bg(theme.display)
         .border_1()
-        .border_color(theme.key_edge)
+        .border_color(theme.key_edge);
+    rows.into_iter().enumerate().fold(group, |group, (i, row)| {
+        group.children((i > 0).then(rule)).child(row)
+    })
 }
 
-fn row(theme: &Theme, id: &'static str, glyph: Icon, label: &'static str) -> Key {
+fn row(theme: &Theme, id: &'static str, glyph: Icon, text: &'static str) -> Key {
+    bare_row(id, icon(glyph, GLYPH, theme.ink_2), label(theme, text)).h(px(36.))
+}
+
+fn bare_row(id: &'static str, glyph: impl IntoElement, text: Div) -> Key {
     Key::new(id, Kind::Glyph { open: false })
         .w_full()
-        .h(px(36.))
         .pl(px(12.))
         .pr(px(7.))
         .justify_start()
         .gap(px(8.))
-        .child(icon(glyph, px(18.), theme.ink_2))
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .truncate()
-                .text_size(px(14.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.ink)
-                .child(label),
-        )
+        .child(glyph)
+        .child(text.flex_1().min_w(px(0.)))
 }
 
-fn menu_bar_switch(theme: &Theme, on: bool, window: &mut Window, cx: &mut App) -> Div {
-    const ID: &str = "menu-bar-switch";
+fn label(theme: &Theme, text: impl Into<SharedString>) -> Div {
+    div()
+        .truncate()
+        .text_size(px(14.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.ink)
+        .child(text.into())
+}
+
+fn switch(theme: &Theme, id: &'static str, on: bool, window: &mut Window, cx: &mut App) -> Div {
     const INSET: f32 = 2.;
     const HEIGHT: f32 = INSET + KNOB_WIDTH + INSET;
 
-    let slide = motion::watch(ID, on, window, cx);
+    let slide = motion::watch(id, on, window, cx);
     let t = motion::ease_out(slide.progress(Duration::from_millis(110), window, cx));
     let position = if on { t } else { 1. - t };
     let off_track = theme.ink_3.blend(theme.ink_4);
@@ -118,7 +148,7 @@ fn menu_bar_switch(theme: &Theme, on: bool, window: &mut Window, cx: &mut App) -
         .justify_center()
         .child(div().w(px(1.)).h(px(8.)).bg(theme.ink_3));
     div()
-        .debug_selector(|| ID.into())
+        .debug_selector(|| id.into())
         .relative()
         .flex_none()
         .w(px(HEIGHT + KNOB_WIDTH))
@@ -126,6 +156,65 @@ fn menu_bar_switch(theme: &Theme, on: bool, window: &mut Window, cx: &mut App) -
         .rounded(px(KNOB_RADIUS + INSET))
         .bg(track)
         .child(cap)
+}
+
+fn update_rows(theme: &Theme, updates: Updates, window: &mut Window, cx: &mut App) -> Vec<Key> {
+    let on = updates.automatic;
+    let switch = row(theme, "updates", Icon::Update, "Update Automatically")
+        .child(switch(theme, "updates-switch", on, window, cx))
+        .on_press(move |window, cx| {
+            cx.global_mut::<Updates>().automatic = !on;
+            window.refresh();
+        });
+    let mut rows = vec![switch];
+    rows.extend(updates.failure.map(|failure| failure_row(theme, &failure)));
+    rows
+}
+
+fn failure_row(theme: &Theme, failure: &Failure) -> Key {
+    let (what, then) = match failure {
+        Failure::Check => (
+            "Couldn’t check for updates".into(),
+            "Sone tries again every hour",
+        ),
+        Failure::Signature => (
+            "Couldn’t verify an update".into(),
+            "Not signed by Sone, so not installed",
+        ),
+        Failure::Install(version) => (
+            format!("Couldn’t install Sone {version}"),
+            "Get it from GitHub",
+        ),
+    };
+    let colour = if failure.stands_out() {
+        theme.led_on
+    } else {
+        theme.ink_3
+    };
+    let then = div()
+        .truncate()
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .text_color(theme.ink_2)
+        .child(then);
+    let row = bare_row(
+        "update-failure",
+        div()
+            .flex_none()
+            .w(GLYPH)
+            .flex()
+            .justify_center()
+            .child(lamp(colour)),
+        div()
+            .debug_selector(|| "update-failure".into())
+            .child(label(theme, what).line_height(px(18.)))
+            .child(then),
+    )
+    .h(px(46.));
+    match failure {
+        Failure::Check | Failure::Signature => row,
+        Failure::Install(_) => row.on_press(|_, cx| cx.open_url(LATEST)),
+    }
 }
 
 fn about(theme: &Theme) -> Div {
@@ -164,40 +253,45 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
         .font_weight(FontWeight::BOLD)
         .text_color(theme.ink)
         .child("Sone Settings");
-    let rule = || div().h(px(1.)).ml(px(38.)).mr(px(7.)).bg(theme.key_edge);
-    let preferences = group(theme)
-        .debug_selector(|| "settings-preferences".into())
-        .child(
-            row(theme, "status-icon", Icon::MenuBar, "Show in Menu Bar")
-                .child(menu_bar_switch(theme, in_bar, window, cx))
-                .on_press(move |window, cx| {
-                    if in_bar {
-                        status_icon::turn_off(window, cx);
-                    } else {
-                        status_icon::turn_on(window, cx);
-                    }
-                    window.refresh();
-                }),
-        );
+    let menu_bar = status_icon::SUPPORTED.then(|| {
+        row(theme, "status-icon", Icon::MenuBar, "Show in Menu Bar")
+            .child(switch(theme, "menu-bar-switch", in_bar, window, cx))
+            .on_press(move |window, cx| {
+                if in_bar {
+                    status_icon::turn_off(window, cx);
+                } else {
+                    status_icon::turn_on(window, cx);
+                }
+                window.refresh();
+            })
+    });
+    let updates = updates::current(cx)
+        .cloned()
+        .map(|updates| update_rows(theme, updates, window, cx));
+    let preferences: Vec<_> = menu_bar
+        .into_iter()
+        .chain(updates.into_iter().flatten())
+        .collect();
+    let preferences = (!preferences.is_empty())
+        .then(|| group(theme, preferences).debug_selector(|| "settings-preferences".into()));
     let close = state.clone();
     let emit = frame.emit.clone();
-    let shortcut = |keys| div().text_size(px(13.)).text_color(theme.ink_2).child(keys);
-    let actions = group(theme)
-        .debug_selector(|| "settings-actions".into())
-        .child(
-            row(theme, "search-again", Icon::Retry, "Rescan Network")
-                .child(shortcut("⌘R"))
-                .on_press(move |window, cx| {
-                    toggle(&close, cx);
-                    emit.send(Intent::SearchAgain, window, cx);
-                }),
-        )
-        .child(rule())
-        .child(
-            row(theme, "quit", Icon::Power, "Quit Sone")
-                .child(shortcut("⌘Q"))
-                .on_press(|_, cx| cx.quit()),
-        );
+    let shortcut = |key| {
+        div()
+            .text_size(px(13.))
+            .text_color(theme.ink_2)
+            .child(format!("{}{key}", text::SECONDARY))
+    };
+    let search = row(theme, "search-again", Icon::Retry, "Rescan Network")
+        .child(shortcut('R'))
+        .on_press(move |window, cx| {
+            toggle(&close, cx);
+            emit.send(Intent::SearchAgain, window, cx);
+        });
+    let quit = row(theme, "quit", Icon::Power, "Quit Sone")
+        .child(shortcut('Q'))
+        .on_press(|_, cx| cx.quit());
+    let actions = group(theme, vec![search, quit]).debug_selector(|| "settings-actions".into());
     let body = div()
         .absolute()
         .top(TITLE_STRIP + px(12.))
@@ -206,7 +300,7 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
         .right(MARGIN)
         .flex()
         .flex_col()
-        .child(preferences)
+        .children(preferences)
         .child(div().flex_1())
         .child(about(theme))
         .child(actions);
@@ -216,5 +310,5 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
         .child(title::strip(frame))
         .child(heading)
         .child(body)
-        .child(button(frame, state, true))
+        .child(button(frame, state, Icon::SettingsClose, "Close Settings"))
 }

@@ -574,8 +574,10 @@ pub fn drawn_buttons() -> DrawnButtons {
 pub struct TitleRow {
     pub header: Bounds<Pixels>,
     pub header_wide: Bounds<Pixels>,
-    /// Settings on Mac, sound on the other platforms.
+    /// Settings on a computer, sound on a phone.
     pub corner: Bounds<Pixels>,
+    /// `None` on Mac, which has sound beside the volume slider: see [`LevelLayout::tone`].
+    pub sound: Option<Bounds<Pixels>>,
 }
 
 #[must_use]
@@ -589,21 +591,21 @@ pub fn title_row(width: Pixels, buttons: TitleButtons) -> TitleRow {
     } else {
         bounds_at(glyph_right + EQ_PAD - EQ_W, ROW_MID - EQ_H / 2., EQ_W, EQ_H)
     };
+    let sound = if cfg!(target_os = "macos") {
+        None
+    } else if MOBILE {
+        Some(corner)
+    } else {
+        Some(corner - point(pt(EQ_W), pt(0.)))
+    };
     let top = ROW_MID - HEADER_H / 2.;
-    let header = bounds_at(
-        name_x,
-        top,
-        f64::from(corner.left()) - 6. - name_x,
-        HEADER_H,
-    );
+    let header_to = |right| bounds_at(name_x, top, right - name_x, HEADER_H);
+    let before = |key: Bounds<Pixels>| f64::from(key.left()) - 6.;
     TitleRow {
-        header,
-        header_wide: if cfg!(target_os = "macos") {
-            header
-        } else {
-            bounds_at(name_x, top, glyph_right - name_x, HEADER_H)
-        },
+        header: header_to(before(sound.unwrap_or(corner))),
+        header_wide: header_to(if MOBILE { glyph_right } else { before(corner) }),
         corner,
+        sound,
     }
 }
 
@@ -894,17 +896,15 @@ mod tests {
             let row = title_row(width, buttons);
             prop_assert!(row.header.left() >= clear_of, "the name runs into the {buttons:?} buttons");
             let corner = row.corner;
-            prop_assert!(row.header.right() + px(6.) <= corner.left());
+            let first_key = row.sound.unwrap_or(corner);
+            prop_assert!(row.header.right() + px(6.) <= first_key.left());
+            prop_assert!(row.sound.is_none_or(|sound| sound.right() <= corner.left()));
             prop_assert!(corner.right() <= width);
             prop_assert!(row.header.size.width >= px(140.), "{w}: header {}", row.header.size.width);
             let ink_right = corner.left() + (corner.size.width + EQUALIZER_GLYPH) / 2.
                 - EQUALIZER_GLYPH / 24.;
             prop_assert!((ink_right - (width - px(14.))).abs() < px(0.01));
-            if cfg!(target_os = "macos") {
-                prop_assert_eq!(row.header_wide, row.header);
-            } else {
-                prop_assert_eq!(row.header_wide.right(), corner.center().x + EQUALIZER_GLYPH / 2.);
-            }
+            prop_assert!(row.header_wide.right() + px(6.) <= corner.left());
             prop_assert!(corner.top() >= px(0.) && corner.bottom() <= TITLE_STRIP);
         }
 

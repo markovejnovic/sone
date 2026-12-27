@@ -95,12 +95,10 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
                 .page()
                 .is_none()
                 .then(|| body(frame).children(readout(frame, current, window)));
-            let face = face.child(header).children(body);
-            if cfg!(target_os = "macos") || frame.at.inline_sound.is_some() {
-                face
-            } else {
-                face.child(equalizer(frame, current, row.corner))
-            }
+            let sound = row.sound.filter(|_| frame.at.inline_sound.is_none());
+            face.child(header)
+                .children(body)
+                .children(sound.map(|at| equalizer(frame, current, at)))
         }
     }
 }

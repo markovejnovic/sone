@@ -7,8 +7,10 @@ use gpui::{
 use sone_kit::{
     fixtures::Fixture,
     layout::drawn_buttons,
+    secondary,
     shell::MIN_SIZE,
     theme::Theme,
+    updates::{Failure, Updates},
     vm::{Channel, Digit, Direction, Intent, Page, Vm},
 };
 use sone_screens::{Quit, Screen, bind_keys};
@@ -126,11 +128,10 @@ fn page_key_and_escape(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Intent::TogglePage(Page::Sound), Intent::Back]);
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn settings_suspends_remote_keys_and_returns_to_the_sound_page(cx: &mut TestAppContext) {
     let (log, view, cx) = open_vm(cx, Fixture::Sound.vm());
-    tap(cx, "cmd-,");
+    tap(cx, secondary!(","));
     cx.simulate_keystrokes("m up s");
     tap(cx, "escape");
     assert_eq!(log.take(), []);
@@ -140,19 +141,18 @@ fn settings_suspends_remote_keys_and_returns_to_the_sound_page(cx: &mut TestAppC
     );
     tap(cx, "m");
     assert_eq!(log.take(), [Intent::ToggleMute]);
-    tap(cx, "cmd-,");
-    tap(cx, "cmd-r");
+    tap(cx, secondary!(","));
+    tap(cx, secondary!("r"));
     tap(cx, "m");
     assert_eq!(log.take(), [Intent::SearchAgain, Intent::ToggleMute]);
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn the_far_side_of_the_rescan_row_still_works(cx: &mut TestAppContext) {
     use gpui::{point, px};
     let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_resize(MIN_SIZE);
-    tap(cx, "cmd-,");
+    tap(cx, secondary!(","));
     let actions = cx.debug_bounds("settings-actions").unwrap();
     let far_side = point(actions.right() - px(20.), actions.top() + px(23.));
     cx.simulate_click(far_side, Modifiers::none());
@@ -160,12 +160,11 @@ fn the_far_side_of_the_rescan_row_still_works(cx: &mut TestAppContext) {
     assert_eq!(log.take(), [Intent::SearchAgain]);
 }
 
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn settings_github_icon_opens_the_sone_repository(cx: &mut TestAppContext) {
     let (log, cx) = open(cx, Fixture::Main);
     cx.simulate_resize(MIN_SIZE);
-    tap(cx, "cmd-,");
+    tap(cx, secondary!(","));
     let version = cx.debug_bounds("settings-version").unwrap();
     let link = cx.debug_bounds("settings-github").unwrap();
     let actions = cx.debug_bounds("settings-actions").unwrap();
@@ -180,6 +179,59 @@ fn settings_github_icon_opens_the_sone_repository(cx: &mut TestAppContext) {
         Some("https://github.com/markovejnovic/sone")
     );
     assert_eq!(log.take(), []);
+}
+
+fn set_updates(cx: &mut VisualTestContext, automatic: bool, failure: Option<Failure>) {
+    cx.update(|window, cx| {
+        cx.set_global(Updates { automatic, failure });
+        window.refresh();
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_updates_switch_is_only_in_a_sone_that_updates_itself(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, Fixture::Main);
+    cx.simulate_resize(MIN_SIZE);
+    tap(cx, secondary!(","));
+    assert_eq!(cx.debug_bounds("updates-switch"), None);
+    set_updates(cx, true, None);
+    let switch = cx.debug_bounds("updates-switch").unwrap();
+    if let Some(menu) = cx.debug_bounds("menu-bar-switch") {
+        assert_eq!((switch.left(), switch.size), (menu.left(), menu.size));
+    }
+    cx.simulate_click(switch.center(), Modifiers::none());
+    cx.run_until_parked();
+    cx.read(|cx| assert!(!cx.global::<Updates>().automatic));
+}
+
+/// Each failure, and whether it lights the lamp on the gear and leads to GitHub.
+#[gpui::test]
+fn a_failed_update_is_told(cx: &mut TestAppContext) {
+    const LATEST: &str = "https://github.com/markovejnovic/sone/releases/latest";
+    let rows = [
+        (Failure::Check, false, None),
+        (Failure::Signature, true, None),
+        (Failure::Install("1.1.0".into()), true, Some(LATEST)),
+    ];
+    let (_, cx) = open(cx, Fixture::Main);
+    cx.simulate_resize(MIN_SIZE);
+    for (failure, lit, link) in rows {
+        set_updates(cx, true, Some(failure.clone()));
+        let lamp = cx.debug_bounds("settings-lamp");
+        assert_eq!(lamp.is_some(), lit, "{failure:?}");
+        tap(cx, secondary!(","));
+        let actions = cx.debug_bounds("settings-actions").unwrap();
+        let row = cx.debug_bounds("update-failure").unwrap();
+        assert!(row.bottom() < actions.top(), "{failure:?}");
+        assert!(cx.debug_bounds("updates-switch").is_some(), "{failure:?}");
+        cx.simulate_click(row.center(), Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(cx.opened_url().as_deref(), link, "{failure:?}");
+        tap(cx, "escape");
+    }
+    set_updates(cx, true, None);
+    assert_eq!(cx.debug_bounds("settings-lamp"), None);
 }
 
 #[cfg(target_os = "macos")]
@@ -368,6 +420,7 @@ fn close_button_closes_a_window_the_system_gives_none(cx: &mut TestAppContext) {
     );
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
+    tap(cx, secondary!(","));
     cx.simulate_click(close, Modifiers::none());
-    assert_eq!(cx.windows().len(), 0);
+    assert_eq!(cx.windows().len(), 0, "even over Settings");
 }

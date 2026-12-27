@@ -15,6 +15,7 @@ pub mod shell;
 pub mod shot;
 pub mod status_icon;
 pub mod theme;
+pub mod updates;
 pub mod vm;
 
 use gpui_platform as _;

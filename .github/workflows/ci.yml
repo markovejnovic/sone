@@ -13,6 +13,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   XCODE: /Applications/Xcode.app
+  # For the Mac, Windows and Linux downloads. Builds for a store ignore it.
+  SONE_SELF_UPDATE: 1
   # Fat LTO compiles every dependency again at the end of each build, cached or not.
   CARGO_PROFILE_RELEASE_LTO: ${{ startsWith(github.ref, 'refs/tags/v') && 'fat' || 'off' }}
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ startsWith(github.ref, 'refs/tags/v') && 1 || 16 }}
@@ -32,6 +34,7 @@ jobs:
         run: |
           cargo clippy --workspace --all-targets -- -D warnings
           cargo clippy -p sone --features shot --all-targets -- -D warnings
+          cargo clippy -p sone --features updater --all-targets -- -D warnings
       - name: Clippy for the iPhone
         run: cargo clippy -p sone --target aarch64-apple-ios-sim -- -D warnings
         env:
@@ -40,7 +43,9 @@ jobs:
       - name: Shell scripts
         run: brew install shellcheck && shellcheck tools/*.sh
       - name: Test
-        run: cargo test --workspace --no-fail-fast
+        run: |
+          cargo test --workspace --no-fail-fast
+          cargo test -p sone --features updater
 
   android:
     name: Android app and Play bundle
@@ -131,6 +136,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+      - name: Updater
+        run: |
+          cargo clippy -p sone-update --all-targets -- -D warnings
+          cargo test -p sone-update
       - name: Bundle
         run: cargo linux
       - uses: actions/upload-artifact@v4
@@ -147,6 +156,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Updater
+        run: |
+          cargo clippy -p sone-update --all-targets -- -D warnings
+          cargo test -p sone-update
       - name: Bundle
         run: cargo windows
       - uses: actions/upload-artifact@v4
@@ -184,6 +197,8 @@ jobs:
         env:
           SONE_SIGN_IDENTITY: ${{ env.RELEASE == 'true' && 'Developer ID Application' || '-' }}
           SONE_BUILD: ${{ github.run_number }}
+      - name: Check that the download updates itself
+        run: grep -qF "$(tail -n 1 assets/update.pub)" target/Sone.app/Contents/MacOS/Sone
       - name: Check Mac App Store sandbox
         run: tools/check-mac-store.sh "$(cargo mac sandbox)"
       - name: Notarize
@@ -195,7 +210,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Sone-macos
-          path: target/Sone-macos.dmg
+          path: |
+            target/Sone-macos.dmg
+            target/Sone-macos-update.tar.gz
           if-no-files-found: error
 
   ios:
@@ -256,6 +273,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [check, linux, windows, macos, ios, testflight, android-sign]
     runs-on: macos-26
+    environment:
+      name: release
+      deployment: false
     permissions:
       contents: write
     steps:
@@ -271,13 +291,20 @@ jobs:
         with:
           pattern: Sone-*
           merge-multiple: true
+      - name: Sign what Sone updates itself from
+        run: |
+          brew install minisign
+          tools/sign-updates.sh "${GITHUB_REF_NAME#v}" \
+            Sone-macos-update.tar.gz Sone-windows.exe Sone-linux-x86_64.tar.gz
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp licenses/THIRD_PARTY_NOTICES.txt .
-          files=(Sone-macos.dmg Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip Sone-android.apk THIRD_PARTY_NOTICES.txt)
+          files=(Sone-macos.dmg Sone-macos-update.tar.gz Sone-windows.exe Sone-linux-x86_64.tar.gz Sone-ios-simulator.zip Sone-android.apk THIRD_PARTY_NOTICES.txt)
           shasum -a 256 "${files[@]}" > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" ./*.minisig SHA256SUMS \
             --title "Sone $GITHUB_REF_NAME" --generate-notes \
-            --notes "Sone-macos.dmg is signed with Developer ID and notarized: open it and drag Sone into Applications. Sone-windows.exe is not signed. Unpack Sone-linux-x86_64.tar.gz into ~/.local. Sone-android.apk is signed for ARM64 phones running Android 8 or later. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."
+            --notes "Sone-macos.dmg is signed with Developer ID and notarized: open it and drag Sone into Applications. Sone-windows.exe is not signed. Unpack Sone-linux-x86_64.tar.gz into ~/.local. From then on, these three update themselves, from the .minisig files and Sone-macos-update.tar.gz. Sone-android.apk is signed for ARM64 phones running Android 8 or later. The iPhone build is in TestFlight. Sone-ios-simulator.zip runs in Xcode's iPhone simulator: unzip it and drag Sone.app onto a booted simulator."

@@ -6,7 +6,7 @@ use sone_kit::{
 use sone_ui::fader;
 use sone_units::VolumeStep;
 
-#[cfg(target_os = "macos")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 actions!(sone, [Settings]);
 
 pub const KEY_CONTEXT: &str = "Sone";
@@ -68,8 +68,8 @@ const ROOMS: [&str; 9] = [
 pub fn bind_keys(cx: &mut App) {
     fader::bind_keys(cx);
     let context = Some(KEY_CONTEXT);
-    #[cfg(target_os = "macos")]
-    cx.bind_keys([KeyBinding::new("cmd-,", Settings, context)]);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    cx.bind_keys([KeyBinding::new(secondary!(","), Settings, context)]);
     cx.bind_keys([
         KeyBinding::new("space", PlayPause, context),
         KeyBinding::new("alt-space", PauseAll, context),

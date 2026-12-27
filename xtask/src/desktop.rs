@@ -4,7 +4,7 @@ use anyhow::{Result, ensure};
 use xshell::{Shell, cmd};
 
 use crate::{
-    cargo::{Built, build},
+    cargo::{Built, Updates, build},
     run,
 };
 
@@ -16,7 +16,7 @@ pub fn linux(sh: &Shell) -> Result<PathBuf> {
         cfg!(target_os = "linux"),
         "run cargo linux on Linux: it links that system's libraries"
     );
-    let Built { binary, target_dir } = build(sh, None)?;
+    let Built { binary, target_dir } = build(sh, None, Updates::of_download())?;
     let staging = tempfile::tempdir_in(&target_dir)?;
     let root = staging.path();
     let bin = sh.create_dir(root.join("bin"))?;
@@ -40,7 +40,7 @@ pub fn windows(sh: &Shell) -> Result<PathBuf> {
         cfg!(windows),
         "run cargo windows on Windows: gpui compiles its shaders with that SDK's fxc.exe"
     );
-    let Built { binary, target_dir } = build(sh, None)?;
+    let Built { binary, target_dir } = build(sh, None, Updates::of_download())?;
     let exe = target_dir.join("Sone-windows.exe");
     sh.copy_file(binary, &exe)?;
     Ok(exe)
