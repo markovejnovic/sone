@@ -6363,10 +6363,12 @@ dependencies = [
  "pgpui",
  "pgpui-platform",
  "rstest",
+ "semver",
  "sone-kit",
  "sone-screens",
  "sone-sonos",
  "sone-units",
+ "sone-update",
  "strum",
 ]
 

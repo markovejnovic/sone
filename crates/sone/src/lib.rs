@@ -10,6 +10,8 @@ mod root;
 #[cfg(any(test, feature = "shot", target_vendor = "apple"))]
 mod scenes;
 mod ui_state;
+#[cfg(feature = "updater")]
+mod updates;
 
 use std::time::Instant;
 
@@ -43,6 +45,8 @@ pub fn run() -> anyhow::Result<()> {
         mode,
         timing,
         window,
+        #[cfg(feature = "updater")]
+        updates,
     } = Launch::from_env(started)?;
     let feed = match mode {
         Mode::Fixture { name, vm } => {
@@ -70,6 +74,10 @@ pub fn run() -> anyhow::Result<()> {
         shell::open(cx, window, move |window, cx| {
             cx.new(|cx| Root::new(feed, timing, window, cx)).into()
         });
+        #[cfg(feature = "updater")]
+        if updates {
+            updates::start(cx);
+        }
     });
     Ok(())
 }
