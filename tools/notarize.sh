@@ -4,6 +4,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 DMG=target/Sone-macos.dmg
+APP=target/Sone.app
 : "${ASC_KEY_ID:?the id of an App Store Connect API key}"
 : "${ASC_ISSUER_ID:?the issuer id of that key}"
 KEY=${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}
@@ -19,5 +20,8 @@ if [ "$STATUS" != Accepted ]; then
   exit 1
 fi
 xcrun stapler staple "$DMG" >&2
+# The ticket for the image covers the app in it. An update is that app without the image.
+xcrun stapler staple "$APP" >&2
+COPYFILE_DISABLE=1 tar --no-xattrs -czf target/Sone-macos-update.tar.gz -C target Sone.app
 spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG" >&2
 echo "$ROOT/$DMG"

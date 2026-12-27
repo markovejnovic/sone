@@ -8,7 +8,7 @@ use plist::{Dictionary, Value};
 use xshell::{Shell, cmd};
 
 use crate::{
-    cargo::{Built, build},
+    cargo::{Built, Updates, build},
     run,
 };
 
@@ -48,6 +48,18 @@ impl Target {
             Self::Simulator => "ios",
             Self::Device => "ios-device",
             Self::AppStore => "ios-appstore",
+        }
+    }
+
+    /// Apple forbids an app from its stores to update itself in any other way.
+    fn updates(self) -> Updates {
+        match self {
+            Self::Mac => Updates::of_download(),
+            Self::MacSandbox
+            | Self::MacAppStore
+            | Self::Simulator
+            | Self::Device
+            | Self::AppStore => Updates::Elsewhere,
         }
     }
 
@@ -133,7 +145,7 @@ pub fn bundle(sh: &Shell, target: Target) -> Result<PathBuf> {
     if platform != Platform::MacOs {
         sh.set_var("IPHONEOS_DEPLOYMENT_TARGET", minimum);
     }
-    let Built { binary, target_dir } = build(sh, platform.triple())?;
+    let Built { binary, target_dir } = build(sh, platform.triple(), target.updates())?;
     let out = sh.create_dir(target_dir.join(target.out_dir()))?;
     let staging = tempfile::tempdir_in(&out)?;
     let app = staging.path().join("Payload/Sone.app");

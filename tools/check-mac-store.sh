@@ -41,6 +41,9 @@ if entitlements != expected or entitlements.get("com.apple.security.app-sandbox"
 
 binary = app / "Contents/MacOS" / info["CFBundleExecutable"]
 data = binary.read_bytes()
+# The updater carries this key. App Review Guideline 2.4.5 only lets the store update Sone.
+if Path("assets/update.pub").read_bytes().splitlines()[1] in data:
+    sys.exit(f"{binary.name} can update itself")
 for name in (b"_opaqueRectForWindowMoveWhenInTitlebar", b"_windowRestorationOptions",
              b"NSWindowRestorationOptions", b"_zoomFill:",
              b"_windowResizeNorthWestSouthEastCursor", b"_windowResizeNorthEastSouthWestCursor"):

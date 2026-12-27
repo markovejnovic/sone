@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{env, path::PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use xshell::{Shell, cmd};
@@ -9,14 +9,36 @@ pub struct Built {
     pub target_dir: PathBuf,
 }
 
+/// Who replaces an installed Sone with a newer one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Updates {
+    /// A store, or the person who built it.
+    Elsewhere,
+    /// Sone, from GitHub's releases.
+    Itself,
+}
+
+impl Updates {
+    /// What `SONE_SELF_UPDATE` asks for. CI sets it for the downloads. Without it, a build made at
+    /// a desk stays what it is instead of turning into the latest release.
+    pub fn of_download() -> Self {
+        if env::var_os("SONE_SELF_UPDATE").is_some_and(|v| !v.is_empty()) {
+            Self::Itself
+        } else {
+            Self::Elsewhere
+        }
+    }
+}
+
 /// Builds Sone for release, for `triple` or else for this machine.
-pub fn build(sh: &Shell, triple: Option<&str>) -> Result<Built> {
+pub fn build(sh: &Shell, triple: Option<&str>, updates: Updates) -> Result<Built> {
     let cargo = sh.var_os("CARGO").context("run with cargo xtask")?;
     let target = triple.map(|triple| format!("--target={triple}"));
+    let features = (updates == Updates::Itself).then_some("--features=updater");
     let messages = cmd!(
         sh,
         "{cargo} build --release --locked -p sone --bin sone
-        --message-format=json-render-diagnostics {target...}"
+        --message-format=json-render-diagnostics {target...} {features...}"
     )
     .read()?;
     for line in messages.lines().rev() {
