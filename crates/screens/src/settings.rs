@@ -2,13 +2,14 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Div, Entity, FontWeight, InteractiveElement as _, ParentElement as _, Styled as _, Window,
-    div, px,
+    App, Div, Entity, FontWeight, InteractiveElement as _, ParentElement as _, SharedString,
+    Styled as _, Window, div, px,
 };
 use sone_kit::{
     layout::{EQUALIZER_GLYPH, KNOB_RADIUS, KNOB_WIDTH, MARGIN, TITLE_STRIP, title_row},
     status_icon,
     theme::Theme,
+    updates::{self, Updates},
     vm::Intent,
 };
 use sone_ui::{
@@ -63,7 +64,7 @@ fn group(theme: &Theme) -> Div {
         .border_color(theme.key_edge)
 }
 
-fn row(theme: &Theme, id: &'static str, glyph: Icon, label: &'static str) -> Key {
+fn row(theme: &Theme, id: &'static str, glyph: Icon, label: impl Into<SharedString>) -> Key {
     Key::new(id, Kind::Glyph { open: false })
         .w_full()
         .h(px(36.))
@@ -80,16 +81,15 @@ fn row(theme: &Theme, id: &'static str, glyph: Icon, label: &'static str) -> Key
                 .text_size(px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.ink)
-                .child(label),
+                .child(label.into()),
         )
 }
 
-fn menu_bar_switch(theme: &Theme, on: bool, window: &mut Window, cx: &mut App) -> Div {
-    const ID: &str = "menu-bar-switch";
+fn switch(theme: &Theme, id: &'static str, on: bool, window: &mut Window, cx: &mut App) -> Div {
     const INSET: f32 = 2.;
     const HEIGHT: f32 = INSET + KNOB_WIDTH + INSET;
 
-    let slide = motion::watch(ID, on, window, cx);
+    let slide = motion::watch(id, on, window, cx);
     let t = motion::ease_out(slide.progress(Duration::from_millis(110), window, cx));
     let position = if on { t } else { 1. - t };
     let off_track = theme.ink_3.blend(theme.ink_4);
@@ -118,7 +118,7 @@ fn menu_bar_switch(theme: &Theme, on: bool, window: &mut Window, cx: &mut App) -
         .justify_center()
         .child(div().w(px(1.)).h(px(8.)).bg(theme.ink_3));
     div()
-        .debug_selector(|| ID.into())
+        .debug_selector(|| id.into())
         .relative()
         .flex_none()
         .w(px(HEIGHT + KNOB_WIDTH))
@@ -126,6 +126,21 @@ fn menu_bar_switch(theme: &Theme, on: bool, window: &mut Window, cx: &mut App) -
         .rounded(px(KNOB_RADIUS + INSET))
         .bg(track)
         .child(cap)
+}
+
+/// The switch, or the way to a release that Sone cannot install by itself.
+fn updates_row(theme: &Theme, updates: Updates, window: &mut Window, cx: &mut App) -> Key {
+    const ID: &str = "updates";
+    match updates {
+        Updates::Automatic(on) => row(theme, ID, Icon::Update, "Update Automatically")
+            .child(switch(theme, "updates-switch", on, window, cx))
+            .on_press(move |window, cx| {
+                cx.set_global(Updates::Automatic(!on));
+                window.refresh();
+            }),
+        Updates::ByHand(version) => row(theme, ID, Icon::Update, format!("Get Sone {version}"))
+            .on_press(|_, cx| cx.open_url("https://github.com/markovejnovic/sone/releases/latest")),
+    }
 }
 
 fn about(theme: &Theme) -> Div {
@@ -169,7 +184,7 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
         .debug_selector(|| "settings-preferences".into())
         .child(
             row(theme, "status-icon", Icon::MenuBar, "Show in Menu Bar")
-                .child(menu_bar_switch(theme, in_bar, window, cx))
+                .child(switch(theme, "menu-bar-switch", in_bar, window, cx))
                 .on_press(move |window, cx| {
                     if in_bar {
                         status_icon::turn_off(window, cx);
@@ -179,6 +194,12 @@ pub fn card(frame: &Frame, state: &Open, window: &mut Window, cx: &mut App) -> D
                     window.refresh();
                 }),
         );
+    let preferences = match updates::current(cx).cloned() {
+        Some(updates) => preferences
+            .child(rule())
+            .child(updates_row(theme, updates, window, cx)),
+        None => preferences,
+    };
     let close = state.clone();
     let emit = frame.emit.clone();
     let shortcut = |keys| div().text_size(px(13.)).text_color(theme.ink_2).child(keys);

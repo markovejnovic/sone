@@ -4,6 +4,8 @@ use gpui::{
     Context, Decorations, Entity, FocusHandle, IntoElement, KeyUpEvent, Keystroke, Modifiers,
     Render, TestAppContext, Tiling, VisualContext as _, VisualTestContext, Window,
 };
+#[cfg(target_os = "macos")]
+use sone_kit::updates::Updates;
 use sone_kit::{
     fixtures::Fixture,
     layout::drawn_buttons,
@@ -180,6 +182,46 @@ fn settings_github_icon_opens_the_sone_repository(cx: &mut TestAppContext) {
         Some("https://github.com/markovejnovic/sone")
     );
     assert_eq!(log.take(), []);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn the_updates_row_is_only_in_a_sone_that_updates_itself(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, Fixture::Main);
+    cx.simulate_resize(MIN_SIZE);
+    tap(cx, "cmd-,");
+    assert_eq!(cx.debug_bounds("updates-switch"), None);
+    let store = cx.debug_bounds("settings-preferences").unwrap();
+    cx.update(|window, cx| {
+        cx.set_global(Updates::Automatic(true));
+        window.refresh();
+    });
+    cx.run_until_parked();
+    let group = cx.debug_bounds("settings-preferences").unwrap();
+    let switch = cx.debug_bounds("updates-switch").unwrap();
+    let menu = cx.debug_bounds("menu-bar-switch").unwrap();
+    assert!(group.size.height > store.size.height);
+    assert_eq!((switch.left(), switch.size), (menu.left(), menu.size));
+    cx.simulate_click(switch.center(), Modifiers::none());
+    cx.run_until_parked();
+    cx.read(|cx| assert_eq!(*cx.global::<Updates>(), Updates::Automatic(false)));
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn an_update_sone_cannot_install_is_a_link(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, Fixture::Main);
+    cx.update(|_, cx| cx.set_global(Updates::ByHand("1.1.0".into())));
+    tap(cx, "cmd-,");
+    assert_eq!(cx.debug_bounds("updates-switch"), None);
+    let group = cx.debug_bounds("settings-preferences").unwrap();
+    let row = gpui::point(group.center().x, group.bottom() - gpui::px(20.));
+    cx.simulate_click(row, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://github.com/markovejnovic/sone/releases/latest")
+    );
 }
 
 #[cfg(target_os = "macos")]
