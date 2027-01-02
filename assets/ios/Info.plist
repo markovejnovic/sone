@@ -9,6 +9,7 @@
   <key>CFBundleName</key><string>Sone</string>
   <key>CFBundleDisplayName</key><string>Sone</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CADisableMinimumFrameDurationOnPhone</key><true/>
   <key>DTCompiler</key><string>com.apple.compilers.llvm.clang.1_0</string>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>MinimumOSVersion</key><string>16.0</string>

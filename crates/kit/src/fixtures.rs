@@ -3,8 +3,8 @@ use sone_units::{Level, Tone, Volume};
 use strum::{Display, EnumString, VariantArray, VariantNames};
 
 use crate::vm::{
-    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
-    Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Center, Channel, Current, HomeTheatre, Line, Page, Phase, PictureState, Plate, RoomKey,
+    SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 
 /// A state of the screen the design draws, by the name `SONE_STATE` takes.
@@ -36,7 +36,7 @@ impl Fixture {
     #[must_use]
     pub fn vm(self) -> Vm {
         match self {
-            Self::Main => ready(Selected::LivingRoom, living_room(), Page::Keypad),
+            Self::Main | Self::Polling => ready(Selected::LivingRoom, living_room(), Page::Keypad),
             Self::Paused => ready(Selected::Bedroom, bedroom(), Page::Keypad),
             Self::Tv => ready(Selected::LivingRoom, living_room_tv(), Page::Keypad),
             Self::Muted => Vm {
@@ -48,10 +48,6 @@ impl Fixture {
             Self::Sound => ready(Selected::LivingRoom, living_room_tv(), Page::Sound),
             Self::SoundBedroom => ready(Selected::Bedroom, bedroom(), Page::Sound),
             Self::SoundKitchen => ready(Selected::Kitchen, kitchen(), Page::Sound),
-            Self::Polling => Vm {
-                polling: true,
-                ..ready(Selected::LivingRoom, living_room(), Page::Keypad)
-            },
             Self::PauseAll => ready(Selected::LivingRoom, paused_all(), Page::Keypad),
             Self::Fault => ready(Selected::Kitchen, kitchen_fault(), Page::Keypad),
             Self::Offline => offline(),
@@ -106,12 +102,16 @@ enum Selected {
 }
 
 fn tray(selected: Selected) -> Vec<TrayKey> {
-    let room = |id, name, art, picture, which| TrayKey {
+    let room = |id, name, art, picture, level, which| TrayKey {
         room: key(id),
         name: text(name),
         art,
         picture,
         selected: selected == which,
+        volume: Some(volume(level)),
+        muted: false,
+        group: None,
+        pending: false,
     };
     vec![
         room(
@@ -119,6 +119,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
             "Bedroom",
             Art::FivePair,
             PictureState::Paused,
+            41,
             Selected::Bedroom,
         ),
         room(
@@ -126,6 +127,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
             "Kitchen",
             Art::OneSl,
             PictureState::Paused,
+            25,
             Selected::Kitchen,
         ),
         room(
@@ -133,6 +135,7 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
             "Living Room",
             Art::Playbar,
             PictureState::Playing { volume: volume(40) },
+            40,
             Selected::LivingRoom,
         ),
     ]
@@ -141,15 +144,14 @@ fn tray(selected: Selected) -> Vec<TrayKey> {
 fn tray_with(selected: Selected, i: usize, picture: PictureState) -> Vec<TrayKey> {
     let mut tray = tray(selected);
     tray[i].picture = picture;
+    tray[i].muted = picture == PictureState::Muted;
     tray
 }
 
 fn ready(selected: Selected, current: Current, page: Page) -> Vm {
     Vm {
         phase: Phase::Ready,
-        polling: false,
         tray: tray(selected),
-        bracket: None,
         current: Some(current),
         page,
         flashes: Vec::new(),
@@ -159,9 +161,7 @@ fn ready(selected: Selected, current: Current, page: Page) -> Vm {
 const fn searching(phase: Phase) -> Vm {
     Vm {
         phase,
-        polling: false,
         tray: Vec::new(),
-        bracket: None,
         current: None,
         page: Page::Keypad,
         flashes: Vec::new(),
@@ -194,10 +194,8 @@ const fn living_room() -> Current {
         art: Art::Playbar,
         behind: None,
         picture: PictureState::Playing { volume: volume(40) },
-        flags: Vec::new(),
         volume: VolumeReadout {
             value: Some(volume(40)),
-            caption: None,
             entry: None,
         },
         line: Line::Playing {
@@ -217,7 +215,6 @@ const fn living_room() -> Current {
 
 fn living_room_tv() -> Current {
     Current {
-        flags: vec![Flag::Night],
         line: Line::Playing {
             tag: None,
             title: text("TV"),
@@ -236,10 +233,8 @@ fn living_room_tv() -> Current {
 fn muted() -> Current {
     Current {
         picture: PictureState::Muted,
-        flags: Vec::new(),
         volume: VolumeReadout {
             value: Some(volume(40)),
-            caption: None,
             entry: None,
         },
         muted: true,
@@ -251,7 +246,6 @@ fn entry() -> Current {
     Current {
         volume: VolumeReadout {
             value: Some(volume(40)),
-            caption: None,
             entry: Some(text("3")),
         },
         ..living_room()
@@ -273,10 +267,8 @@ const fn bedroom() -> Current {
         art: Art::FivePair,
         behind: None,
         picture: PictureState::Paused,
-        flags: Vec::new(),
         volume: VolumeReadout {
             value: Some(volume(41)),
-            caption: None,
             entry: None,
         },
         line: Line::Playing {
@@ -312,10 +304,8 @@ const fn kitchen() -> Current {
         art: Art::OneSl,
         behind: None,
         picture: PictureState::Paused,
-        flags: Vec::new(),
         volume: VolumeReadout {
             value: Some(volume(25)),
-            caption: None,
             entry: None,
         },
         line: Line::Playing {
@@ -350,12 +340,12 @@ fn kitchen_fault() -> Current {
 fn offline() -> Vm {
     let mut tray = tray(Selected::Kitchen);
     tray[1].picture = PictureState::Offline;
+    tray[1].volume = None;
     let base = kitchen();
     let current = Current {
         picture: PictureState::Offline,
         volume: VolumeReadout {
             value: None,
-            caption: Some(Caption::Offline),
             entry: None,
         },
         line: Line::Offline(text("Not responding since 18:02, trying again")),
@@ -382,17 +372,17 @@ fn grouped() -> Vm {
         picture: PictureState::Playing { volume: volume(32) },
         volume: VolumeReadout {
             value: Some(volume(32)),
-            caption: Some(Caption::GroupVolume),
             entry: None,
         },
         ..living_room()
     };
     let mut tray = tray(Selected::LivingRoom);
-    tray.swap(1, 2);
-    tray[2].picture = PictureState::Playing { volume: volume(25) };
+    tray[1].picture = PictureState::Playing { volume: volume(25) };
+    for room in [1, 2] {
+        tray[room].group = Some(key(LIVING_ROOM));
+    }
     Vm {
         tray,
-        bracket: Some(1..3),
         ..ready(Selected::LivingRoom, current, Page::Keypad)
     }
 }
@@ -443,7 +433,7 @@ mod tests {
                 ),
             ]);
         };
-        broken([room_rules(vm, current), display_rules(vm, current)].concat())
+        broken(room_rules(vm, current))
     }
 
     fn broken(rules: Vec<Rule>) -> Vec<&'static str> {
@@ -454,12 +444,9 @@ mod tests {
             .collect()
     }
 
-    fn members(current: &Current) -> usize {
-        current.with.as_ref().map_or(0, |with| with.count)
-    }
-
     fn room_rules(vm: &Vm, current: &Current) -> Vec<Rule> {
         let offline = current.offline();
+        let grouped = current.with.as_ref().is_some_and(|with| with.count > 0);
         let selected: Vec<&TrayKey> = vm.tray.iter().filter(|key| key.selected).collect();
         vec![
             (
@@ -481,30 +468,11 @@ mod tests {
                         && current.transport.center == Center::Disabled
                         && vm.page == Page::Keypad),
             ),
-        ]
-    }
-
-    fn display_rules(vm: &Vm, current: &Current) -> Vec<Rule> {
-        let grouped = members(current) > 0;
-        vec![
             (
-                "the caption follows offline and grouping",
-                current.volume.caption == expected_caption(current),
-            ),
-            (
-                "a group draws one member behind and brackets the tray",
-                current.behind.is_some() == grouped && vm.bracket.is_some() == grouped,
+                "a group draws one member behind and marks its tiles",
+                current.behind.is_some() == grouped
+                    && vm.tray.iter().any(|key| key.group.is_some()) == grouped,
             ),
         ]
-    }
-
-    fn expected_caption(current: &Current) -> Option<Caption> {
-        if current.offline() {
-            Some(Caption::Offline)
-        } else if members(current) > 0 {
-            Some(Caption::GroupVolume)
-        } else {
-            None
-        }
     }
 }

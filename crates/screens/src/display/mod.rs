@@ -8,13 +8,12 @@ use gpui::{
     size,
 };
 use sone_kit::{
-    APP_NAME,
     layout::{
         EQUALIZER_GLYPH, LevelLayout, MARGIN, MOBILE, Numeral, TITLE_STRIP, TitleRow, level_layout,
-        message_layout, title_row,
+        message_layout,
     },
     theme::Theme,
-    vm::{Art, Current, Intent, Line, Page, Phase, PictureState, SourceTag, VolumeReadout},
+    vm::{Art, Current, Intent, Line, Page, Phase, PictureState, SourceTag},
 };
 use sone_ui::{
     icon::{Icon, icon},
@@ -60,7 +59,19 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
         shadow::inner(0., -1., 0., theme.display_edge),
         shadow::outer(0., 1., 0., theme.key_hi),
     ]);
-    let row = title_row(frame.metrics().window.width, frame.buttons);
+    #[cfg(not(target_os = "ios"))]
+    let row = sone_kit::layout::title_row(frame.metrics().window.width, frame.buttons);
+    #[cfg(target_os = "ios")]
+    let (row, face) = {
+        let (row, privacy) = sone_kit::layout::ios_title_row(frame.metrics().window.width);
+        let key = Key::new("privacy", Kind::Glyph { open: false })
+            .icon(Icon::Privacy)
+            .icon_size(EQUALIZER_GLYPH)
+            .tooltip("Privacy Policy")
+            .on_press(|_, cx| cx.open_url(sone_kit::PRIVACY_URL))
+            .size_full();
+        (row, face.child(place(div(), privacy).occlude().child(key)))
+    };
     match (frame.vm.phase, frame.current()) {
         (Phase::Blank, _) | (Phase::Ready, None) => face,
         (Phase::Discovering, _) => face.children(searching(frame, Search::Listening, &row, window)),
@@ -105,27 +116,6 @@ pub fn display(frame: &Frame, window: &Window) -> Div {
     }
 }
 
-fn polling_tooltip() -> SharedString {
-    let (firewall, fix) = if cfg!(target_os = "macos") {
-        (
-            "the macOS firewall",
-            " in System Settings › Network › Firewall",
-        )
-    } else if cfg!(windows) {
-        (
-            "Windows Firewall",
-            " in Windows Security › Firewall & network protection",
-        )
-    } else {
-        ("a firewall", "")
-    };
-    format!(
-        "Live updates are blocked, probably by {firewall}. {APP_NAME} checks every 2 s instead. \
-         Allow incoming connections for {APP_NAME}{fix}."
-    )
-    .into()
-}
-
 fn body(frame: &Frame) -> Div {
     place(
         div(),
@@ -134,18 +124,12 @@ fn body(frame: &Frame) -> Div {
 }
 
 fn room_header(frame: &Frame, current: &Current, row: &TitleRow, window: &Window) -> Div {
-    let polling = frame.vm.polling.then(|| header::Status {
-        word: "POLLING",
-        tooltip: Some(polling_tooltip()),
-    });
     header::Header {
         name: current.name.clone(),
         center_x: cfg!(target_os = "macos").then_some(frame.metrics().window.width / 2.),
         others: text::others(current.with.as_ref()),
         size: px(NAME_SIZE),
         line_height: px(NAME_LINE),
-        status: polling,
-        flags: &current.flags,
     }
     .draw(
         if frame.at.inline_sound.is_some() {
@@ -172,15 +156,8 @@ fn readout(frame: &Frame, current: &Current, window: &Window) -> Vec<AnyElement>
     let entry = current.volume.entry.is_some();
     let mut controls = vec![
         picture(current, art).into_any_element(),
-        numeral_and_caption(
-            frame.metrics().dw,
-            &current.volume,
-            &numeral,
-            current.muted,
-            theme,
-            window,
-        )
-        .into_any_element(),
+        numeral_and_caption(frame.metrics().dw, current, &numeral, theme, window)
+            .into_any_element(),
         place(
             now_playing(&current.line, line.size.width, theme, window),
             line,
@@ -291,15 +268,15 @@ const CARET_GAP: f32 = 3.;
 
 fn numeral_and_caption(
     dw: Pixels,
-    readout: &VolumeReadout,
+    current: &Current,
     numeral: &Numeral,
-    muted: bool,
     theme: &Theme,
     window: &Window,
 ) -> Div {
     const CAPTION_INSET: f32 = 3.;
     let n = numeral.size;
-    let ink = if muted && readout.entry.is_none() {
+    let readout = &current.volume;
+    let ink = if current.muted && readout.entry.is_none() {
         theme.ink_3
     } else {
         theme.ink
@@ -328,7 +305,7 @@ fn numeral_and_caption(
             .items_center()
             .child(digits)
             .children(
-                text::caption(readout)
+                text::caption(current)
                     .map(|caption| caps(Caps::Caption, caption, theme.ink_2).mt(px(2.))),
             );
     }
@@ -341,7 +318,7 @@ fn numeral_and_caption(
         .items_start()
         .debug_selector(|| "numeral".into())
         .child(digits)
-        .children(text::caption(readout).map(|caption| {
+        .children(text::caption(current).map(|caption| {
             caps(Caps::Caption, caption, theme.ink_2)
                 .absolute()
                 .right(px(CAPTION_INSET))
@@ -513,8 +490,6 @@ fn searching(frame: &Frame, search: Search, row: &TitleRow, window: &Window) -> 
         others: None,
         size: px(NAME_SIZE),
         line_height: px(NAME_LINE),
-        status: None,
-        flags: &[],
     };
     let [first, second] = lines;
     let message = place(div(), layout.column)

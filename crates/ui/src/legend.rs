@@ -100,7 +100,6 @@ impl RenderOnce for Tracked {
 pub enum Caps {
     Key,
     KeyLong,
-    Flag,
     Caption,
     Tag,
     Print,
@@ -124,7 +123,7 @@ impl Caps {
             Self::Key => 10.5,
             Self::KeyLong => 9.5,
             Self::Fader => 10.,
-            Self::Flag | Self::Caption | Self::Tag => 9.,
+            Self::Caption | Self::Tag => 9.,
             Self::Print | Self::End => 8.5,
         })
     }
@@ -134,7 +133,6 @@ impl Caps {
         match self {
             Self::Key | Self::Fader => 0.08,
             Self::KeyLong => 0.04,
-            Self::Flag => 0.09,
             Self::Caption => 0.12,
             Self::Tag | Self::End => 0.10,
             Self::Print => 0.14,
@@ -145,14 +143,14 @@ impl Caps {
     pub const fn weight(self) -> FontWeight {
         match self {
             Self::Key | Self::KeyLong | Self::Fader => FontWeight::SEMIBOLD,
-            Self::Flag | Self::Caption | Self::Tag | Self::Print | Self::End => FontWeight::BOLD,
+            Self::Caption | Self::Tag | Self::Print | Self::End => FontWeight::BOLD,
         }
     }
 
     #[must_use]
     pub const fn line_height(self) -> Pixels {
         px(match self {
-            Self::Key | Self::KeyLong | Self::Flag | Self::Caption | Self::Tag | Self::Fader => 12.,
+            Self::Key | Self::KeyLong | Self::Caption | Self::Tag | Self::Fader => 12.,
             Self::Print | Self::End => 10.,
         })
     }

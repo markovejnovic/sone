@@ -1,22 +1,19 @@
-use std::{
-    ops::Range,
-    time::{Instant, SystemTime},
-};
+use std::time::{Instant, SystemTime};
 
 use gpui::SharedString;
 use jiff::{Timestamp, tz::TimeZone};
 use sone_kit::vm::{
-    Art, Caption, Center, Channel, Current, Flag, HomeTheatre, Line, Page, Phase, PictureState,
-    Plate, RoomKey, SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
+    Art, Center, Channel, Current, HomeTheatre, Line, Page, Phase, PictureState, Plate, RoomKey,
+    SoundPage, SourceTag, TransportKeys, TrayKey, Vm, VolumeReadout, With,
 };
 use sone_sonos::{
-    Actions, ControlKey, Events, HouseholdState, Makeup, Model, Overlay, PlayPause, Reach, Room,
-    RoomId, Shown, Source, Transport, TvInput,
+    Actions, ControlKey, HouseholdState, Makeup, Model, Overlay, PlayPause, Reach, Room, RoomId,
+    Shown, Source, Transport, TvInput,
 };
 use sone_units::{Tone, Volume};
 
 use crate::{
-    here::{Here, is_offline, plays},
+    here::{Here, is_offline, plays, tray_group},
     ui_state::{Entry, UiState},
 };
 
@@ -45,11 +42,7 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
         Phase::Blank | Phase::Discovering | Phase::NoneFound => None,
     };
     let tray = match phase {
-        Phase::Ready => state
-            .rooms
-            .iter()
-            .map(|room| tray_key(&view, room, here.as_ref().map(|here| here.room)))
-            .collect(),
+        Phase::Ready => tray(&view, here.as_ref()),
         Phase::Blank | Phase::Discovering | Phase::NoneFound => Vec::new(),
     };
     let page = match &here {
@@ -58,9 +51,7 @@ pub fn present(state: &HouseholdState, overlay: &Overlay, ui: &UiState, now: &No
     };
     Vm {
         phase,
-        polling: state.events == Events::Polling,
         tray,
-        bracket: here.as_ref().and_then(|here| bracket(state, here.room)),
         current: here.as_ref().map(|here| current(&view, here, ui, now)),
         page,
         flashes: ui.flashes.clone(),
@@ -105,17 +96,44 @@ impl View<'_> {
     }
 }
 
-fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
+/// Use the same group identity for both ends of a pending join, even if neither
+/// is selected. Only the tray anticipates the change. Playback follows the speakers.
+fn tray(view: &View, here: Option<&Here>) -> Vec<TrayKey> {
+    let mut keys: Vec<_> = view
+        .state
+        .rooms
+        .iter()
+        .map(|room| tray_key(view, room, here))
+        .collect();
+    let mut counts = std::collections::HashMap::new();
+    for group in keys.iter().filter_map(|key| key.group.clone()) {
+        *counts.entry(group).or_insert(0usize) += 1;
+    }
+    for key in &mut keys {
+        if key
+            .group
+            .as_ref()
+            .is_some_and(|group| counts.get(group) == Some(&1))
+        {
+            key.group = None;
+        }
+    }
+    keys
+}
+
+fn tray_key(view: &View, room: &Room, here: Option<&Here>) -> TrayKey {
     let rendering = room.rendering.as_ref();
+    let volume = rendering.map(|r| view.shown(&ControlKey::Volume(room.id.clone()), r.volume));
+    let muted = rendering.is_some_and(|r| view.shown(&ControlKey::Mute(room.id.clone()), r.mute));
     let picture = if is_offline(room) {
         PictureState::Offline
     } else if !plays(view.state, &room.id) {
         PictureState::Paused
-    } else if rendering.is_some_and(|r| r.mute) {
+    } else if muted {
         PictureState::Muted
     } else {
         PictureState::Playing {
-            volume: rendering.map_or(Volume::ZERO, |r| r.volume),
+            volume: volume.unwrap_or(Volume::ZERO),
         }
     };
     TrayKey {
@@ -123,23 +141,12 @@ fn tray_key(view: &View, room: &Room, selected: Option<&Room>) -> TrayKey {
         name: room.name.clone().into(),
         art: art(&room.makeup),
         picture,
-        selected: selected.is_some_and(|selected| selected.id == room.id),
+        selected: here.is_some_and(|here| here.room.id == room.id),
+        volume: volume.filter(|_| !is_offline(room)),
+        muted,
+        group: Some(room_key(tray_group(view.state, &room.id))),
+        pending: view.state.membership.contains_key(&room.id),
     }
-}
-
-fn bracket(state: &HouseholdState, room: &Room) -> Option<Range<usize>> {
-    let group = state.group_of(&room.id)?;
-    if group.members.len() < 2 {
-        return None;
-    }
-    let indices: Vec<usize> = state
-        .rooms
-        .iter()
-        .enumerate()
-        .filter(|(_, other)| group.members.contains(&other.id))
-        .map(|(i, _)| i)
-        .collect();
-    Some(*indices.first()?..*indices.last()? + 1)
 }
 
 fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
@@ -148,7 +155,6 @@ fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
     let muted = shown_mute(view, here);
     let volume = shown_volume(view, here);
     let sound = sound_page(view, here);
-    let home_theatre = sound.home_theatre;
     let line = match (ui.message(now.instant), &room.reach) {
         (Some(message), _) => Line::Message(message.clone()),
         (None, Reach::Unreachable { since }) => Line::Offline(
@@ -171,10 +177,8 @@ fn current(view: &View, here: &Here, ui: &UiState, now: &Now) -> Current {
         art: art(&room.makeup),
         behind: here.others.first().map(|first| art(&first.makeup)),
         picture: picture(here, muted, volume),
-        flags: flags(home_theatre),
         volume: VolumeReadout {
             value: volume.filter(|_| !offline),
-            caption: caption(here),
             entry: ui.entry.as_ref().map(Entry::text),
         },
         line,
@@ -207,23 +211,6 @@ fn picture(here: &Here, muted: bool, volume: Option<Volume>) -> PictureState {
     PictureState::Playing {
         volume: volume.unwrap_or(Volume::ZERO),
     }
-}
-
-fn caption(here: &Here) -> Option<Caption> {
-    if here.offline() {
-        return Some(Caption::Offline);
-    }
-    here.grouped().then_some(Caption::GroupVolume)
-}
-
-fn flags(home_theatre: Option<HomeTheatre>) -> Vec<Flag> {
-    let Some(HomeTheatre { night, speech, .. }) = home_theatre else {
-        return Vec::new();
-    };
-    [night.then_some(Flag::Night), speech.then_some(Flag::Speech)]
-        .into_iter()
-        .flatten()
-        .collect()
 }
 
 fn now_playing(transport: Option<&Transport>) -> Line {
@@ -405,7 +392,7 @@ pub mod tests {
     use std::time::Duration;
 
     use rstest::rstest;
-    use sone_sonos::Track;
+    use sone_sonos::{MembershipChange, Track};
     use sone_units::Level;
 
     use super::*;
@@ -444,8 +431,8 @@ pub mod tests {
                 next: false,
             }
         );
-        assert_eq!(current.flags, [Flag::Night]);
         let home_theatre = current.sound.home_theatre.unwrap();
+        assert!(home_theatre.night);
         assert_eq!(
             home_theatre.surround,
             Channel {
@@ -538,8 +525,10 @@ pub mod tests {
         let state = grouped();
         let vm = vm(&state, LIVING_ROOM);
         let names: Vec<&str> = vm.tray.iter().map(|key| key.name.as_ref()).collect();
-        assert_eq!(names, ["Bedroom", "Living Room", "Kitchen"]);
-        assert_eq!(vm.bracket, Some(1..3));
+        assert_eq!(names, ["Bedroom", "Kitchen", "Living Room"]);
+        let groups: Vec<_> = vm.tray.iter().map(|key| key.group.clone()).collect();
+        let living_room = Some(room_key(&id(LIVING_ROOM)));
+        assert_eq!(groups, [None, living_room.clone(), living_room]);
         let current = vm.current.unwrap();
         assert_eq!(
             current.with,
@@ -549,7 +538,6 @@ pub mod tests {
             })
         );
         assert_eq!(current.behind, Some(Art::OneSl));
-        assert_eq!(current.volume.caption, Some(Caption::GroupVolume));
         assert_eq!(current.volume.value, Some(Volume::clamped(32)));
     }
 
@@ -567,11 +555,10 @@ pub mod tests {
         let current = current_of(&state, LIVING_ROOM);
         assert!(current.muted);
         assert_eq!(current.picture, PictureState::Muted);
-        assert_eq!(current.flags, [Flag::Night]);
     }
 
     #[rstest]
-    fn flags_run_in_priority_order() {
+    fn night_and_speech_stay_available_in_sound_settings() {
         let mut state = household();
         let living_room = state.rooms[2].rendering.as_mut().unwrap();
         living_room.mute = true;
@@ -579,7 +566,8 @@ pub mod tests {
             ht.speech = true;
         }
         let current = current_of(&state, LIVING_ROOM);
-        assert_eq!(current.flags, [Flag::Night, Flag::Speech]);
+        let ht = current.sound.home_theatre.unwrap();
+        assert!(ht.night && ht.speech);
     }
 
     #[rstest]
@@ -594,7 +582,6 @@ pub mod tests {
         let current = vm.current.unwrap();
         assert_eq!(current.picture, PictureState::Offline);
         assert_eq!(current.volume.value, None);
-        assert_eq!(current.volume.caption, Some(Caption::Offline));
         assert_eq!(
             current.line,
             Line::Offline("Not responding since 11:50, trying again".into())
@@ -604,11 +591,11 @@ pub mod tests {
     }
 
     #[rstest]
-    fn blocked_events_show_polling() {
+    fn switching_to_polling_keeps_the_same_display() {
         let mut state = household();
-        state.events = Events::Polling;
-        assert!(vm(&state, LIVING_ROOM).polling);
-        assert!(!vm(&household(), LIVING_ROOM).polling);
+        let live = vm(&state, LIVING_ROOM);
+        state.events = sone_sonos::Events::Polling;
+        assert_eq!(vm(&state, LIVING_ROOM), live);
     }
 
     #[rstest]
@@ -707,7 +694,7 @@ pub mod tests {
         let current = vm.current.unwrap();
         assert_eq!(current.art, pair);
         assert_eq!(vm.tray[0].art, pair);
-        assert_eq!((current.with, vm.bracket), (None, None));
+        assert_eq!((current.with, vm.tray[0].group.clone()), (None, None));
     }
 
     #[rstest]
@@ -753,5 +740,46 @@ pub mod tests {
         if !ready {
             assert_eq!(vm.page, Page::Keypad);
         }
+    }
+
+    #[test]
+    fn pending_joins_show_on_both_cards_even_when_neither_room_is_selected() {
+        let mut state = household();
+        state
+            .membership
+            .insert(id(KITCHEN), MembershipChange::Joining { to: id(BEDROOM) });
+        let tray = vm(&state, LIVING_ROOM).tray;
+        let group = Some(room_key(&id(BEDROOM)));
+        assert_eq!(tray[0].group, group);
+        assert_eq!(tray[1].group, group);
+        assert_eq!(tray[2].group, None);
+    }
+
+    #[test]
+    fn selecting_a_solo_room_keeps_the_other_cards_joined() {
+        let tray = vm(&grouped(), BEDROOM).tray;
+        assert_eq!(tray[0].group, None);
+        assert_eq!(tray[1].group, Some(room_key(&id(LIVING_ROOM))));
+        assert_eq!(tray[2].group, tray[1].group);
+    }
+
+    #[rstest]
+    #[case::joining(MembershipChange::Joining { to: id(LIVING_ROOM) }, BEDROOM, true)]
+    #[case::leaving(MembershipChange::Leaving, KITCHEN, false)]
+    fn a_change_on_its_way_shows_as_done(
+        #[case] change: MembershipChange,
+        #[case] room: &str,
+        #[case] linked: bool,
+    ) {
+        let mut state = grouped();
+        state.membership.insert(id(room), change);
+        let tray = vm(&state, LIVING_ROOM).tray;
+        let key = tray
+            .iter()
+            .find(|key| key.room == room_key(&id(room)))
+            .unwrap();
+        assert!(key.pending);
+        assert_eq!(key.group.is_some(), linked);
+        assert_eq!(tray[2].group.is_some(), linked);
     }
 }

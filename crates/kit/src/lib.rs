@@ -1,6 +1,7 @@
 pub const APP_NAME: &str = "Sone";
 /// The name of the `.desktop` file, which gives the window its icon on Linux.
 pub const APP_ID: &str = "com.markovejnovic.sone";
+pub const PRIVACY_URL: &str = "https://github.com/markovejnovic/sone/blob/main/PRIVACY.md";
 
 pub mod fixtures;
 pub mod layout;

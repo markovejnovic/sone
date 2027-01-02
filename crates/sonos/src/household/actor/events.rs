@@ -243,7 +243,7 @@ impl Actor {
             Service::GroupRenderingControl => {
                 self.group_rendering_event(&room, &notification.body, now);
             }
-            Service::ZoneGroupTopology => self.topology_event(&notification.body),
+            Service::ZoneGroupTopology => self.topology_event(&notification.body, now),
         }
     }
 
@@ -308,7 +308,7 @@ impl Actor {
         self.dirty = true;
     }
 
-    fn topology_event(&mut self, body: &str) {
+    fn topology_event(&mut self, body: &str, now: Instant) {
         let properties = match lastchange::parse_properties(body) {
             Ok(properties) => properties,
             Err(err) => return warn!("skipping a ZoneGroupTopology event: {err}"),
@@ -318,7 +318,7 @@ impl Actor {
         };
         match topology::parse(state) {
             Ok(topology) => {
-                self.apply_topology(topology);
+                self.apply_topology(topology, now);
             }
             Err(err) => warn!("skipping a ZoneGroupTopology event: {err}"),
         }

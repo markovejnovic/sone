@@ -1,5 +1,5 @@
 use gpui::{Font, FontWeight, Pixels, SharedString, TextRun, TruncateFrom, Window, font};
-use sone_kit::vm::{Caption, VolumeReadout, With};
+use sone_kit::vm::{Current, With};
 use sone_ui::legend::{Caps, tnum};
 
 pub const FAMILY: &str = ".SystemUIFont";
@@ -15,40 +15,16 @@ pub fn others(with: Option<&With>) -> Option<SharedString> {
 
 pub const NOTHING_PLAYING: &str = "Nothing playing";
 
-pub const fn caption(readout: &VolumeReadout) -> Option<&'static str> {
-    if readout.entry.is_some() {
-        return Some("\u{23ce}");
-    }
-    match readout.caption {
-        Some(Caption::GroupVolume) => Some("GROUP VOLUME"),
-        Some(Caption::Offline) => Some("OFFLINE"),
-        None => None,
+pub fn caption(current: &Current) -> Option<&'static str> {
+    if current.volume.entry.is_some() {
+        Some("\u{23ce}")
+    } else {
+        current.offline().then_some("OFFLINE")
     }
 }
 
 /// How much of a room's name outlasts what stands beside it.
 pub const NAME_KEEPS: f32 = 96.;
-
-pub fn flags_that_fit(
-    available: f32,
-    name: f32,
-    members: f32,
-    status: f32,
-    flags: &[f32],
-) -> usize {
-    const AFTER_NAME: f32 = 8.;
-    const BETWEEN: f32 = 7.;
-    let room = available - name.min(NAME_KEEPS) - members - AFTER_NAME - status
-        + if status > 0. { 0. } else { BETWEEN };
-    flags
-        .iter()
-        .scan(0., |used, width| {
-            *used += width + BETWEEN;
-            Some(*used)
-        })
-        .take_while(|used| *used <= room)
-        .count()
-}
 
 pub fn system(weight: FontWeight) -> Font {
     Font {
@@ -145,7 +121,7 @@ pub fn count(n: usize) -> f32 {
 mod tests {
     use super::*;
     use rstest::rstest;
-    use sone_units::Volume;
+    use sone_kit::fixtures::Fixture;
 
     fn with(first: &'static str, count: usize) -> With {
         With {
@@ -167,46 +143,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::volume(None, None, None)]
-    #[case::group(Some(Caption::GroupVolume), None, Some("GROUP VOLUME"))]
-    #[case::offline(Some(Caption::Offline), None, Some("OFFLINE"))]
-    #[case::typing(None, Some("3"), Some("\u{23ce}"))]
-    fn caption_names_the_numeral(
-        #[case] caption: Option<Caption>,
-        #[case] entry: Option<&'static str>,
-        #[case] expected: Option<&str>,
-    ) {
-        let readout = VolumeReadout {
-            value: Some(Volume::MAX),
-            caption,
-            entry: entry.map(SharedString::new_static),
-        };
-        assert_eq!(self::caption(&readout), expected);
-    }
-
-    #[rstest]
-    #[case::all_fit(268., 88., 0., 60., &[42., 50.], 2)]
-    #[case::lowest_drops_first(248., 88., 0., 60., &[42., 50.], 1)]
-    #[case::long_name_keeps_only_96(300., 180., 0., 60., &[42., 50.], 2)]
-    #[case::none_fit(150., 88., 0., 60., &[42.], 0)]
-    #[case::three_flags_cap(400., 60., 0., 60., &[30., 30., 30.], 3)]
-    #[case::exact_fit(268., 88., 0., 60., &[105.], 1)]
-    #[case::just_over(268., 88., 0., 60., &[105.5], 0)]
-    #[case::members_keep_their_width(268., 82., 65., 60., &[50., 35.], 0)]
-    #[case::grouped_short_name(268., 30., 65., 60., &[50., 50.], 1)]
-    #[case::exact_fit_without_status(150., 88., 0., 0., &[54.], 1)]
-    #[case::just_over_without_status(150., 88., 0., 0., &[54.5], 0)]
-    fn flags_drop_from_the_lowest_priority(
-        #[case] available: f32,
-        #[case] name: f32,
-        #[case] members: f32,
-        #[case] status: f32,
-        #[case] flags: &[f32],
-        #[case] kept: usize,
-    ) {
-        assert_eq!(
-            flags_that_fit(available, name, members, status, flags),
-            kept
-        );
+    #[case::volume(Fixture::Main, None)]
+    #[case::group(Fixture::Grouped, None)]
+    #[case::offline(Fixture::Offline, Some("OFFLINE"))]
+    #[case::typing(Fixture::Entry, Some("\u{23ce}"))]
+    fn caption_names_the_numeral(#[case] fixture: Fixture, #[case] expected: Option<&str>) {
+        assert_eq!(caption(&fixture.vm().current.unwrap()), expected);
     }
 }

@@ -1,11 +1,10 @@
-use std::{ops::Range, time::Instant};
+use std::time::Instant;
 
 use derive_more::Display;
 use gpui::SharedString;
 use nutype::nutype;
 pub use sone_art::Art;
 use sone_units::{Level, Tone, Volume, VolumeStep};
-use strum::IntoStaticStr;
 
 /// Which room a key stands for.
 #[derive(Clone, Debug, Display, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -36,9 +35,7 @@ impl Digit {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Vm {
     pub phase: Phase,
-    pub polling: bool,
     pub tray: Vec<TrayKey>,
-    pub bracket: Option<Range<usize>>,
     pub current: Option<Current>,
     pub page: Page,
     pub flashes: Vec<Flash>,
@@ -65,6 +62,13 @@ pub struct TrayKey {
     pub art: Art,
     pub picture: PictureState,
     pub selected: bool,
+    /// The room's own volume, absent while it cannot be turned.
+    pub volume: Option<Volume>,
+    pub muted: bool,
+    /// The room's group, named by the room that leads it, for a room that plays with others.
+    pub group: Option<RoomKey>,
+    /// The speakers have yet to show the change asked of them.
+    pub pending: bool,
 }
 
 impl TrayKey {
@@ -82,7 +86,6 @@ pub struct Current {
     pub art: Art,
     pub behind: Option<Art>,
     pub picture: PictureState,
-    pub flags: Vec<Flag>,
     pub volume: VolumeReadout,
     pub line: Line,
     pub transport: TransportKeys,
@@ -116,15 +119,8 @@ pub enum PictureState {
 pub struct VolumeReadout {
     /// The volume to show and to turn, `None` when there is none to turn.
     pub value: Option<Volume>,
-    pub caption: Option<Caption>,
     /// The digits typed so far, if any.
     pub entry: Option<SharedString>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Caption {
-    GroupVolume,
-    Offline,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -182,14 +178,6 @@ impl Plate {
     }
 }
 
-/// A sound setting worth a word beside the room's name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoStaticStr)]
-#[strum(serialize_all = "UPPERCASE", const_into_str)]
-pub enum Flag {
-    Night,
-    Speech,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundPage {
     pub bass: Tone,
@@ -240,6 +228,21 @@ pub enum Intent {
     /// The room this far into the tray, from `0`.
     RoomAt(usize),
     TogglePage(Page),
+    /// Adds the room to the selected room's group, or takes it out.
+    ToggleMember(RoomKey),
+    /// Dragging a room onto another keeps the receiver's playback.
+    JoinRoom {
+        room: RoomKey,
+        to: RoomKey,
+    },
+    /// Pulling a room away must never add it to another group.
+    LeaveRoom(RoomKey),
+    /// Groups every room, or parts them all when they already play together.
+    ToggleAll,
+    /// One room's own volume, grouped or not.
+    RoomVolume(RoomKey, Gesture<Volume>),
+    RoomVolumeStep(RoomKey, VolumeStep),
+    ToggleRoomMute(RoomKey),
     Back,
     PlayPause,
     Previous,

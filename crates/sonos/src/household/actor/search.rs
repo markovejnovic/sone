@@ -280,7 +280,7 @@ impl Actor {
             "topology from {from} after {} ms",
             now.duration_since(self.started).as_millis()
         );
-        let read = self.apply_topology(topology);
+        let read = self.apply_topology(topology, now);
         let target = self.route_target();
         self.watch.route(target, &local_ip_towards(target));
         if self.phase == Phase::Discovering && self.ready_by.is_none() {

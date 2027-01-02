@@ -185,7 +185,6 @@ pub fn grouped() -> HouseholdState {
         living_room.members.push(id(KITCHEN));
         living_room.volume = Volume::try_new(32).ok();
     }
-    state.rooms.swap(1, 2);
     state
 }
 

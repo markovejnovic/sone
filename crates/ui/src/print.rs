@@ -3,10 +3,7 @@ use gpui::{
 };
 use sone_kit::theme::Theme;
 
-use crate::{
-    icon::{Icon, icon},
-    legend::{Caps, caps},
-};
+use crate::legend::{Caps, caps};
 
 #[derive(Debug, IntoElement)]
 pub struct BracketAbove {
@@ -71,63 +68,6 @@ impl RenderOnce for BracketAbove {
                         &self.label,
                         theme.print,
                     ))),
-            )
-    }
-}
-
-#[derive(Debug, IntoElement)]
-pub struct TrayBracket {
-    left: Pixels,
-    right: Pixels,
-    tray_bottom: Pixels,
-}
-
-impl TrayBracket {
-    #[must_use]
-    pub const fn new(left: Pixels, right: Pixels, tray_bottom: Pixels) -> Self {
-        Self {
-            left,
-            right,
-            tray_bottom,
-        }
-    }
-}
-
-impl RenderOnce for TrayBracket {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        const INSET: f32 = 10.;
-        let theme = cx.global::<Theme>();
-        let (x0, x1) = (self.left + px(INSET), self.right - px(INSET));
-        let middle = (x0 + x1) / 2.;
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .child(
-                div()
-                    .absolute()
-                    .left(x0)
-                    .top(self.tray_bottom + px(3.))
-                    .w(x1 - x0)
-                    .h(px(5.))
-                    .border_b_1()
-                    .border_l_1()
-                    .border_r_1()
-                    .border_color(theme.print)
-                    .rounded_b(px(3.))
-                    .opacity(0.8),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(middle - px(9.))
-                    .top(self.tray_bottom - px(1.))
-                    .w(px(18.))
-                    .h(px(12.))
-                    .flex()
-                    .justify_center()
-                    .bg(theme.shell_bot)
-                    .child(icon(Icon::Link, px(12.), theme.print)),
             )
     }
 }

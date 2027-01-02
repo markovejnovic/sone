@@ -30,9 +30,6 @@ actions!(sone_app, [About,]);
 #[cfg(target_os = "macos")]
 actions!(sone_app, [ToggleDemo, PrivacyPolicy]);
 
-#[cfg(target_vendor = "apple")]
-const PRIVACY_URL: &str = "https://github.com/markovejnovic/sone/blob/main/PRIVACY.md";
-
 pub fn run() -> anyhow::Result<()> {
     let started = Instant::now();
     #[cfg(not(target_os = "android"))]
@@ -78,7 +75,7 @@ fn menus(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(about);
     #[cfg(target_os = "macos")]
-    cx.on_action(|_: &PrivacyPolicy, cx| cx.open_url(PRIVACY_URL));
+    cx.on_action(|_: &PrivacyPolicy, cx| cx.open_url(sone_kit::PRIVACY_URL));
     cx.bind_keys([KeyBinding::new(secondary!("q"), Quit, None)]);
     install_menu(cx, false);
 }

@@ -2,26 +2,77 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddrV4;
+use std::time::{Duration, Instant};
 
 use log::{debug, info, warn};
 
 use super::{Actor, Edition, Purpose};
-use crate::household::io::{JobError, Lane, Outcome, Work};
-use crate::household::state::{GroupEntry, RoomEntry};
-use crate::model::{Events, Phase, RoomId};
+use crate::household::io::{JobError, JobId, Lane, Outcome, Work};
+use crate::household::state::{GroupEntry, GroupRead, RoomEntry};
+use crate::model::{Phase, Reach, RoomId};
 use crate::plan::{Placed, name_key, tray_order};
 use crate::wire::actions;
 use crate::wire::topology::{self, Topology};
 
+// A coordinator moving between groups can leave its former followers out
+// of several consecutive reports while the players elect a new coordinator.
+const ROOM_GRACE: Duration = Duration::from_secs(2);
+
+#[derive(Debug)]
+pub(super) struct RoomCheck {
+    missing: BTreeSet<RoomId>,
+    step: Step,
+}
+
+#[derive(Debug)]
+enum Step {
+    Wait { until: Instant, from: SocketAddrV4 },
+    Reading(JobId),
+}
+
+impl RoomCheck {
+    pub const fn deadline(&self) -> Option<Instant> {
+        match self.step {
+            Step::Wait { until, .. } => Some(until),
+            Step::Reading(_) => None,
+        }
+    }
+}
+
 impl Actor {
-    pub fn read_topology_unless_live(&mut self, room: &RoomId) {
-        if self.events == Events::Live {
+    /// The player that moved can see the new group long before the player
+    /// sending household events does. Only repeat the read, never the write.
+    pub fn check_membership(&mut self, room: &RoomId) {
+        if !self.membership.checking_change(room) {
             return;
         }
         let Some(addr) = self.rooms.get(room).map(|entry| entry.topo.addr) else {
             return;
         };
-        self.read_topology(addr);
+        let purpose = Purpose::CheckMembership {
+            room: room.clone(),
+            addr,
+        };
+        let work = Work::Soap(vec![actions::get_zone_group_state()]);
+        let id = self.submit(addr, work, purpose, Lane::Read);
+        self.membership.checking(room, id);
+    }
+
+    pub fn membership_checked(
+        &mut self,
+        room: &RoomId,
+        addr: SocketAddrV4,
+        job: JobId,
+        result: Result<Outcome, JobError>,
+        now: Instant,
+    ) {
+        let answer = read_answer(addr, result).filter(|_| self.is_at(room, addr));
+        let groups = answer.as_ref().map_or(&[][..], |topology| &topology.groups);
+        if self.membership.checked(room, job, groups, now)
+            && let Some(topology) = answer
+        {
+            self.apply_topology(topology, now);
+        }
     }
 
     pub fn read_topology(&mut self, from: SocketAddrV4) {
@@ -29,23 +80,123 @@ impl Actor {
         self.submit(from, work, Purpose::Topology { from }, Lane::Read);
     }
 
-    pub fn topology_done(&mut self, from: SocketAddrV4, result: Result<Outcome, JobError>) {
+    pub fn topology_done(
+        &mut self,
+        from: SocketAddrV4,
+        result: Result<Outcome, JobError>,
+        now: Instant,
+    ) {
         if let Some(topology) = read_answer(from, result) {
-            self.apply_topology(topology);
+            self.apply_topology(topology, now);
         }
     }
 
-    /// Takes on `topology` and answers with the rooms it is reading afresh.
-    pub fn apply_topology(&mut self, topology: Topology) -> BTreeSet<RoomId> {
-        if self.topology.as_ref() == Some(&topology) {
+    fn verify_missing(&mut self, missing: BTreeSet<RoomId>, topology: &Topology, now: Instant) {
+        // Repeated events must neither count as confirmation nor restart the clock.
+        if self
+            .room_check
+            .as_ref()
+            .is_some_and(|check| check.missing == missing)
+        {
+            return;
+        }
+        if let Some(room) = topology
+            .rooms
+            .iter()
+            .min_by_key(|room| self.reach.reach(&room.id) != Reach::Ok)
+        {
+            self.room_check = Some(RoomCheck {
+                missing,
+                step: Step::Wait {
+                    until: now + ROOM_GRACE,
+                    from: room.addr,
+                },
+            });
+        }
+    }
+
+    pub fn check_missing_rooms(&mut self, now: Instant) {
+        let Some(RoomCheck {
+            step: Step::Wait { until, from },
+            ..
+        }) = self.room_check
+        else {
+            return;
+        };
+        if now < until {
+            return;
+        }
+        let work = Work::Soap(vec![actions::get_zone_group_state()]);
+        let job = self.submit(from, work, Purpose::ConfirmMissing { from }, Lane::Read);
+        if let Some(check) = &mut self.room_check {
+            check.step = Step::Reading(job);
+        }
+    }
+
+    pub fn rooms_checked(
+        &mut self,
+        from: SocketAddrV4,
+        job: JobId,
+        result: Result<Outcome, JobError>,
+        now: Instant,
+    ) {
+        // A newer complete update (even one identical to our last snapshot)
+        // or a different set of missing rooms invalidates this read.
+        let Some(check) = self
+            .room_check
+            .take_if(|check| matches!(check.step, Step::Reading(id) if id == job))
+        else {
+            return;
+        };
+        if let Some(topology) = read_answer(from, result) {
+            self.consider_topology(topology, now, Some(&check.missing));
+        }
+    }
+
+    pub fn apply_topology(&mut self, topology: Topology, now: Instant) -> BTreeSet<RoomId> {
+        self.consider_topology(topology, now, None)
+    }
+
+    /// Keep the last coherent groups and controls until a fresh read confirms
+    /// the same absences. Full reports and a switch to another household
+    /// never have to wait.
+    fn consider_topology(
+        &mut self,
+        topology: Topology,
+        now: Instant,
+        confirmed: Option<&BTreeSet<RoomId>>,
+    ) -> BTreeSet<RoomId> {
+        // An empty report has no coordinator to verify it with. Removing
+        // every room would also cancel our only topology subscription.
+        if topology.rooms.is_empty() && !self.rooms.is_empty() {
             return BTreeSet::new();
         }
+        if self.topology.as_ref() == Some(&topology) {
+            self.room_check = None;
+            return BTreeSet::new();
+        }
+        let present: BTreeSet<&RoomId> = topology.rooms.iter().map(|room| &room.id).collect();
+        let missing: BTreeSet<RoomId> = self
+            .rooms
+            .keys()
+            .filter(|room| !present.contains(room))
+            .cloned()
+            .collect();
+        // Even a fresh read can be early if a missing room is still
+        // switching groups. Its membership checks have their own timeout.
+        let verified = confirmed == Some(&missing)
+            && !missing.iter().any(|room| self.membership.is_pending(room));
+        if !missing.is_empty() && missing.len() < self.rooms.len() && !verified {
+            self.verify_missing(missing, &topology, now);
+            return BTreeSet::new();
+        }
+        self.room_check = None;
         self.describe_drawn(&topology);
-        self.forget_rooms_missing_from(&topology);
+        self.forget_rooms(missing);
         let read = self.place_rooms(&topology);
         let group_reads = self.place_groups(&topology, &read);
         self.order = self.order_of(&topology);
-        self.resolve_membership();
+        self.membership.resolve(&topology.groups);
         self.topology = Some(topology);
         self.dirty = true;
         let rooms: Vec<RoomId> = self
@@ -62,14 +213,7 @@ impl Actor {
         read
     }
 
-    fn forget_rooms_missing_from(&mut self, topology: &Topology) {
-        let present: BTreeSet<&RoomId> = topology.rooms.iter().map(|room| &room.id).collect();
-        let gone: Vec<RoomId> = self
-            .rooms
-            .keys()
-            .filter(|room| !present.contains(room))
-            .cloned()
-            .collect();
+    fn forget_rooms(&mut self, gone: BTreeSet<RoomId>) {
         for room in gone {
             info!("{room} left the topology");
             self.rooms.remove(&room);
@@ -80,7 +224,7 @@ impl Actor {
             }
         }
         self.slots
-            .retain(|key, slot| present.contains(key.room()) || slot.is_busy());
+            .retain(|key, slot| self.rooms.contains_key(key.room()) || slot.is_busy());
     }
 
     /// Answers with the rooms that are new or moved.
@@ -113,10 +257,17 @@ impl Actor {
         for group in &topology.groups {
             let members = self.ordered_members(&group.coordinator, &group.members);
             let entry = if let Some(mut entry) = self.groups.remove(&group.coordinator) {
+                let changed = entry.members != members;
                 entry.id = group.id.clone();
                 entry.members = members;
                 if read.contains(&group.coordinator) {
                     group_reads.push(group.coordinator.clone());
+                } else if changed {
+                    self.read_group(
+                        &group.coordinator,
+                        &[GroupRead::Volume, GroupRead::Mute],
+                        Lane::Read,
+                    );
                 }
                 entry
             } else {
@@ -130,30 +281,16 @@ impl Actor {
     }
 
     fn order_of(&self, topology: &Topology) -> Vec<RoomId> {
-        let coordinators: Vec<Option<RoomId>> = topology
-            .rooms
-            .iter()
-            .map(|room| self.coordinator_of(&room.id))
-            .collect();
         let placed: Vec<Placed<'_>> = topology
             .rooms
             .iter()
-            .zip(&coordinators)
-            .filter_map(|(room, coordinator)| {
-                Some(Placed {
-                    id: &room.id,
-                    name: &room.name,
-                    coordinator: coordinator.as_ref()?,
-                })
+            .filter(|room| self.coordinator_of(&room.id).is_some())
+            .map(|room| Placed {
+                id: &room.id,
+                name: &room.name,
             })
             .collect();
         tray_order(&placed)
-    }
-
-    fn resolve_membership(&mut self) {
-        let mut membership = std::mem::take(&mut self.membership);
-        membership.resolve(|room| self.coordinator_of(room), |room| self.is_alone(room));
-        self.membership = membership;
     }
 
     fn describe_drawn(&mut self, topology: &Topology) {

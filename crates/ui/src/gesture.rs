@@ -90,7 +90,8 @@ impl Drag {
         self.began
     }
 
-    #[cfg(any(target_os = "android", test))]
+    /// Once a touch starts dragging, include the threshold distance so the
+    /// knob follows the finger through the final sample.
     pub(crate) fn touch_motion(&mut self, at: f32) -> Motion {
         let offset = at - self.press;
         let value = offset.mul_add(self.rate, self.anchor_value);

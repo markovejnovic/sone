@@ -16,7 +16,7 @@ use crate::household::io::{JobError, Lane, Outcome, Work};
 use crate::household::state::{GroupEntry, GroupRead};
 use crate::model::{MembershipChange, PlayMode, PlayerId, RoomId, Tone, Volume};
 use crate::plan::{Stereo, TransportAction, pause_all, transport_action};
-use crate::slot::{Coalesce, Ready};
+use crate::slot::{Coalesce, Ready, Slot};
 use crate::wire::actions::{self, Action, Channel, EqType};
 use crate::wire::http::HttpError;
 use crate::wire::lastchange::RenderingChange;
@@ -180,10 +180,10 @@ impl Actor {
             Command::Sleep { room, set } => {
                 self.push_group(&room, ControlKey::Sleep, Write::Sleep(set));
             }
-            Command::Join { room, to } => self.join(room, &to, now),
-            Command::Leave { room } => self.leave(room, now),
-            Command::GroupAll { to } => self.group_all(&to, now),
-            Command::UngroupAll => self.ungroup_all(now),
+            Command::Join { room, to } => self.queue_move(room, MembershipChange::Joining { to }),
+            Command::Leave { room } => self.queue_move(room, MembershipChange::Leaving),
+            Command::GroupAll { to } => self.group_all(&to),
+            Command::UngroupAll => self.ungroup_all(),
             Command::PauseAll => self.pause_all(),
             Command::Rediscover => self.search(Search::Asked, now),
             Command::Resync => self.recheck(Search::Resync, now),
@@ -219,6 +219,26 @@ impl Actor {
         });
     }
 
+    fn queue_move(&mut self, room: RoomId, change: MembershipChange) {
+        self.membership.queue(room, change);
+        self.dirty = true;
+    }
+
+    fn send_moves(&mut self, now: Instant) {
+        while let Some((room, change)) = self.membership.next_ready(&self.groups, |room| {
+            self.slots
+                .get(&ControlKey::Membership(room.clone()))
+                .is_some_and(Slot::is_busy)
+        }) {
+            self.dirty = true;
+            match change {
+                MembershipChange::Joining { to } => self.join(room, &to, now),
+                MembershipChange::Leaving => self.leave(room, now),
+            }
+            self.settle_bulk();
+        }
+    }
+
     fn join(&mut self, room: RoomId, to: &RoomId, now: Instant) {
         let (Some(mine), Some(theirs)) = (self.coordinator_of(&room), self.coordinator_of(to))
         else {
@@ -252,7 +272,7 @@ impl Actor {
         self.push(ControlKey::Membership(room), Write::Leave);
     }
 
-    fn group_all(&mut self, to: &RoomId, now: Instant) {
+    fn group_all(&mut self, to: &RoomId) {
         let Some(leader) = self.coordinator_of(to) else {
             return unknown(to);
         };
@@ -263,12 +283,12 @@ impl Actor {
             .cloned()
             .collect();
         for room in &joining {
-            self.join(room.clone(), to, now);
+            self.queue_move(room.clone(), MembershipChange::Joining { to: to.clone() });
         }
         self.start_bulk(BulkKind::GroupAll { leader: to.clone() }, joining);
     }
 
-    fn ungroup_all(&mut self, now: Instant) {
+    fn ungroup_all(&mut self) {
         let leaving: Vec<RoomId> = self
             .groups
             .values()
@@ -282,7 +302,7 @@ impl Actor {
             })
             .collect();
         for room in &leaving {
-            self.leave(room.clone(), now);
+            self.queue_move(room.clone(), MembershipChange::Leaving);
         }
         if leaving.is_empty() {
             return;
@@ -353,6 +373,7 @@ impl Actor {
     }
 
     pub fn pump(&mut self, now: Instant) {
+        self.send_moves(now);
         self.slot_wake = None;
         let keys: Vec<ControlKey> = self.slots.keys().cloned().collect();
         for key in keys {
@@ -544,7 +565,7 @@ impl Actor {
                 &[GroupRead::TransportInfo, GroupRead::TransportActions],
                 Lane::Read,
             ),
-            Write::Join { .. } | Write::Leave => self.read_topology_unless_live(&room),
+            Write::Join { .. } | Write::Leave => self.check_membership(&room),
             Write::Volume(_)
             | Write::GroupVolume(_)
             | Write::Mute(_)

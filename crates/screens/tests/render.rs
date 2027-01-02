@@ -15,10 +15,10 @@ use sone_kit::{
     fixtures::Fixture,
     layout::{
         FADER, LevelLayout, MARGIN, Metrics, Numeral, PageLayout, PageShape, TITLE_STRIP,
-        TitleButtons, level_layout, metrics, page_layout, title_row,
+        TitleButtons, level_layout, page_layout, tiled_metrics, title_row,
     },
     theme::Theme,
-    vm::{Caption, Channel, Current, Flag, Line, SourceTag, Vm},
+    vm::{Channel, Current, Line, SourceTag, Vm},
 };
 use sone_screens::{Screen, bind_keys};
 use sone_units::{Level, Volume};
@@ -230,7 +230,7 @@ fn main_with(edit: impl FnOnce(&mut Current)) -> Vm {
     reason = "the lint only excuses test functions, not their helpers"
 )]
 fn full_readout(vm: &Vm, (w, h): (f32, f32)) -> (Numeral, Area) {
-    let m = metrics(size(px(w), px(h)));
+    let m = tiled_metrics(size(px(w), px(h)), vm.tray.len());
     let art = vm.current.as_ref().expect("a current room").art;
     let layout = level_layout(m.dw, m.display, art.into());
     let LevelLayout { numeral, line, .. } = layout;
@@ -320,9 +320,7 @@ fn caret_stands_on_the_digits_baseline(#[case] window: (f32, f32)) {
 #[rstest]
 #[case::typed_hundred(typed("100"), typed("3"), (320., 540.))]
 #[case::typed_hundred_smallest(typed("100"), typed("3"), (300., 480.))]
-#[case::hundred(grouped_at(100), grouped_at(40), (320., 540.))]
-#[case::hundred_smallest(grouped_at(100), grouped_at(40), (300., 480.))]
-#[case::hundred_largest(grouped_at(100), grouped_at(40), (380., 600.))]
+#[case::typed_hundred_largest(typed("100"), typed("3"), (380., 600.))]
 fn caption_stays_put(#[case] vm: Vm, #[case] reference: Vm, #[case] window: (f32, f32)) {
     let theme = Theme::dark();
     let (numeral, line) = full_readout(&vm, window);
@@ -343,11 +341,22 @@ fn caption_stays_put(#[case] vm: Vm, #[case] reference: Vm, #[case] window: (f32
     );
 }
 
-fn grouped_at(value: i32) -> Vm {
-    main_with(|room| {
-        room.volume.value = Some(Volume::clamped(value));
-        room.volume.caption = Some(Caption::GroupVolume);
-    })
+#[rstest]
+#[case::smallest((300., 469.))]
+#[case::standard((320., 540.))]
+#[case::largest((380., 600.))]
+fn grouped_volume_has_no_caption(#[case] window: (f32, f32)) {
+    let vm = Fixture::Grouped.vm();
+    let (numeral, line) = full_readout(&vm, window);
+    let theme = Theme::dark();
+    let shot = Shot::take("grouped-volume", vm, window);
+    assert!(
+        shot.ink(
+            caption_area(&numeral, line),
+            inked(theme.display, theme.ink_2)
+        )
+        .is_none()
+    );
 }
 
 #[rstest]
@@ -466,6 +475,30 @@ fn a_fitting_title_keeps_the_rest_only_with_a_letter_of_it(#[case] title: &'stat
     );
 }
 
+#[rstest]
+#[case::separate(Fixture::Main)]
+#[case::joined(Fixture::Grouped)]
+fn room_cards_catch_light_above_the_speakers(#[case] fixture: Fixture) {
+    let vm = fixture.vm();
+    let m = tiled_metrics(size(px(320.), px(540.)), vm.tray.len());
+    let shot = Shot::take(&format!("cards-{fixture}"), vm, (320., 540.));
+    // Sample clear of the grip, artwork, label and volume track.
+    let top = f32::from(m.tray_y());
+    let bottom = top + f32::from(m.tray);
+    let theme = Theme::dark();
+    for (x, middle) in [(16., theme.key_bot), (302., theme.key_top)] {
+        let strip = |y| Area {
+            left: x,
+            top: y,
+            right: x + 2.,
+            bottom: y + 4.,
+        };
+        let light = |p| luma(p) > luma(rgb(middle));
+        assert!(shot.ink(strip(top + 14.), light).is_some());
+        assert!(shot.ink(strip(bottom - 18.), light).is_none());
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[rstest]
 #[case::narrow((300., 420.))]
@@ -484,6 +517,23 @@ fn room_title_stays_centered_when_sound_opens(#[case] window: (f32, f32)) {
     assert!(sound.right - sound.left >= 78.);
 }
 
+#[cfg(target_os = "macos")]
+#[rstest]
+#[case::smallest((300., 420.))]
+#[case::default_size((320., 470.))]
+fn kitchen_in_the_group_title_ends_in_a_letter(#[case] window: (f32, f32)) {
+    let row = Area::in_window(title_row(px(window.0), TitleButtons::SYSTEM).header);
+    let shot = Shot::take("group-title", Fixture::Grouped.vm(), window);
+    let members = shot.find(row, solid(Theme::dark().ink_2));
+    let tail = bounds_of(&members).unwrap();
+    // The final n has ink well above the baseline. An ellipsis only has dots.
+    assert!(
+        members
+            .iter()
+            .any(|&(x, y)| x >= tail.right - 4. && y < tail.bottom - 4.)
+    );
+}
+
 #[rstest]
 #[case::smallest((300., 480.))]
 #[case::default_size((320., 540.))]
@@ -496,25 +546,19 @@ fn header_name_keeps_the_members(#[case] window: (f32, f32)) {
 }
 
 #[rstest]
-#[case::default_size(&[Flag::Night, Flag::Speech], (320., 540.))]
-#[case::smallest(&[Flag::Night, Flag::Speech], (300., 480.))]
-#[case::smallest_night(&[Flag::Night], (300., 480.))]
-fn header_flags_give_way_to_the_name(#[case] flags: &[Flag], #[case] window: (f32, f32)) {
-    /// A little under what the narrowest system font takes, 79.5 pt in Ubuntu's.
-    const WHOLE_NAME: f32 = 78.;
-    let theme = Theme::dark();
-    let mut vm = Fixture::Grouped.vm();
-    current(&mut vm).flags = flags.to_vec();
+#[case::smallest((300., 469.))]
+#[case::largest((380., 600.))]
+fn room_title_stays_the_same_with_night_mode_or_polling(#[case] window: (f32, f32)) {
     let row = Area::in_window(title_row(px(window.0), TitleButtons::SYSTEM).header);
-    let shot = Shot::take("header-flags", vm, window);
-    let Some(name) = shot.ink(row, solid(theme.ink)) else {
-        panic!("no name in {row:?}");
+    let theme = Theme::dark();
+    let title = |fixture: Fixture| {
+        Shot::take(&format!("header-{fixture}"), fixture.vm(), window)
+            .ink(row, inked(theme.display, theme.ink_2))
+            .unwrap()
     };
-    assert!(
-        name.right - name.left >= WHOLE_NAME,
-        "the name is cut to {} pt beside {flags:?}",
-        name.right - name.left
-    );
+    let plain = title(Fixture::Main);
+    assert_eq!(title(Fixture::Tv), plain);
+    assert_eq!(title(Fixture::Polling), plain);
 }
 
 fn name_then_members(shot: &Shot, row: Area, space: f32) {
@@ -559,7 +603,7 @@ fn sub_row_shows_on_a_home_theatre_sound_page(#[case] window: (f32, f32)) {
         on: true,
         level: Level::clamped(-3),
     });
-    let m = metrics(size(px(window.0), px(window.1)));
+    let m = tiled_metrics(size(px(window.0), px(window.1)), vm.tray.len());
     let layout = open_page(&vm, &m);
     let bottom = f32::from(layout.page_y + layout.need);
     let lamp = Area {

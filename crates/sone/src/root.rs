@@ -8,7 +8,10 @@ use gpui::{
 };
 use jiff::tz::TimeZone;
 use sone_kit::{
-    memory, persist, status_icon,
+    layout::{MOBILE, tile_extra},
+    memory, persist,
+    shell::{self, MAX_SIZE},
+    status_icon,
     vm::{Intent, Vm},
 };
 use sone_screens::Screen;
@@ -178,8 +181,17 @@ impl Render for Root {
         #[cfg(target_vendor = "apple")]
         let preview = self.demo.is_some();
         #[cfg(target_os = "ios")]
-        let footer = self.footer(vm.phase, window, cx);
+        let demo_button =
+            (preview || vm.phase == sone_kit::vm::Phase::NoneFound).then(|| self.demo_button(cx));
         self.first_frame(window, cx);
+        // The window makes room for the tiles' rows, which a phone's screen cannot.
+        if !MOBILE {
+            let width = window.viewport_size().width.min(MAX_SIZE.width);
+            let extra = tile_extra(width, vm.tray.len());
+            if shell::grown(cx) != extra {
+                window.defer(cx, move |window, cx| shell::grow(window, cx, extra));
+            }
+        }
         self.settle = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(SETTLE).await;
             memory::return_free_memory();
@@ -203,10 +215,7 @@ impl Render for Root {
             });
         });
         #[cfg(target_os = "ios")]
-        {
-            use gpui::{ParentElement as _, Styled as _, div};
-            div().relative().size_full().child(screen).child(footer)
-        }
+        let screen = screen.with_demo_button(demo_button);
         #[cfg(target_os = "macos")]
         {
             use gpui::{InteractiveElement as _, ParentElement as _, Styled as _, div};
@@ -218,7 +227,7 @@ impl Render for Root {
                 }))
                 .child(screen)
         }
-        #[cfg(not(target_vendor = "apple"))]
+        #[cfg(not(target_os = "macos"))]
         screen
     }
 }
@@ -234,7 +243,7 @@ impl Root {
     }
 
     #[cfg(target_os = "ios")]
-    fn footer(&self, phase: sone_kit::vm::Phase, window: &Window, cx: &Context<Self>) -> gpui::Div {
+    fn demo_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         use gpui::{
             InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
             Styled as _, div, px,
@@ -242,39 +251,23 @@ impl Root {
         use sone_kit::theme::Theme;
 
         let theme = *cx.global::<Theme>();
-        let item = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .flex()
-                .h_full()
-                .items_center()
-                .px(px(16.))
-                .text_size(px(14.))
-                .text_color(theme.ink_2)
-                .active(|style| style.text_color(theme.ink))
-                .child(label)
+        let root = cx.entity();
+        let label = if self.demo.is_some() {
+            "Exit Demo"
+        } else {
+            "Try Demo"
         };
-        let mut row = div()
-            .absolute()
-            .bottom(window.insets().effective().bottom)
-            .w_full()
-            .h(sone_screens::FOOTER_HEIGHT)
+        div()
+            .id("toggle-demo")
             .flex()
-            .justify_center()
-            .items_center();
-        let preview = self.demo.is_some();
-        if preview || phase == sone_kit::vm::Phase::NoneFound {
-            let label = if preview { "Exit Demo" } else { "Try Demo" };
-            let root = cx.entity();
-            row = row.child(item("toggle-demo", label).text_color(theme.ink).on_click(
-                move |_, _, cx| {
-                    root.update(cx, Self::toggle_demo);
-                },
-            ));
-        }
-        row.child(item("privacy", "Privacy Policy").on_click(|_, _, cx| {
-            cx.open_url(crate::PRIVACY_URL);
-        }))
+            .h_full()
+            .items_center()
+            .px(px(16.))
+            .text_size(px(14.))
+            .text_color(theme.ink)
+            .active(move |style| style.text_color(theme.ink_2))
+            .child(label)
+            .on_click(move |_, _, cx| root.update(cx, Self::toggle_demo))
     }
 }
 

@@ -8,9 +8,8 @@ use sone_kit::{
     theme::Theme,
     vm::{Gesture, Intent},
 };
+use sone_ui::{fader::Fader, ruler::VolumeInput};
 use sone_units::{Tone, Volume};
-
-use crate::{fader::Fader, ruler::VolumeInput};
 
 #[derive(Clone, Default)]
 struct Sliders(Rc<RefCell<Vec<Intent>>>);

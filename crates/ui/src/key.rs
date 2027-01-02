@@ -27,10 +27,18 @@ pub const LEGEND_GAP: Pixels = px(7.);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Raised,
-    Latch { on: bool },
+    /// A key that stands back from the raised ones: only its icon until pointed at.
+    Quiet,
+    /// A key over a face someone else draws.
+    Bare,
+    Latch {
+        on: bool,
+    },
     Selected,
     Accent,
-    Glyph { open: bool },
+    Glyph {
+        open: bool,
+    },
     Plate,
     Ghost,
 }
@@ -41,9 +49,11 @@ impl Kind {
         match self {
             Self::Glyph { .. } => px(7.),
             Self::Raised
+            | Self::Quiet
             | Self::Latch { .. }
             | Self::Selected
             | Self::Accent
+            | Self::Bare
             | Self::Plate
             | Self::Ghost => px(12.),
         }
@@ -52,9 +62,11 @@ impl Kind {
     const fn takes_input(self) -> bool {
         match self {
             Self::Raised
+            | Self::Quiet
             | Self::Latch { .. }
             | Self::Selected
             | Self::Accent
+            | Self::Bare
             | Self::Glyph { .. } => true,
             Self::Plate | Self::Ghost => false,
         }
@@ -63,11 +75,13 @@ impl Kind {
     const fn hovers(self) -> bool {
         match self {
             Self::Raised
+            | Self::Quiet
             | Self::Latch { on: false }
             | Self::Selected
             | Self::Glyph { open: false } => true,
             Self::Latch { on: true }
             | Self::Accent
+            | Self::Bare
             | Self::Glyph { open: true }
             | Self::Plate
             | Self::Ghost => false,
@@ -243,9 +257,13 @@ impl RenderOnce for Key {
             .id(self.id.clone())
             .flex_none()
             .rounded(self.kind.radius())
-            .when_some(self.tooltip, |key, text| key.tooltip(Tooltip::text(text)));
+            .when_some(self.tooltip, |key, text| {
+                #[cfg(target_os = "ios")]
+                let key = key.role(gpui::Role::Button).aria_label(text.clone());
+                key.tooltip(Tooltip::text(text))
+            });
         // Icon buttons keep a compact highlight. Custom rows use the full key face.
-        let compact = cfg!(target_os = "macos") && matches!(self.kind, Kind::Glyph { .. });
+        let compact = cfg!(target_vendor = "apple") && matches!(self.kind, Kind::Glyph { .. });
         if compact && let Some(label) = label {
             let glyph = label
                 .flex_none()
@@ -390,6 +408,8 @@ impl Look {
         }
         match self.kind {
             Kind::Raised
+            | Kind::Quiet
+            | Kind::Bare
             | Kind::Selected
             | Kind::Latch { on: true }
             | Kind::Glyph { open: true } => theme.ink,
@@ -405,13 +425,15 @@ impl Look {
 
     fn hovered(self, theme: &Theme) -> Face {
         match self.kind {
-            Kind::Glyph { open: false } if !self.disabled => {
+            Kind::Glyph { open: false } | Kind::Quiet if !self.disabled => {
                 Face::flat(theme.glyph_hover, Vec::new())
             }
             Kind::Raised | Kind::Latch { on: false } | Kind::Selected => {
                 self.lifted(theme.key_hover_top, theme.key_hover_bot, theme)
             }
-            Kind::Glyph { .. }
+            Kind::Quiet
+            | Kind::Bare
+            | Kind::Glyph { .. }
             | Kind::Latch { on: true }
             | Kind::Accent
             | Kind::Plate
@@ -444,7 +466,9 @@ impl Look {
             }
             Kind::Selected => raised(top, bot, ring(1.5, theme.sel), theme.key_hi),
             Kind::Latch { on: true } | Kind::Glyph { open: true } => self.pressed(theme),
-            Kind::Glyph { open: false } => Face::flat(gpui::transparent_black(), Vec::new()),
+            Kind::Glyph { open: false } | Kind::Quiet | Kind::Bare => {
+                Face::flat(gpui::transparent_black(), Vec::new())
+            }
             Kind::Plate => Face::flat(theme.plate, vec![ring(1., theme.ink_4)]),
             Kind::Ghost => Face::flat(gpui::transparent_black(), vec![ring(1., theme.ink_4)]),
         }
@@ -473,11 +497,11 @@ impl Look {
             ),
             Kind::Accent | Kind::Raised | Kind::Latch { .. } => sunk(ring(0.5, theme.key_edge)),
             Kind::Selected => sunk(ring(1.5, theme.sel)),
-            Kind::Glyph { .. } => Face::flat(
+            Kind::Glyph { .. } | Kind::Quiet => Face::flat(
                 theme.glyph_down,
                 vec![inner(0., 1., 2., theme.display_inset_1)],
             ),
-            Kind::Plate | Kind::Ghost => self.resting(theme),
+            Kind::Bare | Kind::Plate | Kind::Ghost => self.resting(theme),
         }
     }
 }

@@ -18,6 +18,7 @@ use log::{debug, info};
 
 use self::events::SubKind;
 use self::search::Search;
+use self::topology::RoomCheck;
 use self::writes::{Bulk, Write};
 use super::discover::Discovery;
 use super::gena::Gena;
@@ -49,6 +50,13 @@ pub enum Purpose {
     /// Asks the household again how it is grouped.
     Topology {
         from: SocketAddrV4,
+    },
+    ConfirmMissing {
+        from: SocketAddrV4,
+    },
+    CheckMembership {
+        room: RoomId,
+        addr: SocketAddrV4,
     },
     Describe(Edition),
     Room {
@@ -122,6 +130,7 @@ pub struct Actor {
     search_retry: Option<Instant>,
     failed_searches: usize,
     topology: Option<Topology>,
+    room_check: Option<RoomCheck>,
 
     models: HashMap<Edition, Model>,
     describing: BTreeSet<PlayerId>,
@@ -181,6 +190,7 @@ impl Actor {
             search_retry: None,
             failed_searches: 0,
             topology: None,
+            room_check: None,
             models: HashMap::new(),
             describing: BTreeSet::new(),
             rooms: BTreeMap::new(),
@@ -265,6 +275,7 @@ impl Actor {
             self.poll.next_deadline(),
             self.subs.next_deadline(),
             self.membership.next_deadline(),
+            self.room_check.as_ref().and_then(RoomCheck::deadline),
             probes,
             self.slot_wake,
             self.sleep_reread,
@@ -305,6 +316,10 @@ impl Actor {
         let requests = self.subs.due(now);
         self.submit_subs(requests);
         self.expire_membership(now);
+        self.check_missing_rooms(now);
+        for room in self.membership.due(now) {
+            self.check_membership(&room);
+        }
         if self.activity != Activity::Hidden {
             for room in self.reach.due_probes(now) {
                 self.read_room(&room, &[RoomRead::Volume(Channel::Master)], Lane::Read);
@@ -395,7 +410,11 @@ impl Actor {
         self.essential.remove(&id);
         match purpose {
             Purpose::Search { from } => self.search_answered(from, result, now),
-            Purpose::Topology { from } => self.topology_done(from, result),
+            Purpose::Topology { from } => self.topology_done(from, result, now),
+            Purpose::ConfirmMissing { from } => self.rooms_checked(from, id, result, now),
+            Purpose::CheckMembership { room, addr } => {
+                self.membership_checked(&room, addr, id, result, now);
+            }
             Purpose::Describe(edition) => {
                 self.describe_done(edition, result);
                 self.described(now);

@@ -862,8 +862,9 @@ Android Game SDK (GameActivity and GameTextInput)
 Copyright (C) 2010, 2020, 2021, 2022 The Android Open Source Project
 
 The gpui and pgpui families include work by Zed Industries. Sone includes
-modified copies of gpui and gpui_platform_apple 0.3.0. Sone omits the GPUI
-readme and examples and reduces image cache, Metal buffer and texture sizes.
+modified copies of gpui, gpui_platform_apple, gpui_platform_ios and
+gpui_platform_macos 0.3.0. Sone omits the GPUI readme and examples, adjusts
+image cache and Metal resource sizes, and adapts display timing on iOS.
 https://github.com/zed-industries/zed/tree/531fd5df2f7fb9c6f8406f885c5254dfa5755ba9/crates
 
 Copyright 2022 - 2025 Zed Industries, Inc.

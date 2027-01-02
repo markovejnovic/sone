@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fake_player::{FakeHousehold, Options, STUDIO_LOFT};
+use fake_player::{FakeHousehold, GALLERY, LIBRARY, Options, STUDIO_LOFT};
 use rstest::rstest;
 use sone_sonos::{
     Command, Config, ControlKey, Events, Fault, Household, HouseholdState, MembershipChange, Model,
@@ -130,6 +130,13 @@ impl Run {
         self.wait_for_state(Duration::from_secs(5), "Phase::Ready", |state| {
             state.phase == Phase::Ready
         })
+    }
+
+    fn ready_for_group_events(&mut self) {
+        self.ready();
+        wait_until(Duration::from_secs(2), "topology subscription", || {
+            self.fake.sid(GALLERY, "/ZoneGroupTopology").is_some()
+        });
     }
 
     #[track_caller]
@@ -465,6 +472,305 @@ fn a_soap_fault_reaches_the_ui(
 }
 
 #[rstest]
+fn the_moving_room_can_confirm_before_the_live_event_arrives() {
+    let mut run = Run::start(
+        Writes::Live,
+        Options {
+            notify: true,
+            ..Options::default()
+        },
+    );
+    run.ready();
+    run.live();
+    let library = room(LIBRARY_ID);
+    let studio = room(STUDIO_LOFT_ID);
+    let checks = |fake: &FakeHousehold| {
+        fake.soap("GetZoneGroupState")
+            .iter()
+            .filter(|r| r.player == fake_player::LIBRARY)
+            .count()
+    };
+    for joining in [true, false] {
+        let before = checks(&run.fake);
+        let command = if joining {
+            Command::Join {
+                room: library.clone(),
+                to: studio.clone(),
+            }
+        } else {
+            Command::Leave {
+                room: library.clone(),
+            }
+        };
+        run.send(command);
+        run.wait_for_state(Duration::from_secs(1), "pending membership", |state| {
+            state.membership.contains_key(&library)
+        });
+        // The first read still sees the old group, even after the write succeeded.
+        wait_until(Duration::from_secs(1), "retry on the moving room", || {
+            checks(&run.fake) >= before + 2
+        });
+        if joining {
+            run.fake
+                .report_groups(&[LIBRARY], &[&[GALLERY_ID], &[STUDIO_LOFT_ID, LIBRARY_ID]]);
+        } else {
+            run.fake.report_groups(
+                &[LIBRARY],
+                &[&[GALLERY_ID], &[STUDIO_LOFT_ID], &[LIBRARY_ID]],
+            );
+        }
+        run.wait_for_state(Duration::from_secs(2), "direct confirmation", |state| {
+            state.events == Events::Live
+                && state.membership.is_empty()
+                && state
+                    .group_of(&library)
+                    .is_some_and(|g| g.members.contains(&studio) == joining)
+        });
+        let confirmed = checks(&run.fake);
+        assert!(confirmed >= before + 2);
+        wait_until(Duration::from_secs(1), "refreshed group controls", || {
+            ["GetGroupVolume", "GetGroupMute"].iter().all(|action| {
+                run.fake
+                    .soap(action)
+                    .iter()
+                    .filter(|r| r.player == STUDIO_LOFT)
+                    .count()
+                    >= if joining { 2 } else { 3 }
+            })
+        });
+        run.collect(Duration::from_millis(400));
+        assert_eq!(
+            checks(&run.fake),
+            confirmed,
+            "kept checking after confirmation"
+        );
+    }
+    assert_eq!(run.fake.writes().len(), 2, "only reads may be retried");
+}
+
+#[rstest]
+fn quick_regroup_waits_for_the_split_and_shows_the_last_drop() {
+    let mut run = Run::start(Writes::Live, Options::default());
+    run.ready_for_group_events();
+    let library = room(LIBRARY_ID);
+    let studio = room(STUDIO_LOFT_ID);
+    let pair: &[&[&str]] = &[&[GALLERY_ID], &[STUDIO_LOFT_ID, LIBRARY_ID]];
+    run.fake.report_groups(&[LIBRARY], pair);
+    run.fake.announce_groups(pair);
+    let one = Duration::from_secs(1);
+    run.wait_for_state(one, "initial pair", |s| {
+        s.group_of(&library).unwrap().members.len() == 2
+    });
+    run.send(Command::Leave {
+        room: library.clone(),
+    });
+    run.wait_for_state(one, "split", |s| {
+        s.membership.get(&library) == Some(&MembershipChange::Leaving)
+    });
+    for target in [room(GALLERY_ID), studio.clone()] {
+        run.send(Command::Join {
+            room: library.clone(),
+            to: target.clone(),
+        });
+        run.wait_for_state(one, "latest drop", |s| {
+            s.membership.get(&library) == Some(&MembershipChange::Joining { to: target.clone() })
+        });
+    }
+    run.collect(Duration::from_millis(180));
+    assert_eq!(
+        run.fake.writes().len(),
+        1,
+        "the speaker still reports the old pair"
+    );
+    let mark = run.seen.len();
+    let apart: &[&[&str]] = &[&[GALLERY_ID], &[STUDIO_LOFT_ID], &[LIBRARY_ID]];
+    run.fake.report_groups(&[LIBRARY], apart);
+    run.fake.announce_groups(apart);
+    wait_until(one, "queued rejoin", || {
+        !run.fake.soap("SetAVTransportURI").is_empty()
+    });
+    run.fake.report_groups(&[LIBRARY], pair);
+    run.fake.announce_groups(pair);
+    run.wait_for_state(one, "restored pair", |s| {
+        s.membership.is_empty() && s.group_of(&library).unwrap().coordinator == studio
+    });
+    for update in &run.seen[mark..] {
+        if let Update::State(s) = update {
+            assert!(
+                s.group_of(&library).unwrap().coordinator == studio
+                    || s.membership.get(&library)
+                        == Some(&MembershipChange::Joining { to: studio.clone() })
+            );
+        }
+    }
+    let writes = run.fake.writes();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(
+        writes[0].action.as_deref(),
+        Some("BecomeCoordinatorOfStandaloneGroup")
+    );
+    assert_eq!(
+        writes[1].arg("CurrentURI"),
+        Some(format!("x-rincon:{STUDIO_LOFT_ID}").as_str())
+    );
+}
+
+#[rstest]
+fn quick_regroup_uses_the_new_leader_after_the_old_one_leaves() {
+    let mut run = Run::start(Writes::Live, Options::default());
+    run.ready_for_group_events();
+    let (gallery, library, studio) = (room(GALLERY_ID), room(LIBRARY_ID), room(STUDIO_LOFT_ID));
+    let pair: &[&[&str]] = &[&[GALLERY_ID], &[LIBRARY_ID, STUDIO_LOFT_ID]];
+    run.fake.report_groups(&[LIBRARY], pair);
+    run.fake.announce_groups(pair);
+    let one = Duration::from_secs(1);
+    run.wait_for_state(one, "initial pair", |s| {
+        s.group_of(&studio).unwrap().coordinator == library
+    });
+    run.send(Command::Leave {
+        room: library.clone(),
+    });
+    run.wait_for_state(one, "leader leaving", |s| {
+        s.membership.contains_key(&library)
+    });
+    run.send(Command::Join {
+        room: gallery.clone(),
+        to: studio.clone(),
+    });
+    run.wait_for_state(one, "new pair requested", |s| {
+        s.membership.contains_key(&gallery)
+    });
+    run.collect(Duration::from_millis(100));
+    assert!(
+        run.fake.soap("SetAVTransportURI").is_empty(),
+        "joined the departing leader"
+    );
+    let apart: &[&[&str]] = &[&[GALLERY_ID], &[LIBRARY_ID], &[STUDIO_LOFT_ID]];
+    run.fake.report_groups(&[LIBRARY], apart);
+    run.fake.announce_groups(apart);
+    wait_until(one, "join the remaining room", || {
+        !run.fake.soap("SetAVTransportURI").is_empty()
+    });
+    assert_eq!(
+        run.fake.soap("SetAVTransportURI")[0].arg("CurrentURI"),
+        Some(format!("x-rincon:{STUDIO_LOFT_ID}").as_str())
+    );
+}
+
+#[rstest]
+fn moving_a_coordinator_then_its_follower_never_drops_a_room(#[values(300, 2300)] settle_ms: u64) {
+    let mut run = Run::start(Writes::Live, Options::default());
+    run.ready_for_group_events();
+    let (gallery, library, studio) = (room(GALLERY_ID), room(LIBRARY_ID), room(STUDIO_LOFT_ID));
+    run.fake
+        .announce_groups(&[&[GALLERY_ID], &[LIBRARY_ID, STUDIO_LOFT_ID]]);
+    run.wait_for_state(Duration::from_secs(1), "initial pair", |state| {
+        state
+            .group_of(&studio)
+            .is_some_and(|g| g.coordinator == library)
+    });
+    let mark = run.seen.len();
+    // Both the direct answer and an event can omit the old follower.
+    let partial: &[&[&str]] = &[&[GALLERY_ID, LIBRARY_ID]];
+    run.fake
+        .report_groups(&[GALLERY, LIBRARY, STUDIO_LOFT], partial);
+    run.send(Command::Join {
+        room: library.clone(),
+        to: gallery.clone(),
+    });
+    wait_until(
+        Duration::from_secs(1),
+        "direct check after first join",
+        || run.fake.soap("GetZoneGroupState").len() >= 2,
+    );
+    run.fake.announce_groups(partial);
+    run.collect(Duration::from_millis(100));
+    run.send(Command::Join {
+        room: studio.clone(),
+        to: gallery.clone(),
+    });
+    run.collect(Duration::from_millis(settle_ms));
+    let waiting = run.last_state().unwrap();
+    assert_eq!(waiting.rooms.len(), 3);
+    assert!(waiting.membership.contains_key(&studio));
+    // No more events. The direct checks need to keep running.
+    run.fake.report_groups(
+        &[LIBRARY, STUDIO_LOFT],
+        &[&[GALLERY_ID, LIBRARY_ID, STUDIO_LOFT_ID]],
+    );
+    run.wait_for_state(Duration::from_secs(2), "all three joined", |state| {
+        state.membership.is_empty()
+            && state
+                .group_of(&studio)
+                .is_some_and(|g| g.coordinator == gallery && g.members.len() == 3)
+    });
+    for update in &run.seen[mark..] {
+        if let Update::State(state) = update {
+            assert_eq!(state.rooms.len(), 3);
+            assert!(state.room(&studio).unwrap().rendering.is_some());
+        }
+    }
+    assert_eq!(run.fake.writes().len(), 2);
+}
+
+#[rstest]
+fn a_room_only_leaves_after_a_fresh_read_confirms_the_event() {
+    let mut run = Run::start(Writes::Live, Options::default());
+    run.ready_for_group_events();
+    let remaining: &[&[&str]] = &[&[GALLERY_ID], &[LIBRARY_ID]];
+    run.fake.report_groups(&[GALLERY, LIBRARY], remaining);
+    let reads = run.fake.soap("GetZoneGroupState").len();
+    run.fake.announce_groups(remaining);
+    run.live();
+    run.fake.announce_groups(remaining);
+    run.collect(Duration::from_millis(200));
+    assert_eq!(run.last_state().unwrap().rooms.len(), 3);
+    run.wait_for_state(Duration::from_secs(4), "confirmed departure", |state| {
+        state.rooms.len() == 2 && state.room(&room(STUDIO_LOFT_ID)).is_none()
+    });
+    assert_eq!(run.fake.soap("GetZoneGroupState").len(), reads + 1);
+}
+
+#[rstest]
+fn a_complete_event_invalidates_a_removal_check_already_in_flight() {
+    let mut run = Run::start(
+        Writes::Live,
+        Options {
+            slow: vec![("GetZoneGroupState", Duration::from_millis(350))],
+            ..Options::default()
+        },
+    );
+    run.ready_for_group_events();
+    let all: &[&[&str]] = &[&[GALLERY_ID], &[LIBRARY_ID], &[STUDIO_LOFT_ID]];
+    run.fake.announce_groups(all);
+    run.live();
+    let mark = run.seen.len();
+    let partial: &[&[&str]] = &[&[GALLERY_ID], &[LIBRARY_ID]];
+    run.fake.report_groups(&[GALLERY, LIBRARY], partial);
+    let reads = run.fake.soap("GetZoneGroupState").len();
+    run.fake.announce_groups(partial);
+    wait_until(Duration::from_secs(4), "a fresh read", || {
+        run.fake.soap("GetZoneGroupState").len() > reads
+    });
+    // The event is identical to the last accepted state.
+    run.fake.announce_groups(all);
+    run.collect(Duration::from_millis(700));
+    for update in &run.seen[mark..] {
+        if let Update::State(state) = update {
+            assert_eq!(state.rooms.len(), 3);
+        }
+    }
+}
+
+#[rstest]
+fn an_empty_group_list_cannot_wipe_out_a_known_household() {
+    let mut run = Run::start(Writes::Live, Options::default());
+    run.ready_for_group_events();
+    run.fake.announce_groups(&[]);
+    assert_eq!(run.live().rooms.len(), 3);
+}
+
+#[rstest]
 fn a_join_the_topology_never_shows_times_out() {
     let mut run = Run::start(Writes::Live, Options::default());
     run.ready();
@@ -485,7 +791,7 @@ fn a_join_the_topology_never_shows_times_out() {
         },
     );
     let fault = run.wait_for(
-        Duration::from_secs(5),
+        Duration::from_secs(7),
         "Update::Fault",
         |update| match update {
             Update::Fault { control, fault, .. } => Some((control.clone(), *fault)),
@@ -495,7 +801,7 @@ fn a_join_the_topology_never_shows_times_out() {
     let waited = sent.elapsed();
     assert_eq!(fault, (ControlKey::Membership(library), Fault::NotApplied));
     assert!(
-        waited >= Duration::from_millis(2900),
+        waited >= Duration::from_millis(4900),
         "gave up on the join after {waited:?}"
     );
     let joins: Vec<(u8, String)> = run

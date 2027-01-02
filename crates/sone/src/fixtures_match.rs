@@ -152,7 +152,6 @@ fn grouped() -> HouseholdState {
             group.volume = Volume::try_new(32).ok();
         }
     }
-    state.rooms.swap(1, 2);
     state
 }
 
@@ -275,19 +274,9 @@ fn differences(presented: &Vm, fixture: &Vm) -> Vec<String> {
         format!("{:?}", fixture.phase),
     );
     compare(
-        "polling",
-        presented.polling.to_string(),
-        fixture.polling.to_string(),
-    );
-    compare(
         "tray",
         format!("{:?}", presented.tray),
         format!("{:?}", fixture.tray),
-    );
-    compare(
-        "bracket",
-        format!("{:?}", presented.bracket),
-        format!("{:?}", fixture.bracket),
     );
     compare(
         "page",
@@ -323,7 +312,7 @@ fn current_differences(a: &Current, b: &Current, compare: &mut impl FnMut(&str, 
         )*};
     }
     fields!(
-        room, name, with, art, behind, picture, flags, volume, line, transport, muted, sound
+        room, name, with, art, behind, picture, volume, line, transport, muted, sound
     );
 }
 

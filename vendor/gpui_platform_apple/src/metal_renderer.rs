@@ -197,7 +197,9 @@ impl MetalRenderer {
         // Support direct-to-display rendering if the window is not transparent
         // https://developer.apple.com/documentation/metal/managing-your-game-window-for-metal-in-macos
         layer.setOpaque(!transparent);
-        // Modified by Sone.
+        // Modified by Sone. Save a window-sized surface on Mac only. UIKit
+        // needs the default third drawable to avoid blocking the display link.
+        #[cfg(target_os = "macos")]
         layer.setMaximumDrawableCount(2);
         // Allow texture reading for visual tests and UI automation screenshots
         // (captures without ScreenCaptureKit). Only debug builds pay the

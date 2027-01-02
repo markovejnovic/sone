@@ -4,9 +4,15 @@ use std::fmt;
 
 use gpui::{Pixels, Size, Window, px, size};
 use objc2::{Message as _, rc::Retained};
-use objc2_app_kit::{NSView, NSWindow, NSWindowCollectionBehavior};
+use objc2_app_kit::{NSView, NSWindow, NSWindowCollectionBehavior, NSWorkspace};
 use objc2_foundation::NSSize;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+/// Whether macOS asks apps to keep still.
+#[must_use]
+pub fn reduce_motion() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
 
 fn ns_view(window: &Window) -> Option<Retained<NSView>> {
     let handle = HasWindowHandle::window_handle(window).ok()?;
@@ -24,11 +30,12 @@ pub fn ns_window(window: &Window) -> Option<Retained<NSWindow>> {
     ns_view(window)?.window()
 }
 
-pub fn limit_window(window: &Window, max: Size<Pixels>) {
+pub fn limit_window(window: &Window, min: Size<Pixels>, max: Size<Pixels>) {
     let Some(ns) = ns_window(window) else {
-        log::warn!("no NSWindow behind the window; its maximum size stays unset");
+        log::warn!("no NSWindow behind the window; its size limits stay unset");
         return;
     };
+    ns.setContentMinSize(NSSize::new(min.width.to_f64(), min.height.to_f64()));
     ns.setContentMaxSize(NSSize::new(max.width.to_f64(), max.height.to_f64()));
     let mut behavior = ns.collectionBehavior();
     behavior.remove(NSWindowCollectionBehavior::FullScreenPrimary);

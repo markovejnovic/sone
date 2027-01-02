@@ -21,12 +21,12 @@ pub fn transport_row(frame: &Frame, y: Pixels) -> Vec<AnyElement> {
         return vec![place(search, bounds(m.col_x(0), y, m.span(4), m.key)).into_any_element()];
     }
     let transport = current.map(|current| &current.transport);
-    let previous = Key::new("previous", Kind::Raised)
+    let previous = Key::new("previous", Kind::Quiet)
         .icon(Icon::Prev)
         .disabled(!transport.is_some_and(|keys| keys.previous))
         .tooltip("Previous track (,)")
         .on_press(frame.emit.press(Intent::Previous));
-    let next = Key::new("next", Kind::Raised)
+    let next = Key::new("next", Kind::Quiet)
         .icon(Icon::Next)
         .disabled(!transport.is_some_and(|keys| keys.next))
         .tooltip("Next track (.)")

@@ -10,6 +10,3 @@ pub mod print;
 pub mod ruler;
 pub mod shadow;
 pub mod tooltip;
-
-#[cfg(test)]
-mod touch_tests;

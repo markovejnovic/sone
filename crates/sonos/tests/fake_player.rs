@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;
+use std::fmt::Write as _;
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
@@ -129,6 +130,7 @@ impl Recorded {
 
 #[derive(Debug, Default)]
 struct Shared {
+    topologies: Mutex<BTreeMap<u8, String>>,
     requests: Mutex<Vec<Recorded>>,
     subscriptions: Mutex<BTreeMap<(u8, String), String>>,
     hung: Mutex<BTreeSet<u8>>,
@@ -158,6 +160,59 @@ pub struct FakeHousehold {
 }
 
 impl FakeHousehold {
+    /// Each slice lists the coordinator first, followed by the other rooms.
+    /// Different players can disagree while a group is changing.
+    pub fn report_groups(&self, players: &[u8], groups: &[&[&str]]) {
+        let state = self.group_state(groups);
+        let answer = envelope(&format!(
+            r#"<u:GetZoneGroupStateResponse xmlns:u="urn:schemas-upnp-org:service:ZoneGroupTopology:1"><ZoneGroupState>{state}</ZoneGroupState></u:GetZoneGroupStateResponse>"#,
+        ));
+        let mut reports = self.shared.topologies.lock().unwrap();
+        for player in players {
+            reports.insert(*player, answer.clone());
+        }
+    }
+
+    pub fn announce_groups(&self, groups: &[&[&str]]) {
+        let state = self.group_state(groups);
+        let body = format!(
+            r#"<e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0"><e:property><ZoneGroupState>{state}</ZoneGroupState></e:property></e:propertyset>"#,
+        );
+        let callback = self
+            .callbacks()
+            .into_iter()
+            .find(|url| url.ends_with("/ZoneGroupTopology"))
+            .unwrap();
+        let sid = self.sid(GALLERY, &callback).unwrap();
+        notify(&callback, &sid, &body);
+    }
+
+    fn group_state(&self, groups: &[&[&str]]) -> String {
+        let xml = rewrite(include_str!("fixtures/zgs.xml"), &self.ports);
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let mut state = String::from("<ZoneGroupState><ZoneGroups>");
+        for group in groups {
+            let leader = group[0];
+            write!(
+                state,
+                r#"<ZoneGroup Coordinator="{leader}" ID="{leader}:1">"#
+            )
+            .unwrap();
+            for room in *group {
+                let original = doc
+                    .descendants()
+                    .find(|g| g.attribute("Coordinator") == Some(*room))
+                    .unwrap();
+                for player in original.children().filter(roxmltree::Node::is_element) {
+                    state.push_str(&xml[player.range()]);
+                }
+            }
+            state.push_str("</ZoneGroup>");
+        }
+        state.push_str("</ZoneGroups></ZoneGroupState>");
+        escape(&state)
+    }
+
     pub fn start(options: Options) -> Self {
         crate::capture_logs();
         let (specs, seed): (&[Spec], u8) = match options.household {
@@ -595,7 +650,15 @@ impl Player {
             return xml(StatusCode::INTERNAL_SERVER_ERROR, fault(*code));
         }
         if action == "GetZoneGroupState" {
-            return xml(StatusCode::OK, self.fixtures.topology.clone());
+            let answer = self
+                .shared
+                .topologies
+                .lock()
+                .unwrap()
+                .get(&self.octet)
+                .unwrap_or(&self.fixtures.topology)
+                .clone();
+            return xml(StatusCode::OK, answer);
         }
         if !action.starts_with("Get") {
             sleep(self.options.write_latency).await;
