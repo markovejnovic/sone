@@ -12,9 +12,9 @@ Repo: https://github.com/markovejnovic/sone.git
 Binaries: https://github.com/markovejnovic/sone/releases/download/v%v/Sone-android.apk
 
 Builds:
-  - versionName: 1.0.1
-    versionCode: 10001
-    commit: v1.0.1
+  - versionName: 1.1.0
+    versionCode: 10100
+    commit: v1.1.0
     subdir: android
     sudo:
       - apt-get update
@@ -37,5 +37,5 @@ AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 UpdateCheckData: android/gradle.properties|soneVersionCode=(\d+)|Cargo.toml|(?m)^version
   = "([^"]+)"
-CurrentVersion: 1.0.1
-CurrentVersionCode: 10001
+CurrentVersion: 1.1.0
+CurrentVersionCode: 10100

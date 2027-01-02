@@ -1,0 +1,3 @@
+Drag a room by its top edge onto another room to play them together. Adjust the whole group or change each room’s volume separately. To split them up, drag a room away or tap the link between the cards.
+
+Volume and tone sliders now follow your finger more closely. Sone also finds speakers sooner when you reconnect to Wi-Fi.

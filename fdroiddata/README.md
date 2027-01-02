@@ -17,7 +17,7 @@ tag. The English listing, icon, screenshots and changelog live in
    The Play upload certificate is separate.
 4. For the initial submission, copy only the YAML file to a checkout of
    [fdroiddata](https://gitlab.com/fdroid/fdroiddata). Replace the tag in
-   `commit` with the full commit SHA from `git rev-parse 'v1.0.1^{commit}'`
+   `commit` with the full commit SHA from `git rev-parse 'v1.1.0^{commit}'`
    in the Sone repository.
 5. Run the following checks and verify the Linux rebuild against the signed
    release APK before requesting inclusion.
